@@ -1182,7 +1182,7 @@ Future<TarlaHaritaEki?> tarlaHaritaEki(RaporVerisi v, String sezon) async {
     final alanlar = <String, double>{};
     for (final p in c.parseller) {
       for (final u in p.urunler) {
-        final da = u.$2 > 0 ? u.$2 : (p.urunler.length == 1 ? (p.beyan ?? p.olculen ?? 0) : 0);
+        final double da = u.$2 > 0 ? u.$2 : (p.urunler.length == 1 ? (p.beyan ?? p.olculen ?? 0.0) : 0.0);
         alanlar.update(urunAnahtari(u.$1), (x) => x + da, ifAbsent: () => da);
       }
     }
