@@ -1206,7 +1206,8 @@ Future<Uint8List?> _haritaPng(_Geometri g, {double genislik = 1600}) async {
   final canvas = Canvas(kayit, Offset.zero & size);
   canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
   _PoligonCizer(g, const {}).paint(canvas, size);
-  _YaziCizer(g, Matrix4.identity(), genislik / 60, true).paint(canvas, size);
+  // Harita raporda küçük basıldığı için yazılar görüntüye göre büyük tutulur.
+  _YaziCizer(g, Matrix4.identity(), genislik / 42, true).paint(canvas, size);
   final resim = await kayit.endRecording().toImage(size.width.round(), size.height.round());
   final b = await resim.toByteData(format: ui.ImageByteFormat.png);
   resim.dispose();

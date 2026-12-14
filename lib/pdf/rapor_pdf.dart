@@ -487,9 +487,9 @@ pw.Widget _haritaBlogu(HaritaCiftlik h, String sezon) {
     _bolum('${h.ad} · $sezon sezonu'),
     pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
       pw.Expanded(
-        flex: 3,
+        flex: 1,
         child: pw.Container(
-          height: 270,
+          height: 180,
           alignment: pw.Alignment.center,
           decoration: pw.BoxDecoration(border: pw.Border.all(color: _cizgi, width: 0.6)),
           child: h.png == null ? pw.Text('Harita çizimi yok', style: const pw.TextStyle(fontSize: 8, color: _soluk))
@@ -497,7 +497,7 @@ pw.Widget _haritaBlogu(HaritaCiftlik h, String sezon) {
         ),
       ),
       pw.SizedBox(width: 10),
-      pw.Expanded(flex: 2, child: tablo),
+      pw.Expanded(flex: 1, child: tablo),
     ]),
     pw.SizedBox(height: 8),
   ]);
