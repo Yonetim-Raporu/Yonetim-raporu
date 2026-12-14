@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
@@ -8,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../bicim.dart';
+import '../pdf/rapor_pdf.dart' show TarlaHaritaEki, HaritaCiftlik;
 import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
@@ -1156,6 +1159,60 @@ class _Geometri {
     final ox = (size.width - (maxX - minX) * olcek) / 2, oy = (size.height - (maxY - minY) * olcek) / 2;
     return (c) => Offset(ox + (c.$1 - minX) * olcek, size.height - (oy + (c.$2 - minY) * olcek));
   }
+}
+
+/// Tarım raporunun sezonu: Eylülden itibaren yeni sezonun ekimleri başladığı için sonraki sezon
+/// (Aralık 2026 → 2026-2027), Ocak–Ağustos arası o yılın hasat sezonu (Mart 2027 → 2026-2027).
+String raporSezonu(DateTime t) => t.month >= 9 ? '${t.year}-${t.year + 1}' : '${t.year - 1}-${t.year}';
+
+/// Tarım raporu (PDF) için sezonun çiftlik haritaları (ekrandaki haritayla aynı çizim) ve parsel listeleri.
+Future<TarlaHaritaEki?> tarlaHaritaEki(RaporVerisi v, String sezon) async {
+  final paket = await TarlaSezonu.yukle();
+  if (paket.isEmpty) return null;
+  final d = VeriDeposu.ben;
+  final l = tarlaSezonlari(paket, d.sezonParselleri(v), sinirlar: d.parselSinirleri(v), ekSezonlar: d.tarlaEkSezonlari(v), adlar: v.parselAdi);
+  final s = l.where((x) => x.sezon == sezon).firstOrNull;
+  if (s == null) return null;
+  final ciftlikler = <HaritaCiftlik>[];
+  for (final c in s.ciftlikler) {
+    final cizili = c.parseller.where((p) => p.koord.length > 2).toList();
+    if (cizili.isEmpty) continue;
+    final g = _Geometri(cizili, c.gorseller);
+    final png = await _haritaPng(g);
+    final urunler = <String>{for (final p in cizili) for (final u in p.urunler) urunAnahtari(u.$1)}.toList()..sort();
+    final satirlar = <List<String>>[];
+    var toplam = 0.0;
+    for (final p in [...c.parseller]..sort((a, b) => a.ad.compareTo(b.ad))) {
+      final alan = p.beyan ?? p.olculen;
+      if (alan != null) toplam += alan;
+      satirlar.add([p.ad, p.urunYazi, alan == null ? '—' : sayi(alan)]);
+    }
+    ciftlikler.add(HaritaCiftlik(
+      ad: c.ad,
+      png: png,
+      lejant: [for (final u in urunler) (u, urunAdRengi(u).toARGB32())],
+      parseller: satirlar,
+      toplam: toplam,
+    ));
+  }
+  return TarlaHaritaEki(sezon: s.sezon, kaynak: s.kaynak, ciftlikler: ciftlikler);
+}
+
+/// Haritayı ekrandaki çizimle (ürün renkleri, parçalar, bölgeler, etiketler) PNG olarak çizer.
+Future<Uint8List?> _haritaPng(_Geometri g, {double genislik = 1600}) async {
+  final en = g.maxX - g.minX, boy = g.maxY - g.minY;
+  if (en <= 0 || boy <= 0) return null;
+  final yukseklik = (genislik * boy / en).clamp(genislik * 0.45, genislik * 1.25);
+  final size = Size(genislik, yukseklik);
+  final kayit = ui.PictureRecorder();
+  final canvas = Canvas(kayit, Offset.zero & size);
+  canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+  _PoligonCizer(g, const {}).paint(canvas, size);
+  _YaziCizer(g, Matrix4.identity(), genislik / 60, true).paint(canvas, size);
+  final resim = await kayit.endRecording().toImage(size.width.round(), size.height.round());
+  final b = await resim.toByteData(format: ui.ImageByteFormat.png);
+  resim.dispose();
+  return b?.buffer.asUint8List();
 }
 
 /// Yakınlaştırılabilir harita: parseller yakınlaşır, yazılar sabit boyutta

@@ -1,10 +1,11 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ekranlar/tarla.dart' show tarlaHaritaEki, raporSezonu;
 import '../pdf/rapor_pdf.dart';
 import '../veri/model.dart';
 import 'veri_servisi.dart';
 
-/// Haftalık raporu Drive'daki "Haftalık Faaliyet Raporları" klasöründe güncel
+/// Haftalık raporları (hayvancılık ve tarım ayrı dosya) Drive'daki "Haftalık Faaliyet Raporları" klasöründe güncel
 /// tutar: yeni veri geldiğinde içinde bulunulan haftanın PDF'i oluşturulur ve
 /// aynı dosyanın üzerine kaydedilir. Haftanın ilk iki gününde bir önceki
 /// haftanın raporu da (geç gelen veriler için) güncellenir.
@@ -33,12 +34,17 @@ class RaporArsivi {
           buHafta.subtract(const Duration(days: 7)),
       ];
       for (final h in haftalar) {
-        final ad = haftalikDosyaAdi(h);
-        final parmak = parmakIzi('$ad|${d.ayar.baslik}|${d.ayar.alici}|$ham');
-        if (p.getString('$_onEk$ad') == parmak) continue;
-        final pdf = await haftalikRaporPdf(v, h, d.ayar);
-        sonDurum = await d.raporuDriveKaydet(ad, pdf);
-        await p.setString('$_onEk$ad', parmak);
+        for (final tarim in [false, true]) {
+          final ad = tarim ? tarimDosyaAdi(RaporTuru.haftalik, h) : haftalikDosyaAdi(h);
+          final parmak = parmakIzi('$ad|${d.ayar.baslik}|${d.ayar.alici}|$ham');
+          if (p.getString('$_onEk$ad') == parmak) continue;
+          final pdf = tarim
+              ? await tarimRaporPdf(v, RaporTuru.haftalik, h, d.ayar,
+                  harita: await tarlaHaritaEki(v, raporSezonu(h.add(const Duration(days: 6)))))
+              : await haftalikRaporPdf(v, h, d.ayar);
+          sonDurum = await d.raporuDriveKaydet(ad, pdf);
+          await p.setString('$_onEk$ad', parmak);
+        }
       }
     } catch (e) {
       sonDurum = 'Otomatik Drive kaydı yapılamadı: $e';

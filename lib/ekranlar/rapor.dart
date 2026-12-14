@@ -12,6 +12,7 @@ import '../tema.dart';
 import '../veri/model.dart';
 import 'ayarlar.dart';
 import 'bilesenler.dart';
+import 'tarla.dart' show tarlaHaritaEki, raporSezonu;
 
 /// Üst yöneticiye gönderilecek PDF raporu: önizle, paylaş.
 class RaporEkran extends StatefulWidget {
@@ -24,6 +25,9 @@ class RaporEkran extends StatefulWidget {
 }
 
 class _RaporEkranState extends State<RaporEkran> {
+  /// Rapor alanı: hayvancılık ya da tarım (ayrı raporlardır).
+  bool _tarim = false;
+
   /// 0 günlük, 1 haftalık, 2 aylık.
   int _tur = 0;
   bool get _haftalik => _tur == 1;
@@ -57,6 +61,16 @@ class _RaporEkranState extends State<RaporEkran> {
       key: const Key('rapor-liste'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: false, label: Text('Hayvancılık'), icon: Icon(Icons.pets_outlined)),
+            ButtonSegment(value: true, label: Text('Tarım'), icon: Icon(Icons.agriculture_outlined)),
+          ],
+          selected: {_tarim},
+          onSelectionChanged: (s) => setState(() => _tarim = s.first),
+        ),
+        const SizedBox(height: 8),
         SegmentedButton<int>(
           showSelectedIcon: false,
           segments: const [
@@ -102,17 +116,21 @@ class _RaporEkranState extends State<RaporEkran> {
           const BilgiKutusu(
               uyari: true, yazi: 'Rapor oluşturmak için henüz veri yok.'),
         Panel(
-          baslik: 'Raporun içeriği',
+          baslik: _tarim ? 'Tarım raporunun içeriği' : 'Hayvancılık raporunun içeriği',
           child: Text(
-            _aylik
+            _tarim
+                ? '• ${_aylik ? 'Ayın' : (_haftalik ? 'Haftanın' : 'Günün')} tarımsal faaliyetleri (çiftlik bazlı)\n'
+                    '• Ekim alanları ve hasat/verim özeti\n'
+                    '• Tarla haritası (çiftlik çiftlik, ürün renkleriyle)\n'
+                    '• Parsel listesi (parsel, ürün, alan)'
+                : _aylik
                 ? '• Özet göstergeler (aylık süt, ortalama verim, satılan süt, '
                     'personel, doğan buzağı, kayıplar, kesilen dana)\n'
                     '• Haftalara göre süt üretimi ve satılamayan süt\n'
                     '• İşletme bazlı canlı hayvan tablosu (ay toplamı)\n'
                     '• Sürüden çıkanlar, doğumlar ve girişler\n'
                     '• Fethiye / Erentepe ay başı–ay sonu sürü değişimi\n'
-                    '• Ayın tarımsal faaliyetleri\n'
-                    '• Ekim alanları, hasat/verim ve besi planı\n'
+                    '• Besi planı ve kesim\n'
                     '• Günlük süt üretimi tablosu'
                 : _haftalik
                 ? '• Özet göstergeler (haftalık süt, ortalama verim, satılan süt, '
@@ -120,13 +138,11 @@ class _RaporEkranState extends State<RaporEkran> {
                     '• Günlük süt üretimi tablosu\n'
                     '• İşletme bazlı canlı hayvan tablosu\n'
                     '• Fethiye / Erentepe sürü değişimi\n'
-                    '• Haftanın tarımsal faaliyetleri\n'
-                    '• Ekim alanları, hasat/verim ve besi planı'
+                    '• Besi planı ve kesim'
                 : '• Özet göstergeler (hayvan, sağılan, süt, satılan süt, '
                     'personel, doğan buzağı, kesilen dana)\n'
                     '• İşletme bazlı canlı hayvan tablosu\n'
-                    '• Fethiye / Erentepe önceki günle karşılaştırma\n'
-                    '• Günün tarımsal faaliyetleri',
+                    '• Fethiye / Erentepe önceki günle karşılaştırma',
             style: const TextStyle(fontSize: 14, height: 1.5, color: Renk.yazi),
           ),
         ),
@@ -206,15 +222,25 @@ class _RaporEkranState extends State<RaporEkran> {
     );
   }
 
+  RaporTuru get _raporTuru => _aylik ? RaporTuru.aylik : (_haftalik ? RaporTuru.haftalik : RaporTuru.gunluk);
+
   Future<Uint8List> _olustur(RaporVerisi v, DateTime? gun, DateTime? hafta,
-      DateTime? ay, RaporAyari a) {
+      DateTime? ay, RaporAyari a) async {
+    if (_tarim) {
+      final t = _aylik ? ay! : (_haftalik ? hafta! : gun!);
+      final son = _aylik ? DateTime(t.year, t.month + 1, 0) : (_haftalik ? t.add(const Duration(days: 6)) : t);
+      final harita = await tarlaHaritaEki(v, raporSezonu(son));
+      return tarimRaporPdf(v, _raporTuru, t, a, harita: harita);
+    }
     if (_aylik) return aylikRaporPdf(v, ay!, a);
     return _haftalik
         ? haftalikRaporPdf(v, hafta!, a)
         : gunlukRaporPdf(v, gun!, a);
   }
 
-  String _dosyaAdi(DateTime? gun, DateTime? hafta, DateTime? ay) => _aylik
+  String _dosyaAdi(DateTime? gun, DateTime? hafta, DateTime? ay) => _tarim
+      ? tarimDosyaAdi(_raporTuru, _aylik ? ay! : (_haftalik ? hafta! : gun!))
+      : _aylik
       ? aylikRaporDosyaAdi(ay!)
       : (_haftalik ? haftalikDosyaAdi(hafta!) : gunlukDosyaAdi(gun!));
 
@@ -226,7 +252,7 @@ class _RaporEkranState extends State<RaporEkran> {
         : (_haftalik ? haftaEtiketi(hafta!) : tarihKisa(gun!));
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text('Önizleme · $baslik')),
+        appBar: AppBar(title: Text('${_tarim ? 'Tarım' : 'Hayvancılık'} · $baslik')),
         body: PdfPreview(
           build: (_) => _olustur(v, gun, hafta, ay, a),
           pdfFileName: ad,
@@ -242,8 +268,8 @@ class _RaporEkranState extends State<RaporEkran> {
 
   Future<void> _driveKaydet(RaporVerisi v, DateTime hafta, RaporAyari a) async {
     try {
-      final b = await haftalikRaporPdf(v, hafta, a);
-      await _driveyeYaz(b, haftalikDosyaAdi(hafta));
+      final b = await _olustur(v, null, hafta, null, a);
+      await _driveyeYaz(b, _dosyaAdi(null, hafta, null));
     } catch (e) {
       if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');
     }
@@ -251,8 +277,8 @@ class _RaporEkranState extends State<RaporEkran> {
 
   Future<void> _aylikDriveKaydet(RaporVerisi v, DateTime ay, RaporAyari a) async {
     try {
-      final b = await aylikRaporPdf(v, ay, a);
-      await _driveyeYaz(b, aylikRaporDosyaAdi(ay));
+      final b = await _olustur(v, null, null, ay, a);
+      await _driveyeYaz(b, _dosyaAdi(null, null, ay));
     } catch (e) {
       if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');
     }
@@ -277,7 +303,7 @@ class _RaporEkranState extends State<RaporEkran> {
     try {
       final b = await _olustur(v, gun, hafta, ay, a);
       // Haftalık rapor paylaşılırken Drive'daki arşive de otomatik kaydedilir.
-      if (_haftalik) unawaited(_driveyeYaz(b, haftalikDosyaAdi(hafta!)));
+      if (_haftalik) unawaited(_driveyeYaz(b, _dosyaAdi(gun, hafta, ay)));
       await Printing.sharePdf(bytes: b, filename: _dosyaAdi(gun, hafta, ay));
     } catch (e) {
       if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');

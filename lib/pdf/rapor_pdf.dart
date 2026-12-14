@@ -36,10 +36,13 @@ Future<pw.ThemeData> _temaYukle() async {
   return _tema!;
 }
 
-/// Dosya adı: Gunluk_Rapor_05.11.2026.pdf / Haftalik_Rapor_45_Hafta_2026.pdf
+/// Hayvancılık raporu dosya adı: Gunluk_Rapor_05.11.2026.pdf / Haftalik_Rapor_45_Hafta_2026.pdf
+/// (Drive'daki mevcut haftalık/aylık dosyalar aynı adla güncellenmeye devam eder; tarım raporu "Tarim_" ön ekiyle ayrıdır.)
 String gunlukDosyaAdi(DateTime gun) => 'Gunluk_Rapor_${tarihKisa(gun)}.pdf';
 
-String haftalikDosyaAdi(DateTime pazartesi) =>
+String haftalikDosyaAdi(DateTime pazartesi) => _haftaAdi(pazartesi);
+
+String _haftaAdi(DateTime pazartesi) =>
     'Haftalik_Rapor_${isoHafta(pazartesi)}_Hafta_${pazartesi.add(const Duration(days: 3)).year}.pdf';
 
 // ---------------------------------------------------------------------------
@@ -51,14 +54,6 @@ Future<Uint8List> gunlukRaporPdf(
   final oz = canliHayvanOzeti(v, gun, gun);
   final bugun = v.gunlukBul(gun);
   final onceki = v.oncekiGunluk(gun);
-  final faaliyetler = [
-    for (final f in v.tarimDonem(gun, gun)) if (!f.kontrolBekliyor) f
-  ];
-  final kayitli = {for (final f in faaliyetler) f.ciftlik};
-  final digerSonlar = [
-    for (final s in v.sonFaaliyetler(gun))
-      if (!kayitli.contains(s.ciftlik)) s
-  ];
 
   final doc = pw.Document(
       title: '${a.baslik} — ${tarihKisa(gun)}', author: a.hazirlayan);
@@ -68,8 +63,8 @@ Future<Uint8List> gunlukRaporPdf(
     theme: tema,
     footer: (c) => _altBilgi(c, a),
     build: (c) => [
-      _bant(a, 'Günlük Rapor', tarihUzun(gun)),
-      ..._hitap(a, '${tarihKisa(gun)} tarihli çiftlik verileri aşağıda bilgilerinize sunulmuştur.'),
+      _bant(a, 'Hayvancılık · Günlük Rapor', tarihUzun(gun)),
+      ..._hitap(a, '${tarihKisa(gun)} tarihli hayvancılık verileri aşağıda bilgilerinize sunulmuştur.'),
       _bolum('Özet Göstergeler'),
       _gostergeler(g,
           haftalik: false,
@@ -94,33 +89,6 @@ Future<Uint8List> gunlukRaporPdf(
         if (onceki != null)
           _not('Karşılaştırma önceki veri günü (${tarihKisa(onceki.tarih)}) ile yapılmıştır.'),
       ],
-      _bolum('Tarımsal Faaliyetler'),
-      if (faaliyetler.isEmpty)
-        _not('Bu gün için tarım kaydı bulunmuyor.')
-      else
-        _tablo(const ['Çiftlik', 'Faaliyet'], [
-          for (final o in faaliyetOzeti(faaliyetler))
-            [o.ciftlik, _maddeler(o.maddeler)]
-        ],
-            genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6)},
-            metin: const {0, 1}),
-      if (digerSonlar.isNotEmpty) ...[
-        pw.SizedBox(height: 6),
-        pw.Text('Diğer çiftliklerin son kaydı',
-            style: pw.TextStyle(
-                fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _soluk)),
-        pw.SizedBox(height: 3),
-        _tablo(const ['Çiftlik', 'Tarih', 'Faaliyet'], [
-          for (final f in digerSonlar)
-            [f.ciftlik, tarihKisa(f.tarih), faaliyetMaddeleri(f.faaliyet).join('; ')]
-        ],
-            genislik: const {
-              0: pw.FlexColumnWidth(1.1),
-              1: pw.FlexColumnWidth(1.1),
-              2: pw.FlexColumnWidth(5),
-            },
-            metin: const {0, 1, 2}),
-      ],
       _dipnot(),
       ..._imza(a),
     ],
@@ -135,11 +103,6 @@ Future<Uint8List> haftalikRaporPdf(
   final g = haftalikGostergeler(v, pazartesi);
   final oz = canliHayvanOzeti(v, pazartesi, son);
   final gunler = v.gunlukDonem(pazartesi, son);
-  final tarim = [
-    for (final f in v.tarimDonem(pazartesi, son)) if (!f.kontrolBekliyor) f
-  ];
-  final faaliyetler = yoneticiOzeti(tarim,
-      teslimatlar: donemTeslimatlari(v.urunTeslimat, pazartesi, son));
 
   final doc = pw.Document(
       title: '${a.baslik} — ${isoHafta(pazartesi)}. Hafta',
@@ -150,10 +113,10 @@ Future<Uint8List> haftalikRaporPdf(
     theme: tema,
     footer: (c) => _altBilgi(c, a),
     build: (c) => [
-      _bant(a, 'Haftalık Rapor',
+      _bant(a, 'Hayvancılık · Haftalık Rapor',
           '${isoHafta(pazartesi)}. Hafta  ·  ${tarihKisa(pazartesi)} – ${tarihKisa(son)}'),
       ..._hitap(a,
-          '${isoHafta(pazartesi)}. hafta (${tarihKisa(pazartesi)} – ${tarihKisa(son)}) çiftlik verileri aşağıda bilgilerinize sunulmuştur.'),
+          '${isoHafta(pazartesi)}. hafta (${tarihKisa(pazartesi)} – ${tarihKisa(son)}) hayvancılık verileri aşağıda bilgilerinize sunulmuştur.'),
       _bolum('Özet Göstergeler'),
       _gostergeler(g,
           haftalik: true,
@@ -185,29 +148,6 @@ Future<Uint8List> haftalikRaporPdf(
             suruBasliklari(gunAy(gunler.first.tarih), gunAy(gunler.last.tarih)),
             suruSatirlari(gunler.first, gunler.last),
             genislik: _suruGenislik),
-      _bolum('Tarımsal Faaliyetler'),
-      if (faaliyetler.isEmpty)
-        _not('Bu hafta için raporlanacak tarımsal faaliyet bulunmuyor.')
-      else
-        _tablo(const ['Çiftlik', 'Haftalık Özet'], [
-          for (final o in faaliyetler)
-            [o.ciftlik, _maddeler(o.maddeler)]
-        ],
-            genislik: const {
-              0: pw.FlexColumnWidth(1.1),
-              1: pw.FlexColumnWidth(6.3),
-            },
-            metin: const {0, 1}),
-      if (v.ekim.isNotEmpty) ...[
-        _bolum('Ekim Alanları (dekar)'),
-        _tablo(ekimBasliklari, ekimSatirlari(v.ekim),
-            metin: const {0, 1}, vurguSon: true),
-      ],
-      if (v.hasat.isNotEmpty) ...[
-        _bolum('Hasat / Verim Özeti'),
-        _tablo(hasatBasliklari, hasatSatirlari(v.hasat),
-            genislik: const {0: pw.FlexColumnWidth(2.6)}, metin: const {0, 1}),
-      ],
       if (v.besi.isNotEmpty) ...[
         _bolum('Besi Planı ve Kesim'),
         _tablo(besiBasliklari, besiSatirlari(v.besi), vurguSon: true),
@@ -220,8 +160,9 @@ Future<Uint8List> haftalikRaporPdf(
 }
 
 /// Dosya adı: Aylik_Rapor_2026_12.pdf
-String aylikRaporDosyaAdi(DateTime ay) =>
-    'Aylik_Rapor_${ay.year}_${ay.month.toString().padLeft(2, '0')}.pdf';
+String aylikRaporDosyaAdi(DateTime ay) => _ayAdi(ay);
+
+String _ayAdi(DateTime ay) => 'Aylik_Rapor_${ay.year}_${ay.month.toString().padLeft(2, '0')}.pdf';
 
 /// Ayın etiketi: "Aralık 2026".
 String ayEtiketi(DateTime ay) => '${raporAylari[ay.month - 1]} ${ay.year}';
@@ -236,11 +177,6 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
   final g = donemGostergeler(v, bas, son);
   final oz = canliHayvanOzeti(v, bas, son);
   final gunler = v.gunlukDonem(bas, son);
-  final tarim = [
-    for (final f in v.tarimDonem(bas, son)) if (!f.kontrolBekliyor) f
-  ];
-  final faaliyetler = yoneticiOzeti(tarim,
-      teslimatlar: donemTeslimatlari(v.urunTeslimat, bas, son));
 
   // Haftalara göre süt dağılımı (ay içindeki günlerle sınırlı).
   final haftaSatirlari = <List<String>>[];
@@ -281,16 +217,16 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
       ? null
       : '${tarihKisa(gunler.first.tarih)} – ${tarihKisa(gunler.last.tarih)} (${gunler.length} gün)';
 
-  final doc = pw.Document(title: '${a.baslik} — Aylık Rapor $etiket', author: a.hazirlayan);
+  final doc = pw.Document(title: '${a.baslik} — Hayvancılık Aylık Rapor $etiket', author: a.hazirlayan);
   doc.addPage(pw.MultiPage(
     pageFormat: PdfPageFormat.a4,
     margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
     theme: tema,
     footer: (c) => _altBilgi(c, a),
     build: (c) => [
-      _bant(a, 'Aylık Rapor', devam ? '$etiket  ·  ay devam ediyor' : etiket),
+      _bant(a, 'Hayvancılık · Aylık Rapor', devam ? '$etiket  ·  ay devam ediyor' : etiket),
       ..._hitap(a,
-          '$etiket ayı${devam ? ' (${tarihKisa(gunler.last.tarih)} itibarıyla)' : ''} çiftlik verileri aşağıda bilgilerinize sunulmuştur.'),
+          '$etiket ayı${devam ? ' (${tarihKisa(gunler.last.tarih)} itibarıyla)' : ''} hayvancılık verileri aşağıda bilgilerinize sunulmuştur.'),
       _bolum('Özet Göstergeler'),
       _gostergeler(g,
           haftalik: true,
@@ -326,24 +262,6 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
             suruBasliklari(gunAy(gunler.first.tarih), gunAy(gunler.last.tarih)),
             suruSatirlari(gunler.first, gunler.last),
             genislik: _suruGenislik),
-      _bolum('Tarımsal Faaliyetler'),
-      if (faaliyetler.isEmpty)
-        _not('Bu ay için raporlanacak tarımsal faaliyet bulunmuyor.')
-      else
-        _tablo(const ['Çiftlik', 'Aylık Özet'], [
-          for (final o in faaliyetler) [o.ciftlik, _maddeler(o.maddeler)]
-        ],
-            genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6.3)},
-            metin: const {0, 1}),
-      if (v.ekim.isNotEmpty) ...[
-        _bolum('Ekim Alanları (dekar)'),
-        _tablo(ekimBasliklari, ekimSatirlari(v.ekim), metin: const {0, 1}, vurguSon: true),
-      ],
-      if (v.hasat.isNotEmpty) ...[
-        _bolum('Hasat / Verim Özeti'),
-        _tablo(hasatBasliklari, hasatSatirlari(v.hasat),
-            genislik: const {0: pw.FlexColumnWidth(2.6)}, metin: const {0, 1}),
-      ],
       if (v.besi.isNotEmpty) ...[
         _bolum('Besi Planı ve Kesim'),
         _tablo(besiBasliklari, besiSatirlari(v.besi), vurguSon: true),
@@ -355,6 +273,147 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
         _tablo(gunlukSutBasliklari, gunlukSutSatirlari(gunler),
             genislik: const {0: pw.FlexColumnWidth(1.6)}, vurguSon: true, kucuk: true),
       _dipnot(),
+      ..._imza(a),
+    ],
+  ));
+  return doc.save();
+}
+
+// ---------------------------------------------------------------------------
+// TARIM RAPORU: tarımsal faaliyetler, ekim alanları, hasat/verim, tarla haritası ve parsel listesi.
+// Kişisel veri içermez.
+// ---------------------------------------------------------------------------
+
+enum RaporTuru { gunluk, haftalik, aylik }
+
+/// Tarım raporuna eklenen sezon haritaları (uygulamadaki harita çiziminden).
+class TarlaHaritaEki {
+  const TarlaHaritaEki({required this.sezon, required this.kaynak, required this.ciftlikler});
+  final String sezon, kaynak;
+  final List<HaritaCiftlik> ciftlikler;
+}
+
+class HaritaCiftlik {
+  const HaritaCiftlik({required this.ad, required this.png, required this.lejant, required this.parseller, required this.toplam});
+  final String ad;
+  final Uint8List? png;
+
+  /// (ürün, ARGB renk)
+  final List<(String, int)> lejant;
+
+  /// [parsel, ürün, alan (da)]
+  final List<List<String>> parseller;
+  final double toplam;
+}
+
+/// Tarım raporu dosya adı: Tarim_Gunluk_Rapor_05.11.2026.pdf / Tarim_Haftalik_Rapor_45_Hafta_2026.pdf / Tarim_Aylik_Rapor_2026_11.pdf
+String tarimDosyaAdi(RaporTuru tur, DateTime t) => switch (tur) {
+      RaporTuru.gunluk => 'Tarim_Gunluk_Rapor_${tarihKisa(t)}.pdf',
+      RaporTuru.haftalik => 'Tarim_${_haftaAdi(t)}',
+      RaporTuru.aylik => 'Tarim_${_ayAdi(t)}',
+    };
+
+/// [t]: gün, haftanın pazartesisi ya da ayın ilk günü.
+Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporAyari a, {TarlaHaritaEki? harita}) async {
+  final tema = await _temaYukle();
+  final bas = switch (tur) { RaporTuru.aylik => DateTime(t.year, t.month, 1), _ => t };
+  final son = switch (tur) {
+    RaporTuru.gunluk => t,
+    RaporTuru.haftalik => t.add(const Duration(days: 6)),
+    RaporTuru.aylik => DateTime(t.year, t.month + 1, 0),
+  };
+  final (turAdi, donem, cumle, bos) = switch (tur) {
+    RaporTuru.gunluk => ('Günlük Rapor', tarihUzun(t), '${tarihKisa(t)} tarihli', 'Bu gün için tarım kaydı bulunmuyor.'),
+    RaporTuru.haftalik => (
+        'Haftalık Rapor',
+        '${isoHafta(t)}. Hafta  ·  ${tarihKisa(bas)} – ${tarihKisa(son)}',
+        '${isoHafta(t)}. hafta (${tarihKisa(bas)} – ${tarihKisa(son)})',
+        'Bu hafta için raporlanacak tarımsal faaliyet bulunmuyor.'
+      ),
+    RaporTuru.aylik => ('Aylık Rapor', ayEtiketi(t), '${ayEtiketi(t)} ayı', 'Bu ay için raporlanacak tarımsal faaliyet bulunmuyor.'),
+  };
+  final kayitlar = [for (final f in v.tarimDonem(bas, son)) if (!f.kontrolBekliyor) f];
+  final ozet = tur == RaporTuru.gunluk
+      ? faaliyetOzeti(kayitlar)
+      : yoneticiOzeti(kayitlar, teslimatlar: donemTeslimatlari(v.urunTeslimat, bas, son));
+  final kayitli = {for (final f in kayitlar) f.ciftlik};
+  final digerSonlar = tur != RaporTuru.gunluk
+      ? const <TarimKaydi>[]
+      : [for (final s in v.sonFaaliyetler(t)) if (!kayitli.contains(s.ciftlik)) s];
+
+  final doc = pw.Document(title: '${a.baslik} — Tarım $turAdi $donem', author: a.hazirlayan);
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
+    theme: tema,
+    footer: (c) => _altBilgi(c, a),
+    build: (c) => [
+      _bant(a, 'Tarım · $turAdi', donem),
+      ..._hitap(a, '$cumle tarımsal faaliyetler ve tarla durumu aşağıda bilgilerinize sunulmuştur.'),
+      _bolum('Tarımsal Faaliyetler'),
+      if (ozet.isEmpty)
+        _not(bos)
+      else
+        _tablo(['Çiftlik', tur == RaporTuru.gunluk ? 'Faaliyet' : (tur == RaporTuru.haftalik ? 'Haftalık Özet' : 'Aylık Özet')], [
+          for (final o in ozet) [o.ciftlik, _maddeler(o.maddeler)]
+        ], genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6.3)}, metin: const {0, 1}),
+      if (digerSonlar.isNotEmpty) ...[
+        pw.SizedBox(height: 6),
+        pw.Text('Diğer çiftliklerin son kaydı', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _soluk)),
+        pw.SizedBox(height: 3),
+        _tablo(const ['Çiftlik', 'Tarih', 'Faaliyet'], [
+          for (final f in digerSonlar) [f.ciftlik, tarihKisa(f.tarih), faaliyetMaddeleri(f.faaliyet).join('; ')]
+        ], genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(1.1), 2: pw.FlexColumnWidth(5)}, metin: const {0, 1, 2}),
+      ],
+      if (v.ekim.isNotEmpty) ...[
+        _bolum('Ekim Alanları (dekar)'),
+        _tablo(ekimBasliklari, ekimSatirlari(v.ekim), metin: const {0, 1}, vurguSon: true),
+      ],
+      if (v.hasat.isNotEmpty) ...[
+        _bolum('Hasat / Verim Özeti'),
+        _tablo(hasatBasliklari, hasatSatirlari(v.hasat), genislik: const {0: pw.FlexColumnWidth(2.6)}, metin: const {0, 1}),
+      ],
+      if (harita == null || harita.ciftlikler.isEmpty) ...[
+        _bolum('Tarla Haritası'),
+        _not('Bu dönemin sezonu için tarla haritası bulunmuyor.'),
+      ] else
+        for (final (i, h) in harita.ciftlikler.indexed) ...[
+          if (i == 0) pw.NewPage(),
+          _bolum('Tarla Haritası — ${h.ad} · ${harita.sezon} sezonu'),
+          if (h.png != null)
+            pw.Container(
+              height: 420,
+              alignment: pw.Alignment.center,
+              decoration: pw.BoxDecoration(border: pw.Border.all(color: _cizgi, width: 0.6)),
+              child: pw.Image(pw.MemoryImage(h.png!), fit: pw.BoxFit.contain),
+            ),
+          if (h.lejant.isNotEmpty)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 4, bottom: 2),
+              child: pw.Wrap(spacing: 10, runSpacing: 3, children: [
+                for (final (u, r) in h.lejant)
+                  pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+                    pw.Container(width: 8, height: 8, color: PdfColor.fromInt(r)),
+                    pw.SizedBox(width: 3),
+                    pw.Text(u, style: const pw.TextStyle(fontSize: 7.5, color: _yazi)),
+                  ]),
+              ]),
+            ),
+          _tablo(const ['Parsel', 'Ürün', 'Alan (da)'], [
+            ...h.parseller,
+            ['TOPLAM', '', sayi(h.toplam)],
+          ], genislik: const {0: pw.FlexColumnWidth(2), 1: pw.FlexColumnWidth(3.6), 2: pw.FlexColumnWidth(1)}, metin: const {0, 1}, vurguSon: true, kucuk: true),
+          if (i < harita.ciftlikler.length - 1) pw.NewPage(),
+        ],
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 12),
+        child: pw.Text(
+          'Kaynak: TARIM GÜNLÜK İCMAL kayıtları, ekim planı (Excel) ve Tarla Haritası'
+          '${harita == null ? '' : ' (${harita.kaynak})'}. Haritada parsele girilen bilgiler KMZ bilgisinin önüne geçer; '
+          'alanlar beyan, yoksa ölçülen alandır.',
+          style: const pw.TextStyle(fontSize: 7, color: _soluk),
+        ),
+      ),
       ..._imza(a),
     ],
   ));
@@ -675,7 +734,7 @@ pw.Widget _dipnot() => pw.Padding(
         'sayısı ESK-Taşağıl hariçtir; işletme tablosundaki ÇİFTLİKLER TOPLAM '
         'satırında ESK-Taşağıl personeli dahildir. "Diğer" satırı '
         'güvenlik, Çumpaş, Konya Merkez ve yönetici personelidir. '
-        'Kaynak: CANLI HAYVAN GÜNCEL ÖZET RAPORU ve TARIM GÜNLÜK İCMAL kayıtları.',
+        'Kaynak: CANLI HAYVAN GÜNCEL ÖZET RAPORU kayıtları.',
         style: const pw.TextStyle(fontSize: 7, color: _soluk),
       ),
     );

@@ -139,13 +139,17 @@ void main() {
     final bos = await gunlukRaporPdf(v, DateTime(2026, 11, 1), const RaporAyari());
     final ay = await aylikRaporPdf(v, DateTime(2026, 11), a);
     final bosAy = await aylikRaporPdf(v, DateTime(2026, 3), const RaporAyari());
-    for (final b in [g, h, bos, ay, bosAy]) {
+    final tg = await tarimRaporPdf(v, RaporTuru.gunluk, DateTime(2026, 11, 5), a);
+    final th = await tarimRaporPdf(v, RaporTuru.haftalik, DateTime(2026, 11, 2), a);
+    final ta = await tarimRaporPdf(v, RaporTuru.aylik, DateTime(2026, 11), a);
+    for (final b in [g, h, bos, ay, bosAy, tg, th, ta]) {
       expect(String.fromCharCodes(b.sublist(0, 5)), '%PDF-');
       expect(b.length, greaterThan(5000));
     }
     expect(gunlukDosyaAdi(DateTime(2026, 11, 5)), 'Gunluk_Rapor_05.11.2026.pdf');
     expect(haftalikDosyaAdi(DateTime(2026, 11, 2)), 'Haftalik_Rapor_45_Hafta_2026.pdf');
     expect(aylikRaporDosyaAdi(DateTime(2026, 11)), 'Aylik_Rapor_2026_11.pdf');
+    expect(tarimDosyaAdi(RaporTuru.haftalik, DateTime(2026, 11, 2)), 'Tarim_Haftalik_Rapor_45_Hafta_2026.pdf');
     expect(ayEtiketi(DateTime(2026, 12)), 'Aralık 2026');
   });
 }
