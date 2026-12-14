@@ -333,13 +333,59 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
     RaporTuru.aylik => ('Aylık Rapor', ayEtiketi(t), '${ayEtiketi(t)} ayı', 'Bu ay için raporlanacak tarımsal faaliyet bulunmuyor.'),
   };
   final kayitlar = [for (final f in v.tarimDonem(bas, son)) if (!f.kontrolBekliyor) f];
-  final ozet = tur == RaporTuru.gunluk
-      ? faaliyetOzeti(kayitlar)
-      : yoneticiOzeti(kayitlar, teslimatlar: donemTeslimatlari(v.urunTeslimat, bas, son));
-  final kayitli = {for (final f in kayitlar) f.ciftlik};
+  // Eylül–Aralık: yıl kapanmadığı için iki sezon birlikte raporlanır. Mevcut yıl dosyası (ör. 2026) süren sezonun
+  // faaliyetleri, ekim alanları ve hasadını; yeni yıl dosyası (ör. 2027) yeni sezonun ekimini ve planlamasını taşır.
+  final buYil = son.year;
+  final ikiSezon = son.month >= 9;
+  final yeniYil = buYil + 1;
+  final yeniKayit = ikiSezon ? [for (final f in kayitlar) if (f.dosyaYili == yeniYil) f] : const <TarimKaydi>[];
+  final eskiKayit = [for (final f in kayitlar) if (!yeniKayit.contains(f)) f];
+  List<FaaliyetOzeti> ozetle(List<TarimKaydi> l) => tur == RaporTuru.gunluk
+      ? faaliyetOzeti(l)
+      : yoneticiOzeti(l, teslimatlar: identical(l, eskiKayit) ? donemTeslimatlari(v.urunTeslimat, bas, son) : const <DonemTeslimati>[]);
+  final ozet = ozetle(eskiKayit);
+  final yeniOzet = ozetle(yeniKayit);
+  final kayitli = {for (final f in eskiKayit) f.ciftlik};
   final digerSonlar = tur != RaporTuru.gunluk
       ? const <TarimKaydi>[]
-      : [for (final s in v.sonFaaliyetler(t)) if (!kayitli.contains(s.ciftlik)) s];
+      : [for (final s in v.sonFaaliyetler(t)) if (!kayitli.contains(s.ciftlik) && s.dosyaYili == null) s];
+  final planYili = ikiSezon ? yeniYil : buYil;
+  final plan = [for (final p in v.ekimPlani) if (p.yil == '$planYili') p];
+  final faaliyetBasligi = tur == RaporTuru.gunluk ? 'Faaliyet' : (tur == RaporTuru.haftalik ? 'Haftalık Özet' : 'Aylık Özet');
+
+  pw.Widget faaliyetTablosu(List<FaaliyetOzeti> l) => _tablo(['Çiftlik', faaliyetBasligi], [
+        for (final o in l) [o.ciftlik, _maddeler(o.maddeler)]
+      ], genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6.3)}, metin: const {0, 1});
+
+  pw.Widget sezonBasligi(String s) => pw.Container(
+        margin: const pw.EdgeInsets.only(top: 14),
+        padding: const pw.EdgeInsets.fromLTRB(10, 6, 10, 6),
+        decoration: const pw.BoxDecoration(color: _anaAcik, borderRadius: pw.BorderRadius.all(pw.Radius.circular(4))),
+        child: pw.Text(s, style: pw.TextStyle(fontSize: 11.5, fontWeight: pw.FontWeight.bold, color: _anaKoyu)),
+      );
+
+  String da(double? x) => x == null ? '—' : sayi(x);
+  final planSatirlari = <List<String>>[
+    for (final p in plan) [p.ciftlik, p.urun, da(p.plan), da(p.ekilen), da(p.ekilecek)],
+    if (plan.isNotEmpty)
+      [
+        'TOPLAM',
+        '',
+        sayi(plan.fold<double>(0, (t, p) => t + p.plan)),
+        plan.any((p) => p.ekilen != null) ? sayi(plan.fold<double>(0, (t, p) => t + (p.ekilen ?? 0))) : '—',
+        plan.any((p) => p.ekilecek != null) ? sayi(plan.fold<double>(0, (t, p) => t + (p.ekilecek ?? 0))) : '—',
+      ],
+  ];
+  final planBolumu = <pw.Widget>[
+    _bolum('Ekim Durumu ve Planı — $planYili (dekar)'),
+    if (plan.isEmpty)
+      _not('$planYili ekim planı bulunmuyor.')
+    else ...[
+      _tablo(const ['Çiftlik', 'Ürün', 'Plan', 'Ekilen', 'Ekilecek'], planSatirlari,
+          genislik: const {0: pw.FlexColumnWidth(1.3), 1: pw.FlexColumnWidth(1.8)}, metin: const {0, 1}, vurguSon: true),
+      _not('Kaynak: $planYili yıl dosyası › ÖZET $planYili (plan, ekilen ve ekilecek dekar).'),
+    ],
+  ];
 
   final doc = pw.Document(title: '${a.baslik} — Tarım $turAdi $donem', author: a.hazirlayan);
   doc.addPage(pw.MultiPage(
@@ -349,14 +395,12 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
     footer: (c) => _altBilgi(c, a),
     build: (c) => [
       _bant(a, 'Tarım · $turAdi', donem),
-      ..._hitap(a, '$cumle tarımsal faaliyetler ve tarla durumu aşağıda bilgilerinize sunulmuştur.'),
+      ..._hitap(a, ikiSezon
+          ? '$cumle tarımsal faaliyetler; süren ${buYil - 1}-$buYil sezonu ile yeni $buYil-$yeniYil sezonunun ekim ve planlama durumu aşağıda bilgilerinize sunulmuştur.'
+          : '$cumle tarımsal faaliyetler ve tarla durumu aşağıda bilgilerinize sunulmuştur.'),
+      if (ikiSezon) sezonBasligi('$buYil Yılı · ${buYil - 1}-$buYil Sezonu — Süren Faaliyetler, Ekim Alanları ve Hasat'),
       _bolum('Tarımsal Faaliyetler'),
-      if (ozet.isEmpty)
-        _not(bos)
-      else
-        _tablo(['Çiftlik', tur == RaporTuru.gunluk ? 'Faaliyet' : (tur == RaporTuru.haftalik ? 'Haftalık Özet' : 'Aylık Özet')], [
-          for (final o in ozet) [o.ciftlik, _maddeler(o.maddeler)]
-        ], genislik: const {0: pw.FlexColumnWidth(1.1), 1: pw.FlexColumnWidth(6.3)}, metin: const {0, 1}),
+      if (ozet.isEmpty) _not(bos) else faaliyetTablosu(ozet),
       if (digerSonlar.isNotEmpty) ...[
         pw.SizedBox(height: 6),
         pw.Text('Diğer çiftliklerin son kaydı', style: pw.TextStyle(fontSize: 8.5, fontWeight: pw.FontWeight.bold, color: _soluk)),
@@ -373,6 +417,16 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
         _bolum('Hasat / Verim Özeti'),
         _tablo(hasatBasliklari, hasatSatirlari(v.hasat), genislik: const {0: pw.FlexColumnWidth(2.6)}, metin: const {0, 1}),
       ],
+      if (ikiSezon) ...[
+        sezonBasligi('$yeniYil Yılı · $buYil-$yeniYil Sezonu — Ekim ve Planlama'),
+        ...planBolumu,
+        _bolum('Yeni Sezon Faaliyetleri ($yeniYil dosyası)'),
+        if (yeniOzet.isEmpty)
+          _not('Bu dönem için $yeniYil dosyasına girilmiş faaliyet bulunmuyor.')
+        else
+          faaliyetTablosu(yeniOzet),
+      ] else
+        ...planBolumu,
       if (harita == null || harita.ciftlikler.isEmpty) ...[
         _bolum('Tarla Haritası'),
         _not('Bu dönemin sezonu için tarla haritası bulunmuyor.'),
@@ -408,7 +462,7 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
       pw.Padding(
         padding: const pw.EdgeInsets.only(top: 12),
         child: pw.Text(
-          'Kaynak: TARIM GÜNLÜK İCMAL kayıtları, ekim planı (Excel) ve Tarla Haritası'
+          'Kaynak: ${ikiSezon ? '$buYil ve $yeniYil yıl dosyaları (TARIM GÜNLÜK İCMAL / TARIM YÖNETİM DOSYASI)' : 'TARIM GÜNLÜK İCMAL kayıtları'}, ekim planı ve Tarla Haritası'
           '${harita == null ? '' : ' (${harita.kaynak})'}. Haritada parsele girilen bilgiler KMZ bilgisinin önüne geçer; '
           'alanlar beyan, yoksa ölçülen alandır.',
           style: const pw.TextStyle(fontSize: 7, color: _soluk),

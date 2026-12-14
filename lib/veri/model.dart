@@ -341,6 +341,9 @@ class TarimKaydi {
   bool get formdan => kaynak.startsWith('Form');
   bool get kontrolBekliyor => kaynak == 'Form-Bekliyor';
 
+  /// Yeni sezon dosyasına (ör. 2027) sezon başında girilen kayıt ise o dosyanın yılı ("Dosya 2027"); değilse null.
+  int? get dosyaYili => kaynak.startsWith('Dosya ') ? int.tryParse(kaynak.substring(6).trim()) : null;
+
   static TarimKaydi? oku(Object? v) {
     final r = _liste(v);
     final t = r.isEmpty ? null : tarihOku(r[0]);
@@ -532,16 +535,25 @@ class ParselSinir {
 
 /// Ekim Planı dosyası: bir yılın çiftlik/ürün planı.
 class EkimPlanSatir {
-  const EkimPlanSatir({required this.yil, required this.ciftlik, required this.urun, required this.plan});
+  const EkimPlanSatir({required this.yil, required this.ciftlik, required this.urun, required this.plan, this.ekilen, this.ekilecek});
   final String yil, ciftlik, urun;
   final double plan;
+
+  /// Yıllık dosyanın ÖZET sayfasındaki ekilen ve ekilecek dekar (eski Ekim Planı dosyasında yoktur).
+  final double? ekilen, ekilecek;
 
   static EkimPlanSatir? oku(Object? v) {
     final r = _liste(v);
     if (r.length < 4) return null;
     final p = sayiOku(r[3]);
     if (p == null || _metin(r[0]).isEmpty) return null;
-    return EkimPlanSatir(yil: _metin(r[0]), ciftlik: _metin(r[1]), urun: _metin(r[2]), plan: p);
+    return EkimPlanSatir(
+        yil: _metin(r[0]),
+        ciftlik: _metin(r[1]),
+        urun: _metin(r[2]),
+        plan: p,
+        ekilen: r.length > 4 ? sayiOku(r[4]) : null,
+        ekilecek: r.length > 5 ? sayiOku(r[5]) : null);
   }
 }
 

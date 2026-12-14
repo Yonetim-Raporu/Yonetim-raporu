@@ -907,6 +907,27 @@ function tiAdDegisikligi_(ss, sh, sp, s, sonEsitleme) {
         pv2.forEach(function (r, i) { if (ciftlikAdi_(r[ci]) === cf && kc(r[ti]) === giden[0]) ps.getRange(i + 2, ti + 1).setValue(ad); });
       }
     }
+    // 4) İcmal › ÜRÜN GELİŞİM: eski adlı satırlar yeni ada geçer; aynı ürün için yeni adla açılmış ve veri girilmemiş
+    //    kopya satırın çiftlik/ürün/parsel hücreleri temizlenir (satır silinmez; bağlı sayfaların formülleri bozulmaz).
+    var ug = ss.getSheetByName('ÜRÜN GELİŞİM');
+    if (ug && ug.getLastRow() >= 2) {
+      var ub = ug.getRange(1, 1, 1, ug.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+      var uc = ub.indexOf('ÇİFTLİK'), ut = ub.indexOf('PARSEL / TARLA'), uu = ub.indexOf('ÜRÜN');
+      if (uc >= 0 && ut >= 0 && uu >= 0) {
+        var ur = ug.getRange(2, 1, ug.getLastRow() - 1, ub.length), uv = ur.getValues(), uf = ur.getFormulas(), ilk = {};
+        uv.forEach(function (r, i) {
+          if (ciftlikAdi_(r[uc]) === cf && kc(r[ut]) === giden[0]) { ug.getRange(i + 2, ut + 1).setValue(ad); r[ut] = ad; }
+        });
+        var bas0 = Math.min(uc, ut, uu), gen0 = Math.max(uc, ut, uu) - bas0 + 1;
+        uv.forEach(function (r, i) {
+          if (ciftlikAdi_(r[uc]) !== cf || kc(r[ut]) !== yeni[0]) return;
+          var u = kc(r[uu]);
+          if (!ilk[u]) { ilk[u] = true; return; }
+          var dolu = r.some(function (x, j) { return j !== uc && j !== ut && j !== uu && !uf[i][j] && String(x).trim() !== ''; });
+          if (!dolu) ug.getRange(i + 2, bas0 + 1, 1, gen0).clearContent();
+        });
+      }
+    }
     notlar.push('Tarla haritası: ' + cf + ' "' + eski + '" parselinin adı "' + ad + '" olarak değiştirildi');
   });
   return notlar;

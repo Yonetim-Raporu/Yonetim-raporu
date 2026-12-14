@@ -293,7 +293,9 @@ function veriTopla_(gun) {
       .map(function (r) { return r.map(hucre); }),
     // Tarih, Çiftlik, Faaliyet[, Kaynak] — icmal + formen bildirim formu
     tarim: tarihli(satirlar(SAYFALAR.tarim, 3), 0)
-      .concat(tarihli(formBildirimleri_(), 0)),
+      .concat(tarihli(formBildirimleri_(), 0))
+      // Yeni sezon dosyasına sezon başında (Eylül–Aralık) girilen kayıtlar: kaynak "Dosya <yıl>"
+      .concat((function () { try { return sezonBasiFaaliyetleri_(); } catch (err) { return []; } })()),
     // Çiftlik, Ürün, Plan (da), Ekilen (da)
     ekim: dolu(satirlar(SAYFALAR.ekim, 4)),
     // Ürün, Çiftlik, Alan (da), Toplam (kg), Verim (kg/da), Kayıt Tarihi

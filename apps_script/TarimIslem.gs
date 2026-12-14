@@ -40,6 +40,43 @@ function icmalSatirAlinir_(dosya, dosyalar, tarih) {
   return !dosyalar.some(function (d) { return d.yil === y; });
 }
 
+/** Yıl dosyalarında (ör. TARIM YÖNETİM DOSYASI 2027) sezon başında, yani önceki yılın Eylül–Aralık aylarında girilen
+ *  günlük kayıtlar (yeni sezonun toprak hazırlığı ve ekimi). Tarım_Veri'ye aktarılmaz; veriyle birlikte
+ *  [tarih, çiftlik, faaliyet, 'Dosya <yıl>'] olarak gönderilir; tarım raporu bunları yeni sezon bölümünde gösterir.
+ *  KVKK: operatör / personel / şoför sütunları okunmaz. */
+function sezonBasiFaaliyetleri_() {
+  return onbellekli_('sezonBasi_v1', 600, function () {
+    var out = [], bugun = bugun_();
+    icmalDosyalari_().forEach(function (dosya) {
+      if (dosya.yil === null) return;
+      var ss;
+      try { ss = SpreadsheetApp.openById(dosya.id); } catch (e) { return; }
+      TARIM_SAYFALARI_.forEach(function (sp) {
+        var sh = ss.getSheetByName(sp[0]);
+        if (!sh || sh.getLastRow() < 5) return;
+        var gen = sh.getLastColumn(), atla = {};
+        sh.getRange(4, 1, 1, gen).getValues()[0].forEach(function (h, i) {
+          if (/OPERAT|PERSONEL|ŞOFÖR|SÜRÜCÜ/i.test(String(h))) atla[i] = true;
+        });
+        var gunler = {};
+        sh.getRange(5, 1, sh.getLastRow() - 4, gen).getValues().forEach(function (r) {
+          var d = tarihCoz_(r[0]);
+          if (!d || d > bugun || +d.slice(0, 4) !== dosya.yil - 1 || +d.slice(5, 7) < 9) return;
+          var parca = [];
+          for (var k = 1; k < r.length; k++) {
+            if (atla[k] || r[k] instanceof Date) continue;
+            var s = String(r[k] === null || r[k] === undefined ? '' : r[k]).trim();
+            if (s) parca.push(s);
+          }
+          if (parca.length) (gunler[d] = gunler[d] || []).push(cumle_(parca.join(' – ')));
+        });
+        Object.keys(gunler).sort().forEach(function (d) { out.push([yazTarih_(d), sp[1], gunler[d].join('; '), 'Dosya ' + dosya.yil]); });
+      });
+    });
+    return out;
+  });
+}
+
 function tarimIslemOku_() {
   return onbellekli_('tarimIslem', 3600, function () {
     var m = {}, dosyalar = icmalDosyalari_();
@@ -82,16 +119,17 @@ function tarimIslemOku_() {
 var ICMAL_YENI_DUZEN_YILI_ = 2027;
 
 function icmalYillikOku_() {
-  return onbellekli_('icmalYillik_v4', 1800, function () {
+  return onbellekli_('icmalYillik_v5', 1800, function () {
     var o = { ekimPlani: [], tarimsalUretim: {}, resmiParsel: {} };
     icmalDosyalari_().forEach(function (d) {
       if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_) return;
       var ss = SpreadsheetApp.openById(d.id), y = String(d.yil);
       function sayfa(ad) { var sh = ss.getSheetByName(ad); return sh && sh.getLastRow() > 1 ? sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues() : []; }
-      // Ekim planı: ÖZET <yıl> › ÇİFTLİK, ÜRÜN, PLAN DEKAR
+      // Ekim planı: ÖZET <yıl> › ÇİFTLİK, ÜRÜN, PLAN DEKAR, EKİLEN DEKAR, EKİLECEK DEKAR
       sayfa('ÖZET ' + y).slice(1).forEach(function (r) {
-        var p = sayi_(r[2]);
-        if (String(r[0]).trim() && String(r[1]).trim() && p !== '' && p > 0) o.ekimPlani.push([y, ciftlikAdi_(r[0]), String(r[1]).trim(), p]);
+        var p = sayi_(r[2]), e = sayi_(r[3]), k = sayi_(r[4]);
+        if (String(r[0]).trim() && String(r[1]).trim() && p !== '' && p > 0)
+          o.ekimPlani.push([y, ciftlikAdi_(r[0]), String(r[1]).trim(), p, e === '' ? '' : e, k === '' ? '' : k]);
       });
       // Üretim sonucu (tarla bazında): başlık adıyla okunur; Tarımsal Faaliyet › ÇİFTLİK BAZINDA düzenine (A:M) çevrilir.
       var us = sayfa('ÜRETİM SONUÇ');
