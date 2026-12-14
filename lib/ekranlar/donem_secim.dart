@@ -7,6 +7,8 @@ import '../veri/ciftlik_rapor.dart' show raporAylari;
 import '../veri/hastalik.dart';
 import '../veri/model.dart' show GecmisVeri;
 import '../veri/yil_karsilastirma.dart';
+import 'asistan.dart' show AnlikGuncelle;
+import 'ayarlar.dart';
 import 'tarla.dart';
 import 'bilesenler.dart';
 
@@ -31,8 +33,16 @@ class DonemSecimEkran extends StatelessWidget {
             ? 'Açık yıl'
             : 'Açılış bekleniyor (31.12.${y - 1} mutabakatı)';
     return Scaffold(
-      appBar: AppBar(title: const Text('Yönetim Raporu – Yıllar')),
+      appBar: AppBar(title: const Text('Yönetim Raporu – Yıllar'), actions: [
+        IconButton(
+          tooltip: 'Ayarlar',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AyarlarEkran())),
+        ),
+      ]),
       body: ListView(padding: const EdgeInsets.fromLTRB(14, 14, 14, 24), children: [
+        // Güncelleme tüm yılları kapsar (veri tek kaynaktan gelir; yıl seçimi yalnızca gösterimi ayıklar).
+        if (VeriDeposu.ben.paylasim == null) const AnlikGuncelle(),
         const BilgiKutusu(
             yazi: 'Her yıl ayrı bir bölümdür. Yılı seçin; uygulamanın bütün bölümleri o yılın verisi ve raporlarıyla açılır. '
                 'Yıl değiştirmek için üst çubuktaki yıl düğmesini kullanın. Mevcutlar (hayvan, stok, açık bakiye, ekili tarla) '

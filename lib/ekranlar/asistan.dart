@@ -49,7 +49,6 @@ class AsistanEkran extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
-        const _AnlikGuncelle(),
         GrupKarti(baslik: 'Yönetim', ikon: Icons.work_outline, palet: GrupPaleti.yesil, ogeler: [
           MenuIkonu('Yönetim Özeti', Icons.bar_chart_rounded, const Color(0xFF0F6E56), () => ac(YonetimOzetiEkran(veri: veri))),
           if (sahip) MenuIkonu('Kritik Göstergeler', Icons.track_changes, const Color(0xFFA32D2D), () => ac(KritikEkran(veri: veri))),
@@ -101,17 +100,17 @@ class AsistanEkran extends StatelessWidget {
   }
 }
 
-/// Asistan'ın en üstünde: kaynak tablolardaki yeni günleri rapora çeker
+/// Yıllar (açılış) ekranının en üstünde: kaynak tablolardaki yeni günleri rapora çeker
 /// (Eşitle), ardından rapor ve özel bölümleri (danışmanlık, toplantı…)
 /// yeniden okur. Son güncelleme saatini gösterir.
-class _AnlikGuncelle extends StatefulWidget {
-  const _AnlikGuncelle();
+class AnlikGuncelle extends StatefulWidget {
+  const AnlikGuncelle({super.key});
 
   @override
-  State<_AnlikGuncelle> createState() => _AnlikGuncelleState();
+  State<AnlikGuncelle> createState() => _AnlikGuncelleState();
 }
 
-class _AnlikGuncelleState extends State<_AnlikGuncelle> {
+class _AnlikGuncelleState extends State<AnlikGuncelle> {
   bool _calisiyor = false;
 
   Future<void> _guncelle() async {

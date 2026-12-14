@@ -7,7 +7,6 @@ import '../servis/guncelleme.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import 'asistan.dart';
-import 'ayarlar.dart';
 import 'bilesenler.dart';
 import 'donem_secim.dart';
 import 'gunluk.dart';
@@ -171,12 +170,6 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                       icon: const Icon(Icons.refresh),
                       onPressed: d.yenile,
                     ),
-              IconButton(
-                tooltip: 'Ayarlar',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AyarlarEkran())),
-              ),
             ],
           ),
           body: govde,
