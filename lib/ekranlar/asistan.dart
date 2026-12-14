@@ -161,12 +161,14 @@ class _AnlikGuncelleState extends State<_AnlikGuncelle> {
                 Text(
                     mesgul
                         ? 'Yeni veriler çekiliyor…'
-                        : d.sonAlinma == null
-                            ? 'Henüz güncellenmedi'
-                            : 'Son: ${zamanBicim(d.sonAlinma!)} · yeni veri için dokun',
+                        : d.hata != null
+                            ? 'Güncellenemedi: ${d.hata} · tekrar denemek için dokun'
+                            : d.veriSaati == null
+                                ? 'Henüz güncellenmedi'
+                                : 'Veri: ${zamanBicim(d.veriSaati!)} · yenilemek için dokun',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+                    style: TextStyle(fontSize: 12, color: !mesgul && d.hata != null ? Renk.kirmizi : Renk.soluk)),
               ]),
             ),
             mesgul

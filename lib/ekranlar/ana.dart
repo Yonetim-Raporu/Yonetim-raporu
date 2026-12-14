@@ -122,7 +122,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                   child: BilgiKutusu(
                     uyari: true,
                     yazi: '${d.hata}'
-                        '${d.sonAlinma == null ? '' : '\nGösterilen veri: ${zamanBicim(d.sonAlinma!)}'}',
+                        '${d.veriSaati == null ? '' : '\nGösterilen veri: ${zamanBicim(d.veriSaati!)}'}',
                   ),
                 ),
               Expanded(
@@ -143,7 +143,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                 Text(_basliklar[_sekme]),
                 if (d.sonAlinma != null)
                   Text(
-                    'Güncelleme: ${zamanBicim(d.veri?.olusturma ?? d.sonAlinma!)}',
+                    'Veri: ${zamanBicim(d.veriSaati!)}',
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,

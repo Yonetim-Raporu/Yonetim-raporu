@@ -296,7 +296,17 @@ class VeriDeposu extends ChangeNotifier {
     _yerelSezonlar = null;
     final kanca = veriGeldi;
     if (kanca != null && v.paylasim == null) unawaited(kanca(v, ham));
+    // Saatlik hazır veri 65 dakikadan eskiyse (saatlik görev gecikti) arkasından anlık veri istenir;
+    // böylece ekrandaki veri saati ile alınma saati arasında açıklanamayan fark kalmaz.
+    if (!canli && v.paylasim == null && v.olusturma != null &&
+        simdi.difference(v.olusturma!) > const Duration(minutes: 65)) {
+      _tekrarYenile = true;
+      _tekrarCanli = true;
+    }
   }
+
+  /// Ekrandaki verinin hazırlandığı saat (yoksa alındığı saat).
+  DateTime? get veriSaati => veri?.olusturma ?? sonAlinma;
 
   /// Paylaşım linkiyle açılmış uygulamada mı (yalnızca Tarla Haritası).
   Paylasim? get paylasim => veri?.paylasim;
