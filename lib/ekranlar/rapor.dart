@@ -121,8 +121,8 @@ class _RaporEkranState extends State<RaporEkran> {
             _tarim
                 ? '• ${_aylik ? 'Ayın' : (_haftalik ? 'Haftanın' : 'Günün')} tarımsal faaliyetleri (çiftlik bazlı)\n'
                     '• Ekim alanları ve hasat/verim özeti\n'
-                    '• Tarla haritası (çiftlik çiftlik, ürün renkleriyle)\n'
-                    '• Parsel listesi (parsel, ürün, alan)'
+                    '• Eylül–Aralık: yeni sezonun ekim durumu (plan / ekilen / ekilecek) ve yeni yıl dosyasındaki faaliyetler\n'
+                    '• Tarla haritası: her sayfada iki çiftlik, altında ürün bazında ekim alanları'
                 : _aylik
                 ? '• Özet göstergeler (aylık süt, ortalama verim, satılan süt, '
                     'personel, doğan buzağı, kayıplar, kesilen dana)\n'

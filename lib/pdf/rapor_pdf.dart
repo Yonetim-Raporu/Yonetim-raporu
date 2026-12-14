@@ -294,16 +294,12 @@ class TarlaHaritaEki {
 }
 
 class HaritaCiftlik {
-  const HaritaCiftlik({required this.ad, required this.png, required this.lejant, required this.parseller, required this.toplam});
+  const HaritaCiftlik({required this.ad, required this.png, required this.urunAlanlari});
   final String ad;
   final Uint8List? png;
 
-  /// (ürün, ARGB renk)
-  final List<(String, int)> lejant;
-
-  /// [parsel, ürün, alan (da)]
-  final List<List<String>> parseller;
-  final double toplam;
+  /// (ürün, ekim alanı da, ARGB renk) — büyükten küçüğe.
+  final List<(String, double, int)> urunAlanlari;
 }
 
 /// Tarım raporu dosya adı: Tarim_Gunluk_Rapor_05.11.2026.pdf / Tarim_Haftalik_Rapor_45_Hafta_2026.pdf / Tarim_Aylik_Rapor_2026_11.pdf
@@ -431,33 +427,11 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
         _bolum('Tarla Haritası'),
         _not('Bu dönemin sezonu için tarla haritası bulunmuyor.'),
       ] else
+        // Her sayfada iki çiftlik: harita (yarım sayfa) ve altında ürün bazında ekim alanları.
         for (final (i, h) in harita.ciftlikler.indexed) ...[
-          if (i == 0) pw.NewPage(),
-          _bolum('Tarla Haritası — ${h.ad} · ${harita.sezon} sezonu'),
-          if (h.png != null)
-            pw.Container(
-              height: 420,
-              alignment: pw.Alignment.center,
-              decoration: pw.BoxDecoration(border: pw.Border.all(color: _cizgi, width: 0.6)),
-              child: pw.Image(pw.MemoryImage(h.png!), fit: pw.BoxFit.contain),
-            ),
-          if (h.lejant.isNotEmpty)
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(top: 4, bottom: 2),
-              child: pw.Wrap(spacing: 10, runSpacing: 3, children: [
-                for (final (u, r) in h.lejant)
-                  pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
-                    pw.Container(width: 8, height: 8, color: PdfColor.fromInt(r)),
-                    pw.SizedBox(width: 3),
-                    pw.Text(u, style: const pw.TextStyle(fontSize: 7.5, color: _yazi)),
-                  ]),
-              ]),
-            ),
-          _tablo(const ['Parsel', 'Ürün', 'Alan (da)'], [
-            ...h.parseller,
-            ['TOPLAM', '', sayi(h.toplam)],
-          ], genislik: const {0: pw.FlexColumnWidth(2), 1: pw.FlexColumnWidth(3.6), 2: pw.FlexColumnWidth(1)}, metin: const {0, 1}, vurguSon: true, kucuk: true),
-          if (i < harita.ciftlikler.length - 1) pw.NewPage(),
+          if (i % 2 == 0) pw.NewPage(),
+          if (i == 0) sezonBasligi('Tarla Haritası · ${harita.sezon} Sezonu'),
+          _haritaBlogu(h, harita.sezon),
         ],
       pw.Padding(
         padding: const pw.EdgeInsets.only(top: 12),
@@ -472,6 +446,57 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
     ],
   ));
   return doc.save();
+}
+
+pw.Widget _haritaBlogu(HaritaCiftlik h, String sezon) {
+  final toplam = h.urunAlanlari.fold<double>(0, (t, u) => t + u.$2);
+  return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+    _bolum('${h.ad} · $sezon sezonu'),
+    if (h.png != null)
+      pw.Container(
+        height: 200,
+        alignment: pw.Alignment.center,
+        decoration: pw.BoxDecoration(border: pw.Border.all(color: _cizgi, width: 0.6)),
+        child: pw.Image(pw.MemoryImage(h.png!), fit: pw.BoxFit.contain),
+      ),
+    pw.SizedBox(height: 4),
+    pw.Table(
+      columnWidths: const {0: pw.FixedColumnWidth(14), 1: pw.FlexColumnWidth(3), 2: pw.FlexColumnWidth(1.2), 3: pw.FlexColumnWidth(1)},
+      border: const pw.TableBorder(horizontalInside: pw.BorderSide(color: _cizgi, width: 0.4), bottom: pw.BorderSide(color: _cizgi, width: 0.6)),
+      children: [
+        pw.TableRow(decoration: const pw.BoxDecoration(color: _anaAcik), children: [
+          pw.SizedBox(),
+          for (final (t, sag) in const [('Ürün', false), ('Ekim alanı (da)', true), ('Pay', true)])
+            pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: pw.Text(t, textAlign: sag ? pw.TextAlign.right : pw.TextAlign.left,
+                  style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _anaKoyu)),
+            ),
+        ]),
+        for (final (u, da, r) in h.urunAlanlari)
+          pw.TableRow(verticalAlignment: pw.TableCellVerticalAlignment.middle, children: [
+            pw.Padding(padding: const pw.EdgeInsets.only(left: 3), child: pw.Container(width: 8, height: 8, color: PdfColor.fromInt(r))),
+            pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2), child: pw.Text(u, style: const pw.TextStyle(fontSize: 7.5))),
+            pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: pw.Text(da > 0 ? sayi(da) : '—', textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 7.5))),
+            pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: pw.Text(toplam > 0 && da > 0 ? '%${sayi(da / toplam * 100)}' : '—',
+                    textAlign: pw.TextAlign.right, style: const pw.TextStyle(fontSize: 7.5))),
+          ]),
+        pw.TableRow(decoration: const pw.BoxDecoration(color: _vurgu), children: [
+          pw.SizedBox(),
+          pw.Padding(padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2), child: pw.Text('TOPLAM', style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold))),
+          pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: pw.Text(sayi(toplam), textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold))),
+          pw.SizedBox(),
+        ]),
+      ],
+    ),
+    pw.SizedBox(height: 6),
+  ]);
 }
 
 // ---------------------------------------------------------------------------

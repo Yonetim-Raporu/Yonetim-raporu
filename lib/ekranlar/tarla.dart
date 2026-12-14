@@ -1178,20 +1178,19 @@ Future<TarlaHaritaEki?> tarlaHaritaEki(RaporVerisi v, String sezon) async {
     if (cizili.isEmpty) continue;
     final g = _Geometri(cizili, c.gorseller);
     final png = await _haritaPng(g);
-    final urunler = <String>{for (final p in cizili) for (final u in p.urunler) urunAnahtari(u.$1)}.toList()..sort();
-    final satirlar = <List<String>>[];
-    var toplam = 0.0;
-    for (final p in [...c.parseller]..sort((a, b) => a.ad.compareTo(b.ad))) {
-      final alan = p.beyan ?? p.olculen;
-      if (alan != null) toplam += alan;
-      satirlar.add([p.ad, p.urunYazi, alan == null ? '—' : sayi(alan)]);
+    // Ürün bazında ekim alanı: parselde girilen dekar; tek ürünlü parselde girilmemişse beyan / ölçülen alan.
+    final alanlar = <String, double>{};
+    for (final p in c.parseller) {
+      for (final u in p.urunler) {
+        final da = u.$2 > 0 ? u.$2 : (p.urunler.length == 1 ? (p.beyan ?? p.olculen ?? 0) : 0);
+        alanlar.update(urunAnahtari(u.$1), (x) => x + da, ifAbsent: () => da);
+      }
     }
+    final sirali = alanlar.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     ciftlikler.add(HaritaCiftlik(
       ad: c.ad,
       png: png,
-      lejant: [for (final u in urunler) (u, urunAdRengi(u).toARGB32())],
-      parseller: satirlar,
-      toplam: toplam,
+      urunAlanlari: [for (final e in sirali) (e.key, e.value, urunAdRengi(e.key).toARGB32())],
     ));
   }
   return TarlaHaritaEki(sezon: s.sezon, kaynak: s.kaynak, ciftlikler: ciftlikler);
