@@ -14,6 +14,7 @@ const yilAyiklanmayan = {
   'kisiler', 'personelListesi', 'vetKodlari', 'vetPanelAcik', 'parselAdi', 'parselSinir', 'sezonParsel', 'sezonParselSiniri',
   'tarlaSezonlari', 'ekim', 'hasat', 'cks', 'ekimPlani', 'ekimDuzeltme', 'resmiParsel', 'dersler', 'hasatDurumu',
   'uretimYeri', 'tarimIslem', 'yilDosyalari', 'acilisDevri', 'ayKapanis', 'hatalar', 'zaman', 'surum', 'ok',
+  'yilArsivleri', 'arsiv',
 };
 
 final _yilAnahtari = RegExp(r'^(20\d\d)$');
@@ -87,4 +88,69 @@ Object? _ayikla(Object? x, int yil) {
     };
   }
   return x;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// YIL ARŞİVİ (14.12.2026 kararı): arşive alınan yıl, sunucudaki dondurulmuş veri dosyasından gösterilir.
+
+/// Sunucunun bildirdiği arşivler: yıl → (tarih, deneme mi).
+Map<int, ({String tarih, bool deneme})> yilArsivleri(Map<String, dynamic>? j) {
+  final a = j?['yilArsivleri'];
+  if (a is! Map) return const {};
+  return {
+    for (final e in a.entries)
+      if (int.tryParse('${e.key}') case final y? when e.value is Map)
+        y: (tarih: '${(e.value as Map)['tarih'] ?? ''}', deneme: (e.value as Map)['deneme'] == true),
+  };
+}
+
+/// Arşivlenmiş yılın görünümü için: arşiv verisi; paylaşım ve sürüm gibi anlık alanlar canlı veriden.
+const _canliAlanlar = {'paylasim', 'paylasimlar', 'surum', 'ok', 'yilArsivleri'};
+Map<String, dynamic> arsivGorunumu(Map<String, dynamic> arsiv, Map<String, dynamic> canli) =>
+    {...arsiv, for (final k in _canliAlanlar) if (canli.containsKey(k)) k: canli[k]};
+
+/// Tüm yılların verisi (Yıllara göre karşılaştırma): canlı veriden [yil]'ın kayıtları çıkarılır, arşivdekiler eklenir.
+Map<String, dynamic> arsivBirlestir(Map<String, dynamic> canli, Map<String, dynamic> arsiv, int yil) {
+  final o = <String, dynamic>{};
+  for (final k in {...canli.keys, ...arsiv.keys}) {
+    if (yilAyiklanmayan.contains(k) || !arsiv.containsKey(k)) {
+      o[k] = canli.containsKey(k) ? canli[k] : arsiv[k];
+    } else if (!canli.containsKey(k)) {
+      o[k] = _ayikla(arsiv[k], yil);
+    } else {
+      o[k] = _birlestir(canli[k], arsiv[k], yil);
+    }
+  }
+  return o;
+}
+
+Object? _birlestir(Object? c, Object? a, int yil) {
+  if (c is List && a is List) {
+    bool buYil(Object? e) =>
+        (e is Map<String, dynamic> && kayitYili(e) == yil) || (e is List && satirYili(e) == yil);
+    return [for (final e in c) if (!buYil(e)) e, for (final e in a) if (buYil(e)) e];
+  }
+  if (c is Map<String, dynamic> && a is Map<String, dynamic>) {
+    return {
+      for (final e in c.entries)
+        if (!_yilinAnahtari(e.key, yil)) e.key: a.containsKey(e.key) ? _birlestir(e.value, a[e.key], yil) : e.value,
+      for (final e in a.entries)
+        if (_yilinAnahtari(e.key, yil)) e.key: e.value,
+    };
+  }
+  return c;
+}
+
+bool _yilinAnahtari(String k, int yil) =>
+    (_yilAnahtari.firstMatch(k)?.group(1) ?? _yilAyAnahtari.firstMatch(k)?.group(1)) == '$yil';
+
+/// Deneme arşivi karşılaştırması: bölüm bölüm [yil]'a ait kayıt sayısı (canlı, arşiv).
+List<(String, int, int)> arsivKarsilastir(Map<String, dynamic> canli, Map<String, dynamic> arsiv, int yil) {
+  int say(Object? x) => x is List ? x.length : x is Map ? x.length : 0;
+  final c = yilAyikla(canli, yil), a = yilAyikla(arsiv, yil);
+  return [
+    for (final k in ({...c.keys, ...a.keys}.toList()..sort()))
+      if (!yilAyiklanmayan.contains(k) && !k.startsWith('_') && (c[k] is List || c[k] is Map || a[k] is List || a[k] is Map))
+        (k, say(c[k]), say(a[k])),
+  ];
 }

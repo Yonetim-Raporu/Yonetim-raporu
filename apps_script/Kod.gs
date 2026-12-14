@@ -265,6 +265,7 @@ function veriTopla_(gun) {
     })(),
     // Yıl açılış devri: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi (uygulamanın kendi tablosu)
     acilisDevri: basitOku_('Açılış_Devri', 8, tz),
+    yilArsivleri: yilArsivleri_(),
     // Aylık kilit: Yıl, Ay, Çiftlik, Gösterge, Değer, Kaynak, Kapanış tarihi (uygulamanın kendi tablosu)
     ayKapanis: basitOku_('Ay_Kapanış', 7, tz),
     // Yeni yıl dosyalarının durumu (bulundu / okunamadı) — Yıl Sonu Kapanış ekranı
@@ -687,6 +688,10 @@ function doPost(e) {
     if (govde.tur === 'hasatDurumu') return json_(hasatDurumuKaydet_(govde));
     if (govde.tur === 'acilisKaydet') return json_(acilisKaydet_(govde));
     if (govde.tur === 'ayKapat') return json_(ayKapat_(govde));
+    // Yıl arşivi (yalnızca sahibi)
+    if (govde.tur === 'yilArsivle') return json_(yilArsivle_(govde));
+    if (govde.tur === 'yilArsivAc') return json_(yilArsivAc_(govde));
+    if (govde.tur === 'yilArsivi') return json_(yilArsiviOku_(govde));
     // Kaynak Kapsamı / Kaynak Gezgini (yalnızca sahibi; paylaşımlara verilmez)
     if (govde.tur === 'kaynakEnvanteri') return json_(kaynakEnvanteriTam_());
     if (govde.tur === 'kaynakSayfa') return json_(kaynakSayfa_(govde.dosya, govde.sayfa, parseInt(govde.bas, 10) || 0, parseInt(govde.adet, 10) || 500));

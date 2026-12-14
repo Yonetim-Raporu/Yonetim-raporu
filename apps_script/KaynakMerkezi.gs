@@ -155,7 +155,7 @@ function kmOtoDahil_() {
   var l = (v.dosyalar || []).filter(function (d) {
     var izinHatasi = d.durum === 'okunamadi' && /izin|permission|yetki|scope/i.test(d.hata || '');
     if (['islenmedi', 'envanterde', 'guncellenmis'].indexOf(d.durum) < 0 && !izinHatasi) return false;
-    if (!kmKapsamda_(d) || seEnvDosyasi_(d.ad)) return false;
+    if (!kmKapsamda_(d) || seEnvDosyasi_(d.ad) || kapaliYilAdi_(d.ad + ' ' + d.klasor)) return false;
     var h = hatalar[d.id];
     // Aynı sürümde hata verdiyse yeniden denenmez; izin hataları (izin verildikten sonra) yeniden denenir.
     return !(h && h.guncelleme === d.guncelleme && !/izin|permission|yetki|scope/i.test(h.hata));

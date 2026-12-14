@@ -136,6 +136,7 @@ function kaynakDosyalari_(k) {
     var mt = f.getMimeType();
     if (mt === MimeType.FOLDER) { try { klasor(DriveApp.getFolderById(f.getId()), kaynakId, 0); } catch (e) {} return; }
     if (mt === MimeType.SHORTCUT) { try { f = DriveApp.getFileById(f.getTargetId()); } catch (e) { return; } }  // kısayol: asıl dosya
+    if (kapaliYilAdi_(f.getName())) return;  // arşive alınmış yılın dosyası okunmaz
     if (!gor[f.getId()]) { gor[f.getId()] = true; o.push({ f: f, kaynakId: kaynakId }); }
   }
   function klasor(d, kaynakId, derin) {

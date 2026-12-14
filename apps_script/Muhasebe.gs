@@ -610,6 +610,7 @@ function crSenaryo_(g, n) {
 
 /** Çiftlik Raporları E-Tablosundan ciftlik_rapor_2026.json'u üretir ve Uygulama Verileri'ndeki dosyaya yazar. */
 function ciftlikRaporUret_(tablo) {
+  if (kapaliYil_(2026)) return { hata: '2026 yılı arşivde; 2026 gelir tabloları yeniden üretilmez.' };
   tablo = tablo || ciftlikRaporTabloBul_();
   if (!tablo) return { hata: 'Çiftlik Raporları E-Tablosu yok' };
   var ss = SpreadsheetApp.open(tablo);
@@ -780,6 +781,7 @@ function maliyetTakipUretCekirdek_(oku, yil) {
 }
 
 function maliyetTakipUret_() {
+  if (kapaliYil_(2026)) return { hata: '2026 yılı arşivde; 2026 Maliyet Takip yeniden okunmaz.' };
   var ss = SpreadsheetApp.openById(MALIYET_TAKIP_ID_);
   var o = maliyetTakipUretCekirdek_(function (ad) { var sh = ss.getSheetByName(ad); return sh ? sh.getDataRange().getValues() : null; });
   if (!o.hayvancilik.length) return { hata: 'Maliyet Takip hayvancılık tablosu okunamadı; mevcut dosya korunuyor.' };

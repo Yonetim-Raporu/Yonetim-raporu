@@ -76,13 +76,72 @@ class VeriDeposu extends ChangeNotifier {
   Map<String, dynamic>? _sonJson;
   bool _donemDinleniyor = false;
 
-  /// Sunucu verisinden tam ve seçili yıla göre ayıklanmış veriyi kurar.
+  /// Arşive alınmış yılların dondurulmuş verisi (oturum boyunca bir kez indirilir).
+  final Map<int, Map<String, dynamic>> _arsivler = {};
+  final Set<int> _arsivIsteniyor = {};
+
+  /// Arşive alınmış (deneme olmayan) yıllar ve arşiv tarihleri.
+  Map<int, String> get kapaliYillar => {
+        for (final e in yilArsivleri(_sonJson).entries)
+          if (!e.value.deneme) e.key: e.value.tarih,
+      };
+
+  /// Seçili yıl arşivden gösteriliyorsa arşiv tarihi.
+  String? get arsivTarihi {
+    final y = Donem.secili.value;
+    return y != null && _arsivler.containsKey(y) ? kapaliYillar[y] : null;
+  }
+
+  /// Sunucudaki yıl arşivi (deneme arşivi dahil) — karşılaştırma ve görünüm için.
+  Future<Map<String, dynamic>> yilArsivi(int yil) async {
+    final j = await _islem('yilArsivi', {'yil': '$yil'}, tum: true);
+    final v = j['veri'];
+    if (v is! Map<String, dynamic>) throw VeriHatasi('Arşiv dosyası okunamadı.');
+    return v;
+  }
+
+  Future<Map<String, dynamic>> yilArsivle(int yil, {required bool deneme}) =>
+      _islem('yilArsivle', {'yil': '$yil', 'deneme': deneme ? '1' : '0'}, tum: true);
+  Future<Map<String, dynamic>> yilArsivAc(int yil) => _islem('yilArsivAc', {'yil': '$yil'}, tum: true);
+
+  /// Canlı verinin ayıklanmamış hâli (deneme arşivi karşılaştırması için).
+  Map<String, dynamic>? get canliHam => _sonJson;
+
+  Future<void> _arsivGetir(int y) async {
+    if (!_arsivIsteniyor.add(y)) return;
+    try {
+      _arsivler[y] = await yilArsivi(y);
+      if (_sonJson != null) {
+        _kur(_sonJson!);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Arşiv alınamazsa yıl canlı veriyle gösterilmeye devam eder.
+    } finally {
+      _arsivIsteniyor.remove(y);
+    }
+  }
+
+  /// Sunucu verisinden tam ve seçili yıla göre ayıklanmış veriyi kurar. Arşive alınmış yıl, arşiv dosyasından gösterilir.
   RaporVerisi _kur(Map<String, dynamic> j) {
     _sonJson = j;
-    final t = RaporVerisi.json(j);
+    final kapali = kapaliYillar;
+    _arsivler.removeWhere((y, _) => !kapali.containsKey(y)); // yeniden açılan yıl canlı okunur
+    var tum = j;
+    for (final y in kapali.keys) {
+      final a = _arsivler[y];
+      if (a != null) tum = arsivBirlestir(tum, a, y);
+    }
+    final t = RaporVerisi.json(tum);
     tumVeri = t;
     final y = Donem.secili.value;
-    veri = y == null ? t : RaporVerisi.json(yilAyikla(j, y));
+    if (y != null && kapali.containsKey(y)) {
+      final a = _arsivler[y];
+      if (a == null) unawaited(_arsivGetir(y));
+      veri = RaporVerisi.json(yilAyikla(a == null ? j : arsivGorunumu(a, j), y));
+    } else {
+      veri = y == null ? t : RaporVerisi.json(yilAyikla(j, y));
+    }
     if (!_donemDinleniyor) {
       _donemDinleniyor = true;
       Donem.secili.addListener(() {

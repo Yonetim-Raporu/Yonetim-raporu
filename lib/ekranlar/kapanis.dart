@@ -12,6 +12,8 @@ import '../veri/koordinasyon.dart';
 import '../veri/mutabakat.dart';
 import '../veri/sap_maliyet.dart';
 import '../veri/urun_karlilik.dart';
+import '../veri/kaynak_envanteri.dart' show adYili;
+import '../veri/yil_ayikla.dart' show yilArsivleri, arsivKarsilastir;
 import 'bilesenler.dart';
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
 
@@ -181,6 +183,8 @@ class _KapanisSekmesiState extends State<KapanisSekmesi> {
                 ),
             ]),
             const SizedBox(height: 8),
+            const YilArsivKarti(),
+            const SizedBox(height: 8),
             for (final k in [...l]..sort((a, b) => _sira(a.durum).compareTo(_sira(b.durum))))
               Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -222,3 +226,146 @@ Color _zemin(KDurum d) => switch (d) {
       KDurum.gecikti => Renk.kirmiziAcik,
       KDurum.sureIcinde => Renk.amberAcik,
     };
+
+
+/// Yıl arşivi (14.12.2026 kararı): 31.12 mutabakatı onaylanınca yılın verisi bir kez dondurulur ve o yılın kaynak
+/// dosyaları artık okunmaz (dosyalar Drive'da kalır). Önce "Deneme arşivi" ile canlı veriyle karşılaştırılır.
+/// KVKK: arşiv, uygulamanın zaten aldığı toplu ve maskelenmiş veridir.
+class YilArsivKarti extends StatefulWidget {
+  const YilArsivKarti({super.key});
+
+  @override
+  State<YilArsivKarti> createState() => _YilArsivKartiState();
+}
+
+class _YilArsivKartiState extends State<YilArsivKarti> {
+  bool _calisiyor = false;
+  String? _mesaj;
+  List<(String, int, int)>? _karsilastirma;
+
+  int get _yil => Donem.yil;
+
+  Future<void> _deneme() async {
+    setState(() => (_calisiyor, _mesaj, _karsilastirma) = (true, 'Deneme arşivi hazırlanıyor (birkaç dakika sürebilir)…', null));
+    try {
+      final r = await VeriDeposu.ben.yilArsivle(_yil, deneme: true);
+      final arsiv = await VeriDeposu.ben.yilArsivi(_yil);
+      final canli = VeriDeposu.ben.canliHam ?? const <String, dynamic>{};
+      setState(() => (_mesaj, _karsilastirma) = ('${r['mesaj']}', arsivKarsilastir(canli, arsiv, _yil)));
+      await VeriDeposu.ben.yenile(canli: true);
+    } catch (e) {
+      setState(() => _mesaj = '$e');
+    } finally {
+      if (mounted) setState(() => _calisiyor = false);
+    }
+  }
+
+  Future<void> _arsivle() async {
+    // Okunmayacak dosyalar: adında bu yıl geçen ve uygulamanın okuduğu dosyalar.
+    List<String> dosyalar = const [];
+    try {
+      final km = KmListe.json(await VeriDeposu.ben.kmListe());
+      dosyalar = [
+        for (final d in km.dosyalar)
+          if (adYili(d.ad, d.klasor) == _yil && const {'kullaniliyor', 'dahil', 'guncellenmis', 'envanterde'}.contains(d.durum)) d.ad
+      ]..sort();
+    } catch (_) {}
+    if (!mounted) return;
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('$_yil yılını arşive al'),
+        content: Text(
+            '$_yil yılının bütün verisi bugünkü hâliyle dondurulur ve uygulamada bu arşivden gösterilir.\n\n'
+            'Okunmayı bırakacak dosyalar: ${dosyalar.length}'
+            '${dosyalar.isEmpty ? '' : '\n• ${dosyalar.take(6).join('\n• ')}${dosyalar.length > 6 ? '\n… ve ${dosyalar.length - 6} dosya daha' : ''}'}\n\n'
+            'Dosyalar Drive\'da kalır, silinmez. Sonradan bir $_yil dosyasında düzeltme gerekirse "Arşivi yeniden aç" ile yıl tekrar canlı okunur.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Arşive al')),
+        ],
+      ),
+    );
+    if (onay != true) return;
+    setState(() => (_calisiyor, _mesaj) = (true, 'Arşivleniyor (birkaç dakika sürebilir)…'));
+    try {
+      final r = await VeriDeposu.ben.yilArsivle(_yil, deneme: false);
+      setState(() => _mesaj = '${r['mesaj']}');
+      await VeriDeposu.ben.yenile(canli: true);
+    } catch (e) {
+      setState(() => _mesaj = '$e');
+    } finally {
+      if (mounted) setState(() => _calisiyor = false);
+    }
+  }
+
+  Future<void> _ac() async {
+    setState(() => _calisiyor = true);
+    try {
+      final r = await VeriDeposu.ben.yilArsivAc(_yil);
+      setState(() => _mesaj = '${r['mesaj']}');
+      await VeriDeposu.ben.yenile(canli: true);
+    } catch (e) {
+      setState(() => _mesaj = '$e');
+    } finally {
+      if (mounted) setState(() => _calisiyor = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: VeriDeposu.ben, builder: (context, _) => _kart());
+
+  Widget _kart() {
+    final d = VeriDeposu.ben;
+    final arsiv = yilArsivleri(d.canliHam)[_yil];
+    final kapali = arsiv != null && !arsiv.deneme;
+    final devirOnayli = (d.tumVeri ?? d.veri)?.acilisDevri.any((r) => r.isNotEmpty && '${r[0]}' == '${_yil + 1}') ?? false;
+    final farkli = _karsilastirma?.where((x) => x.$2 != x.$3).toList();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('$_yil Yıl Arşivi', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(
+              kapali
+                  ? '$_yil arşivde (${arsiv.tarih}). Bu yılın kaynak dosyaları okunmuyor; veriler arşivden gösteriliyor.'
+                  : devirOnayli
+                      ? '31.12.$_yil mutabakatı onaylandı. Yıl arşive alınabilir; önce deneme arşiviyle karşılaştırmanız önerilir.'
+                      : 'Arşiv, 31.12.$_yil mutabakatı (${_yil + 1} açılış devri) onaylandıktan sonra açılır. '
+                          'Şimdi deneme arşivi oluşturup canlı veriyle karşılaştırabilirsiniz; deneme okumayı durdurmaz.'
+                          '${arsiv?.deneme == true ? '\nSon deneme arşivi: ${arsiv!.tarih}' : ''}',
+              style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            if (!kapali)
+              OutlinedButton.icon(
+                  onPressed: _calisiyor ? null : _deneme, icon: const Icon(Icons.science_outlined, size: 18), label: const Text('Deneme arşivi')),
+            if (!kapali)
+              FilledButton.icon(
+                  onPressed: _calisiyor || !devirOnayli ? null : _arsivle,
+                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: Text('$_yil yılını arşive al')),
+            if (kapali)
+              OutlinedButton.icon(
+                  onPressed: _calisiyor ? null : _ac, icon: const Icon(Icons.lock_open_outlined, size: 18), label: const Text('Arşivi yeniden aç')),
+          ]),
+          if (_calisiyor) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+          if (_mesaj != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_mesaj!, style: const TextStyle(fontSize: 12.5))),
+          if (_karsilastirma != null) ...[
+            const SizedBox(height: 6),
+            Text(
+                farkli!.isEmpty
+                    ? 'Karşılaştırma: ${_karsilastirma!.length} bölümün tamamında $_yil kayıt sayıları canlı veriyle aynı.'
+                    : 'Karşılaştırma: ${_karsilastirma!.length - farkli.length} bölüm aynı, ${farkli.length} bölümde fark var:',
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: farkli.isEmpty ? Renk.yesil : Renk.amber)),
+            for (final (k, c, a) in farkli.take(8))
+              Text('• $k: canlı $c · arşiv $a', style: const TextStyle(fontSize: 12)),
+            if (farkli.length > 8) Text('… ve ${farkli.length - 8} bölüm daha', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+          ],
+        ]),
+      ),
+    );
+  }
+}

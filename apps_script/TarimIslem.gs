@@ -30,7 +30,8 @@ function icmalDosyalari_() {
       l.push({ id: f.getId(), yil: +m[1] });
     }
   } catch (e) {}
-  return l;
+  // Arşive alınmış yılların dosyaları okunmaz; ana dosya (yeni düzenden önceki yıllar) son yılı arşivlenince okunmaz.
+  return l.filter(function (d) { return !kapaliYil_(d.yil === null ? ICMAL_YENI_DUZEN_YILI_ - 1 : d.yil); });
 }
 
 /** Ana dosyada aynı yıla ait ayrı bir yıl dosyası varsa o yıl ana dosyadan alınmaz (yeni dosya esastır). */

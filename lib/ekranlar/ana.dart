@@ -142,7 +142,9 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                 Text(_basliklar[_sekme]),
                 if (d.sonAlinma != null)
                   Text(
-                    'Veri: ${zamanBicim(d.veriSaati!)}',
+                    d.arsivTarihi != null
+                        ? '${Donem.yil} arşivi · ${d.arsivTarihi} (kaynaklar artık okunmuyor)'
+                        : 'Veri: ${zamanBicim(d.veriSaati!)}',
                     style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
