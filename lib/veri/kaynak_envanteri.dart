@@ -234,3 +234,72 @@ class KaynakTablolari {
     return KaynakTablolari(menuler: m, hatalar: [for (final h in (j['hatalar'] is List ? j['hatalar'] as List : const [])) '$h']);
   }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// YIL AYRIMI (14.12.2026 kararı): her yıl kendi kaynak dosyalarını görür.
+
+/// Dosyanın ait olduğu yıl: adında, yoksa klasör yolunda geçen en büyük yıl ("2025-2026" sezonu → 2026).
+/// Yıl geçmiyorsa null (yıllara yayılan, sürekli kaynak).
+int? adYili(String ad, [String klasor = '']) {
+  for (final t in [ad, klasor]) {
+    final l = [for (final m in RegExp(r'(?<!\d)(20[1-3]\d)(?!\d)').allMatches(t)) int.parse(m[1]!)];
+    if (l.isNotEmpty) return l.reduce((a, b) => a > b ? a : b);
+  }
+  return null;
+}
+
+/// Seçili yılda gösterilir mi: o yılın dosyaları ve sürekli kaynaklar; içinde bulunulan yılda
+/// yeni yılın dosyaları da (Eylül–Aralık sezon hazırlığı, ör. 2026'da TARIM YÖNETİM DOSYASI 2027).
+bool yildaGorunur(int? yil, int secili, {DateTime? bugun}) =>
+    yil == null || yil == secili || (secili == (bugun ?? DateTime.now()).year && yil == secili + 1);
+
+/// Kaynak envanterinin yalnızca seçili yılda görünen dosyaları.
+KaynakEnvanteri envanterYili(KaynakEnvanteri e, int secili) => KaynakEnvanteri(
+      olusturma: e.olusturma,
+      tamam: e.tamam,
+      kaynaklar: [
+        for (final k in e.kaynaklar)
+          KaynakGrubu(k.ad, [for (final d in k.dosyalar) if (yildaGorunur(adYili(d.ad), secili)) d], k.hata),
+      ],
+    );
+
+/// Envanter özetini (Veri Kalitesi › Kaynak Kapsamı) ayrıntılı envanterden yeniden hesaplar (sunucudaki
+/// kaynakEnvanterOzetHesapla_ ile aynı sayım).
+KaynakEnvanterOzet envanterOzeti(KaynakEnvanteri e) {
+  var dosya = 0, sayfa = 0, kullanilan = 0, kullanilmayan = 0, kvkk = 0, bos = 0, hata = 0, not = 0, formul = 0;
+  for (final k in e.kaynaklar) {
+    for (final d in k.dosyalar) {
+      dosya++;
+      if (d.hata.isNotEmpty) hata++;
+      for (final s in d.sayfalar) {
+        sayfa++;
+        switch (s.durum) {
+          case 'kullaniliyor':
+            kullanilan++;
+          case 'kullanilmiyor':
+            kullanilmayan++;
+          case 'kvkk':
+            kvkk++;
+          case 'bos':
+            bos++;
+          case 'hata':
+            hata++;
+        }
+        not += s.notlar.length;
+        formul += s.hata;
+      }
+    }
+  }
+  return KaynakEnvanterOzet(
+      olusturma: e.olusturma,
+      tamam: e.tamam,
+      dosya: dosya,
+      sayfa: sayfa,
+      kullanilan: kullanilan,
+      kullanilmayan: kullanilmayan,
+      kvkk: kvkk,
+      bos: bos,
+      hata: hata,
+      not: not,
+      formulHatasi: formul);
+}

@@ -1,6 +1,8 @@
 // Kaynak Merkezi: Drive'daki dosyaların uygulamadaki kullanım durumu ve sisteme dahil edilen dosyaların genel analizi.
 // KVKK: içerik sunucuda maskelenmiş olarak gelir (kişi bilgisi, küpe / hayvan numarası, kişi bazında ücret).
 
+import 'kaynak_envanteri.dart' show adYili;
+
 class KmDosya {
   const KmDosya({
     required this.id,
@@ -18,6 +20,11 @@ class KmDosya {
   final String id, ad, tur, klasor, durum, kullanim, konu, hata;
   final DateTime? guncelleme, dahilTarih;
   final int boyut;
+
+  /// Dosyanın yılı: adında / klasöründe geçen yıl; geçmiyorsa uygulamanın sürekli okuduğu kaynaklar için null
+  /// (her yılda görünür), diğerleri için son değişiklik yılı.
+  int? get yil =>
+      adYili(ad, klasor) ?? (durum == 'kullaniliyor' || durum == 'uretilen' ? null : guncelleme?.toLocal().year);
 
   /// Sisteme dahil edilebilir mi (işlenmemiş ya da kaynak envanterinde olup kullanılmayan).
   bool get dahilEdilebilir =>

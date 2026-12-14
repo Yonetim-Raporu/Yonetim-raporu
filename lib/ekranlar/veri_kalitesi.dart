@@ -199,7 +199,7 @@ class VeriKalitesi {
     }
     // Kaynak envanteri: okunamayan dosya / sayfa
     for (final r in v.kaynakEnvanteri.liste) {
-      if (r.length >= 5 && r[3] == 'hata') {
+      if (r.length >= 5 && r[3] == 'hata' && yildaGorunur(adYili(r[1]), Donem.yil)) {
         konular.add(AcikKonu('Kaynak okunamadı: ${r[1]}${r[2].isEmpty ? '' : ' › ${r[2]}'}', r[4], 'Uygulama sahibi'));
       }
     }
@@ -213,7 +213,7 @@ class VeriKalitesi {
     }
     // Kaynak sayfalardaki formül hataları (#REF!, #N/A …)
     for (final r in v.kaynakEnvanteri.liste) {
-      if (r.length >= 5 && r[3] == 'formul') {
+      if (r.length >= 5 && r[3] == 'formul' && yildaGorunur(adYili(r[1]), Donem.yil)) {
         konular.add(AcikKonu('Formül hatası: ${r[1]} › ${r[2]}', '${r[4]} hata veren hücre (#REF!, #N/A vb.). Kaynak Kapsamı › sayfa ayrıntısında görülebilir.',
             'Dosya sorumlusu'));
       }
@@ -292,6 +292,15 @@ class VeriKalitesi {
 }
 
 /// Asistan › Veri Kalitesi.
+/// Seçili yılın Kaynak Kapsamı özeti (ayrıntılı envanterden, yıla göre süzülmüş); ekran her açıldığında yenilenir.
+final _yilOzetleri = <int, Future<KaynakEnvanterOzet?>>{};
+Future<KaynakEnvanterOzet?> get _yilOzeti => _yilOzetleri.putIfAbsent(
+    Donem.yil,
+    () => VeriDeposu.ben
+        .kaynakEnvanteri()
+        .then<KaynakEnvanterOzet?>((j) => envanterOzeti(envanterYili(KaynakEnvanteri.json(j), Donem.yil)))
+        .catchError((Object _) => null));
+
 class VeriKalitesiEkran extends StatefulWidget {
   const VeriKalitesiEkran({super.key, required this.veri});
   final RaporVerisi veri;
@@ -303,6 +312,12 @@ class VeriKalitesiEkran extends StatefulWidget {
 class _VeriKalitesiEkranState extends State<VeriKalitesiEkran> {
   late final Future<CiftlikRaporu?> _muhasebe =
       CiftlikRaporu.yukle().then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
+
+  @override
+  void initState() {
+    super.initState();
+    _yilOzetleri.clear();
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -346,10 +361,13 @@ class _Icerik extends StatelessWidget {
               padding: EdgeInsets.only(bottom: 12),
               child: BilgiKutusu(yazi: 'Kaynak dosyaların değişiklik tarihleri, Apps Script güncellendiğinde görünür.'),
             ),
-          Builder(builder: (context) {
-            final ke = VeriDeposu.ben.veri?.kaynakEnvanteri ?? const KaynakEnvanterOzet();
+          FutureBuilder<KaynakEnvanterOzet?>(
+              // Seçili yılın dosyaları ve sürekli kaynaklar; ayrıntı gelene kadar tüm yılların özeti gösterilir.
+              future: _yilOzeti,
+              builder: (context, sn) {
+            final ke = sn.data ?? VeriDeposu.ben.veri?.kaynakEnvanteri ?? const KaynakEnvanterOzet();
             return Panel(
-              baslik: 'Kaynak Kapsamı',
+              baslik: 'Kaynak Kapsamı · ${Donem.yil}',
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(
                     ke.yok

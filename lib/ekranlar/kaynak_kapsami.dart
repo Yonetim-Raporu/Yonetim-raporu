@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/kaynak_envanteri.dart';
@@ -26,7 +27,8 @@ class _KaynakKapsamiEkranState extends State<KaynakKapsamiEkran> {
   late Future<KaynakEnvanteri> _f = _yukle();
   String _filtre = 'tum';
 
-  Future<KaynakEnvanteri> _yukle() async => KaynakEnvanteri.json(await VeriDeposu.ben.kaynakEnvanteri());
+  // Yalnızca seçili yılın dosyaları ve sürekli kaynaklar.
+  Future<KaynakEnvanteri> _yukle() async => envanterYili(KaynakEnvanteri.json(await VeriDeposu.ben.kaynakEnvanteri()), Donem.yil);
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -45,7 +47,8 @@ class _KaynakKapsamiEkranState extends State<KaynakKapsamiEkran> {
             }
             return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 30), children: [
               BilgiKutusu(
-                  yazi: 'Piramidi besleyen bütün kaynak dosyaların her sayfası satır ve sütun sınırı olmadan incelenir; '
+                  yazi: '${Donem.yil} yılının kaynak dosyaları ve sürekli kaynaklar. '
+                      'Piramidi besleyen bütün kaynak dosyaların her sayfası satır ve sütun sınırı olmadan incelenir; '
                       'xlsx dosyaları otomatik E-Tabloya dönüştürülür. Bir sayfaya dokunarak sütunlarını, notlarını ve '
                       'bütün satırlarını görebilirsiniz. KVKK: kişi bilgisi içeren sayfalar açılmaz, kişi bilgisi sütunları maskelidir.'
                       '${e.olusturma.isEmpty ? '' : '\nSon inceleme: ${e.olusturma.substring(0, e.olusturma.length.clamp(0, 16)).replaceFirst('T', ' ')} (UTC)'}'

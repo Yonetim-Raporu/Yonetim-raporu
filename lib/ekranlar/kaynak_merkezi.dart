@@ -2,7 +2,9 @@
 /// tamamen okuma ve genel analiz. Yalnızca sahibine özeldir.
 import 'package:flutter/material.dart';
 
+import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
+import '../veri/kaynak_envanteri.dart' show yildaGorunur;
 import '../tema.dart';
 import '../veri/kaynak_merkezi.dart';
 import 'bilesenler.dart';
@@ -135,14 +137,17 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
                 if (!v.taraniyor) FilledButton.icon(onPressed: () => _tara(yeniden: true), icon: const Icon(Icons.travel_explore), label: const Text('Drive\'ı tara')),
               ]);
             }
+            // Seçili yılın dosyaları ve sürekli kaynaklar; diğer yılların dosyaları bu görünümde yer almaz.
+            final dosyalar = [for (final d in v.dosyalar) if (yildaGorunur(d.yil, Donem.yil)) d];
+            final gizli = v.dosyalar.length - dosyalar.length;
             final say = <String, int>{};
-            for (final d in v.dosyalar) {
+            for (final d in dosyalar) {
               final x = _cikarilan.contains(d.id) ? 'haric' : _alinan.contains(d.id) ? 'dahil' : d.durum;
               say[x] = (say[x] ?? 0) + 1;
               if (_alinan.contains(d.id) || d.bugunAlindi) say['bugun'] = (say['bugun'] ?? 0) + 1;
             }
             final ara = _ara.toLowerCase();
-            final l = v.dosyalar
+            final l = dosyalar
                 .map((d) => _cikarilan.contains(d.id) && d.durum == 'dahil'
                     ? KmDosya(id: d.id, ad: d.ad, tur: d.tur, klasor: d.klasor, guncelleme: d.guncelleme, boyut: d.boyut, durum: 'haric', konu: d.konu)
                     : _alinan.contains(d.id) && d.durum != 'dahil'
@@ -154,7 +159,15 @@ class _KaynakMerkeziEkranState extends State<KaynakMerkeziEkran> {
               ..sort((a, b) => (b.guncelleme ?? DateTime(2000)).compareTo(a.guncelleme ?? DateTime(2000)));
             final dahilEdilecek = l.where((d) => d.dahilEdilebilir && d.durum != 'okunamadi' && d.okunabilir && !_isleniyor.contains(d.id)).toList();
             return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 30), children: [
-              GrupKarti(baslik: 'Drive dosyaları (${v.dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: BilgiKutusu(
+                    yazi: '${Donem.yil} yılının dosyaları ve yıla bağlı olmayan sürekli kaynaklar gösterilir'
+                        '${Donem.yil == DateTime.now().year ? ' (yeni sezon hazırlığı için ${Donem.yil + 1} dosyaları da)' : ''}. '
+                        '${gizli > 0 ? 'Diğer yıllara ait $gizli dosya bu görünümde yer almaz. ' : ''}'
+                        'Yıl, dosya ya da klasör adındaki yıldan; yoksa son değişiklik tarihinden belirlenir.'),
+              ),
+              GrupKarti(baslik: 'Drive dosyaları · ${Donem.yil} (${dosyalar.length})', ikon: Icons.folder_special_outlined, palet: GrupPaleti.mavi, ogeler: [
                 for (final e in const ['bugun', 'islenmedi', 'guncellenmis', 'envanterde', 'okunamadi', 'dahil', 'kullaniliyor', 'kopya', 'uretilen', 'kapsamdisi', 'haric', 'kvkk'])
                   MenuIkonu(e == 'bugun' ? 'Bugün eklenenler' : kmDurumAdlari[e]!, _durumIkon(e), _renk(e), () => setState(() => _durum = e), rozet: () => '${say[e] ?? 0}'),
               ]),
