@@ -524,6 +524,9 @@ class _HaritaState extends State<_Harita> {
     final toplam = excel.values.fold<double>(0, (a, b) => a + b);
     final girilmeyen = cizili.where((p) => p.girilmedi).length;
     void dokun(TarlaParsel p, int? parca) => _parselIslem(context, widget.s, c, p, parca: parca);
+    final ekran = MediaQuery.sizeOf(context);
+    final genisEkran = ekran.width > 700;
+    final haritaYuk = math.min(ekran.width / 0.82, ekran.height * 0.65);
     return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
       SizedBox(
         height: 44,
@@ -537,14 +540,18 @@ class _HaritaState extends State<_Harita> {
       Text(c.ad, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
       Text('${widget.s.sezon} sezonu · kaynak: ${widget.s.kaynak}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
       const SizedBox(height: 8),
-      Card(
+      // Geniş ekranda (bilgisayar) harita sayfada sabit ve ortada durur: yükseklik ekranın %65'i,
+      // genişlik ona göre; büyütme yalnızca sağ üstteki tam ekranda. Telefonda iki parmakla yakınlaşır.
+      Center(
+       child: SizedBox(
+        width: genisEkran ? haritaYuk * 1.3 : null,
+        child: Card(
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
           SizedBox(
-            // Geniş ekranda harita ekranı taşmasın: yükseklik ekranın %65'ini geçmez.
-            height: math.min(MediaQuery.sizeOf(context).width / 0.82, MediaQuery.sizeOf(context).height * 0.65),
+            height: haritaYuk,
             child: _HaritaGorunum(
-                p: cizili, g: c.gorseller, cks: cksAdlari, maxOlcek: 6, dekar: true, onDokun: dokun,
+                p: cizili, g: c.gorseller, cks: cksAdlari, maxOlcek: genisEkran ? 1 : 6, dekar: true, onDokun: dokun,
                 cizgiKaydet: _yalnizGor ? null : (p, cz) => _cizgiKaydet(context, widget.s, c, p, cz),
                 cizgiIleBol: (p, cz, oran) => _cizgiIleBol(context, widget.s, c, p, cz, oran),
                 bolgeEkle: (p, b, pay) => _bolgeEkle(context, widget.s, c, p, b, pay),
@@ -588,11 +595,13 @@ class _HaritaState extends State<_Harita> {
           ),
         ]),
       ),
+       ),
+      ),
       Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 6),
         child: Text(
             'Parsele dokunarak ${widget.s.sezon} sezonu için ürün, dekar ve tohum girebilirsiniz; düzeltmeler tüm uygulamada geçerlidir. '
-            'İki parmakla yakınlaştırabilir, sağ üstteki düğmeyle tam ekran açabilirsiniz. '
+            '${genisEkran ? 'Haritayı büyütmek için sağ üstteki tam ekran düğmesini kullanın. ' : 'İki parmakla yakınlaştırabilir, sağ üstteki düğmeyle tam ekran açabilirsiniz. '}'
             'Ürün rengini değiştirmek için aşağıdaki renk kutusuna dokunun.',
             style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
       ),
@@ -1580,7 +1589,8 @@ class _HaritaGorunumState extends State<_HaritaGorunum> {
   /// Fare tekerleği: sayfa içindeki haritada sayfayı kaydırır (harita büyümez);
   /// yakınlaştırma Ctrl + tekerlek ya da iki parmakla yapılır. Tam ekranda tekerlek yakınlaştırır.
   void _tekerlek(PointerSignalEvent e) {
-    if (e is! PointerScrollEvent || HardwareKeyboard.instance.isControlPressed) return;
+    if (e is! PointerScrollEvent) return;
+    if (widget.maxOlcek > 1 && HardwareKeyboard.instance.isControlPressed) return;
     final kaydir = Scrollable.maybeOf(context);
     if (kaydir == null) return;
     GestureBinding.instance.pointerSignalResolver.register(e, (olay) {
