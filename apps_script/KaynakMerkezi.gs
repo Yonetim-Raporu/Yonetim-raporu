@@ -72,6 +72,9 @@ function kmKlasorYolu_(f, onbellek) {
     var u = x.getParents();
     x = u.hasNext() ? u.next() : null;
   }
+  // Ortak Drive kökü DriveApp'te "Drive" adıyla döner: ortak Drive'ın kendi adı yazılır.
+  var kokAd = kmOrtakDriveAdlari_()[idler[idler.length - 1]];
+  if (kokAd) adlar[0] = kokAd;
   var o = { yol: adlar.join(' › '), idler: idler };
   onbellek[id] = o;
   return o;
@@ -83,10 +86,13 @@ function kmTara_(yeniden) {
   var token = yeniden ? null : pr.getProperty('KM_TOKEN');
   var dizin = token ? kmJsonOku_(KM_DIZIN_DOSYA_ + '.yarim', null) : null;
   if (!dizin) { dizin = { olusturma: new Date().toISOString(), tamam: false, dosyalar: [] }; token = null; }
-  var it = token ? DriveApp.continueFileIterator(token) : DriveApp.searchFiles('trashed = false and mimeType != "application/vnd.google-apps.folder"');
+  if (!token) pr.deleteProperty('KM_ORTAK');
+  // 1. aşama: Drive'ım ve benimle paylaşılanlar (DriveApp); 2. aşama: ortak Drive'lar (Drive API). 'ORTAK' = 2. aşamada kalındı.
+  var ortakAsamasi = token === 'ORTAK';
+  var it = ortakAsamasi ? null : token ? DriveApp.continueFileIterator(token) : DriveApp.searchFiles('trashed = false and mimeType != "application/vnd.google-apps.folder"');
   var onbellek = {}, bitmedi = false, gorulen = {};
   dizin.dosyalar.forEach(function (d) { gorulen[d.id] = true; });
-  while (it.hasNext()) {
+  while (it && it.hasNext()) {
     if (Date.now() - bas > 240000) { bitmedi = true; break; }
     var f;
     try { f = it.next(); } catch (e) { continue; }
@@ -100,10 +106,11 @@ function kmTara_(yeniden) {
         guncelleme: Utilities.formatDate(f.getLastUpdated(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss"), boyut: f.getSize() });
     } catch (e2) {}
   }
+  if (!bitmedi && !kmOrtakTara_(dizin, gorulen, bas)) { bitmedi = true; ortakAsamasi = true; }
   var tetik = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmTaraDevam_'; });
   tetik.forEach(function (t) { ScriptApp.deleteTrigger(t); });
   if (bitmedi) {
-    pr.setProperty('KM_TOKEN', it.getContinuationToken());
+    pr.setProperty('KM_TOKEN', ortakAsamasi ? 'ORTAK' : it.getContinuationToken());
     kmJsonYaz_(KM_DIZIN_DOSYA_ + '.yarim', dizin);
     ScriptApp.newTrigger('kmTaraDevam_').timeBased().after(60 * 1000).create();
   } else {
@@ -123,6 +130,86 @@ function kmTara_(yeniden) {
     mesaj: bitmedi ? dizin.dosyalar.length + ' dosya tarandı; tarama arka planda sürüyor, birkaç dakika sonra yenileyin.' : 'Tarama tamamlandı: ' + dizin.dosyalar.length + ' dosya.' };
 }
 function kmTaraDevam_() { kmTara_(false); }
+
+// ---------------------------------------------------------------------------------------------------------------
+// ORTAK DRIVE'LAR (14.12.2026): DriveApp araması ortak Drive dosyalarının çoğunu getirmez; üyesi olunan her ortak
+// Drive ayrıca Drive API ile taranır. KVKK: personel, sözleşme ve şartname Drive'ları hiç taranmaz (dosya adları da
+// listeye girmez); diğer Drive'larda kişisel veri içeren dosyalar mevcut KVKK kuralıyla "dahil edilemez" sayılır.
+var KM_ORTAK_HARIC_ = trDesen_(/personel|sözleşme|sozlesme|şartname|sartname|özlük|ozluk|bordro/i);
+
+/** { driveId: ad } — çalışma boyunca bir kez. */
+function kmOrtakDriveAdlari_() {
+  if (kmOrtakDriveAdlari_.m) return kmOrtakDriveAdlari_.m;
+  var m = {}, tok = null, n = 0;
+  try {
+    do {
+      var r;
+      try { r = Drive.Drives.list({ pageSize: 100, pageToken: tok }); }
+      catch (e) { r = Drive.Drives.list({ maxResults: 100, pageToken: tok }); }
+      (r.drives || r.items || []).forEach(function (d) { m[d.id] = d.name; });
+      tok = r.nextPageToken;
+    } while (tok && ++n < 20);
+  } catch (e2) {}
+  kmOrtakDriveAdlari_.m = m;
+  return m;
+}
+
+/** Ortak Drive'ın bir sayfa dosyası (v3, olmazsa v2): [{ id, ad, tur, ust, guncelleme, boyut }] */
+function kmOrtakSayfa_(driveId, q, tok) {
+  var p = { corpora: 'drive', driveId: driveId, includeItemsFromAllDrives: true, supportsAllDrives: true, pageToken: tok }, r;
+  try {
+    p.q = q; p.pageSize = 1000; p.fields = 'nextPageToken,files(id,name,mimeType,parents,modifiedTime,size)';
+    r = Drive.Files.list(p);
+    if (!r.files) throw new Error('v2');
+    return { tok: r.nextPageToken, l: r.files.map(function (x) {
+      return { id: x.id, ad: x.name, tur: x.mimeType, ust: (x.parents || [])[0], guncelleme: x.modifiedTime, boyut: +x.size || 0 }; }) };
+  } catch (e) {
+    delete p.pageSize; delete p.fields; p.maxResults = 1000;
+    r = Drive.Files.list(p);
+    return { tok: r.nextPageToken, l: (r.items || []).map(function (x) {
+      return { id: x.id, ad: x.title, tur: x.mimeType, ust: ((x.parents || [])[0] || {}).id, guncelleme: x.modifiedDate, boyut: +x.fileSize || 0 }; }) };
+  }
+}
+
+/** Ortak Drive'ları dizine ekler. Süre dolarsa kaldığı yeri saklar ve false döner. */
+function kmOrtakTara_(dizin, gorulen, bas) {
+  var pr = PropertiesService.getScriptProperties(), dur;
+  try { dur = JSON.parse(pr.getProperty('KM_ORTAK') || '{"i":0}'); } catch (e) { dur = { i: 0 }; }
+  var adlar = kmOrtakDriveAdlari_();
+  var drs = Object.keys(adlar).filter(function (id) { return !KM_ORTAK_HARIC_.test(adlar[id]); }).sort();
+  for (; dur.i < drs.length; dur.i++, dur.tok = null) {
+    var id = drs[dur.i], klasor = {}, ft = null, n = 0;
+    try {
+      do {  // klasör ağacı: klasör yolunu yerelde kurmak için
+        var k = kmOrtakSayfa_(id, "trashed = false and mimeType = 'application/vnd.google-apps.folder'", ft);
+        k.l.forEach(function (x) { klasor[x.id] = x; });
+        ft = k.tok;
+      } while (ft && ++n < 50);
+    } catch (e) { continue; }
+    var yol = function (ust) {
+      var a = [];
+      for (var j = 0; j < 8 && ust && klasor[ust]; j++) { a.unshift(klasor[ust].ad); ust = klasor[ust].ust; }
+      return [adlar[id]].concat(a).join(' › ');
+    };
+    do {
+      if (Date.now() - bas > 240000) { pr.setProperty('KM_ORTAK', JSON.stringify(dur)); return false; }
+      var s;
+      try { s = kmOrtakSayfa_(id, "trashed = false and mimeType != 'application/vnd.google-apps.folder'", dur.tok || null); }
+      catch (e2) { break; }
+      s.l.forEach(function (x) {
+        if (gorulen[x.id]) return;
+        gorulen[x.id] = true;
+        if (/\(yapıştırdıktan sonra silinecek\)$/.test(x.ad)) return;
+        dizin.dosyalar.push({ id: x.id, ad: x.ad, tur: x.tur, klasor: yol(x.ust),
+          guncelleme: x.guncelleme ? Utilities.formatDate(new Date(x.guncelleme), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss") : '',
+          boyut: x.boyut });
+      });
+      dur.tok = s.tok;
+    } while (dur.tok);
+  }
+  pr.deleteProperty('KM_ORTAK');
+  return true;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // OTOMATİK DAHİL ETME: dizindeki işlenmemiş, okunup kullanılmayan ve güncellenmiş bütün dosyalar (en yeniden eskiye).
