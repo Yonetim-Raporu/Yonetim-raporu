@@ -246,12 +246,19 @@ class _YilArsivKartiState extends State<YilArsivKarti> {
   int get _yil => Donem.yil;
 
   Future<void> _deneme() async {
-    setState(() => (_calisiyor, _mesaj, _karsilastirma) = (true, 'Deneme arşivi hazırlanıyor (birkaç dakika sürebilir)…', null));
+    setState(() {
+      _calisiyor = true;
+      _mesaj = 'Deneme arşivi hazırlanıyor (birkaç dakika sürebilir)…';
+      _karsilastirma = null;
+    });
     try {
       final r = await VeriDeposu.ben.yilArsivle(_yil, deneme: true);
       final arsiv = await VeriDeposu.ben.yilArsivi(_yil);
       final canli = VeriDeposu.ben.canliHam ?? const <String, dynamic>{};
-      setState(() => (_mesaj, _karsilastirma) = ('${r['mesaj']}', arsivKarsilastir(canli, arsiv, _yil)));
+      setState(() {
+        _mesaj = '${r['mesaj']}';
+        _karsilastirma = arsivKarsilastir(canli, arsiv, _yil);
+      });
       await VeriDeposu.ben.yenile(canli: true);
     } catch (e) {
       setState(() => _mesaj = '$e');
@@ -287,7 +294,10 @@ class _YilArsivKartiState extends State<YilArsivKarti> {
       ),
     );
     if (onay != true) return;
-    setState(() => (_calisiyor, _mesaj) = (true, 'Arşivleniyor (birkaç dakika sürebilir)…'));
+    setState(() {
+      _calisiyor = true;
+      _mesaj = 'Arşivleniyor (birkaç dakika sürebilir)…';
+    });
     try {
       final r = await VeriDeposu.ben.yilArsivle(_yil, deneme: false);
       setState(() => _mesaj = '${r['mesaj']}');
