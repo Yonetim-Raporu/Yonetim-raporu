@@ -815,6 +815,8 @@ function tiDosyaEsitle_(d, s) {
   var sp = spSayfa_(), son = sp.getLastRow(), harita = {}, sira = [];
   var hv = son >= 2 ? sp.getRange(2, 1, son - 1, 7).getValues() : [];
   function k(cf, pr) { return String(cf).trim().toLocaleLowerCase('tr') + '|' + String(pr).trim().toLocaleLowerCase('tr'); }
+  var adNotu = sonEsitleme ? tiAdDegisikligi_(ss, sh, sp, s, sonEsitleme) : [];
+  if (adNotu.length) { son = sp.getLastRow(); hv = son >= 2 ? sp.getRange(2, 1, son - 1, 7).getValues() : []; }
   hv.forEach(function (r, i) { if (String(r[0]).trim() === s && String(r[2]).trim()) harita[k(r[1], r[2])] = { satir: i + 2, r: r }; });
   var degisen = 0, eklenen = 0;
   if (sh.getLastRow() >= 2) {
@@ -851,7 +853,63 @@ function tiDosyaEsitle_(d, s) {
   try { tiTarlaListesi_(ss, sp); } catch (e) { /* liste güncellenemezse eşitleme yine tamamdır */ }
   try { tiParselSayfasi_(ss, satirlar); } catch (e) { /* PARSEL sayfası güncellenemezse eşitleme yine tamamdır */ }
   p.setProperty(anahtar, String(Date.now()));
-  return degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
+  var not_ = degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
+  return adNotu.concat(not_ ? [not_] : []).join('; ');
+}
+
+/** İcmalin TARLA HARİTASI sayfasında parsel adı değiştirildiyse (bir çiftlikte tek bir ad kaybolup yerine tek bir yeni ad
+ *  geldiyse) bu bir ad değişikliğidir: Sezon_Parselleri'ndeki kayıtlar (tüm sezonlar) yeni ada taşınır, Parsel_Adları'na
+ *  eklenir (harita ve sınırlar yeni adı gösterir) ve icmalin PARSEL sayfasındaki satır yeniden adlandırılır.
+ *  Elle girilen ilçe, köy, ada, parsel bilgileri korunur. Not listesi döner. */
+function tiAdDegisikligi_(ss, sh, sp, s, sonEsitleme) {
+  if (sh.getLastRow() < 2 || sp.getLastRow() < 2) return [];
+  function kc(x) { return String(x).trim().toLocaleLowerCase('tr'); }
+  var icmal = {}, kayit = {};
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    var cf = ciftlikAdi_(r[1]), pr = String(r[2]).trim();
+    if (cf && pr) (icmal[cf] = icmal[cf] || {})[kc(pr)] = pr;
+  });
+  var spv = sp.getRange(2, 1, sp.getLastRow() - 1, 7).getValues();
+  spv.forEach(function (r) {
+    // Yalnızca son eşitlemede icmale yazılmış kayıtlar (sonradan uygulamadan eklenen henüz icmalde olmayabilir).
+    if (String(r[0]).trim() !== s || tiZaman_(r[6]) > sonEsitleme) return;
+    var cf = ciftlikAdi_(r[1]), pr = String(r[2]).trim();
+    if (cf && pr) (kayit[cf] = kayit[cf] || {})[kc(pr)] = pr;
+  });
+  var notlar = [];
+  Object.keys(icmal).forEach(function (cf) {
+    var a = icmal[cf], b = kayit[cf] || {};
+    var yeni = Object.keys(a).filter(function (x) { return !(x in b); });
+    var giden = Object.keys(b).filter(function (x) { return !(x in a); });
+    if (yeni.length !== 1 || giden.length !== 1) return;
+    var eski = b[giden[0]], ad = a[yeni[0]];
+    // Eski adla bu sezonda yeni bir kayıt varsa (son eşitlemeden sonra) ad değişikliği sayılmaz.
+    if (spv.some(function (r) { return String(r[0]).trim() === s && ciftlikAdi_(r[1]) === cf && kc(r[2]) === giden[0] && tiZaman_(r[6]) > sonEsitleme; })) return;
+    // 1) Sezon_Parselleri: bu çiftlikte eski adla tutulan tüm sezon kayıtları yeni ada geçer.
+    var c = sp.getRange(2, 3, spv.length, 1).getValues(), degisti = false;
+    spv.forEach(function (r, i) { if (ciftlikAdi_(r[1]) === cf && kc(r[2]) === giden[0]) { c[i][0] = ad; degisti = true; } });
+    if (degisti) sp.getRange(2, 3, spv.length, 1).setValues(c);
+    // 2) Parsel_Adları: haritadaki ad bu adla gösteriliyorsa yeni ad yazılır, yoksa satır eklenir.
+    var anaSS = SpreadsheetApp.getActiveSpreadsheet(), pa = anaSS.getSheetByName('Parsel_Adları');
+    if (!pa) { pa = anaSS.insertSheet('Parsel_Adları'); pa.getRange(1, 1, 1, 3).setValues([['Çiftlik', 'Haritadaki ad', 'Kullanılacak ad']]).setFontWeight('bold'); }
+    var pv = pa.getLastRow() >= 2 ? pa.getRange(2, 1, pa.getLastRow() - 1, 3).getValues() : [], bulundu = false;
+    pv.forEach(function (r, i) {
+      if (ciftlikAdi_(r[0]) === cf && kc(r[2]) === giden[0]) { pa.getRange(i + 2, 3).setValue(ad); bulundu = true; }
+    });
+    if (!bulundu) pa.appendRow([cf, eski, ad]);
+    // 3) İcmal › PARSEL: satır yeniden adlandırılır (elle girilen bilgiler kalır).
+    var ps = ss.getSheetByName('PARSEL');
+    if (ps && ps.getLastRow() >= 2) {
+      var bas = ps.getRange(1, 1, 1, ps.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
+      var ci = bas.indexOf('ÇİFTLİK'), ti = bas.indexOf('PARSEL / TARLA');
+      if (ci >= 0 && ti >= 0) {
+        var pv2 = ps.getRange(2, 1, ps.getLastRow() - 1, bas.length).getValues();
+        pv2.forEach(function (r, i) { if (ciftlikAdi_(r[ci]) === cf && kc(r[ti]) === giden[0]) ps.getRange(i + 2, ti + 1).setValue(ad); });
+      }
+    }
+    notlar.push('Tarla haritası: ' + cf + ' "' + eski + '" parselinin adı "' + ad + '" olarak değiştirildi');
+  });
+  return notlar;
 }
 
 /** Haritada geri alınan parselin yıllık icmaldeki satırını siler. */
