@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -539,8 +540,9 @@ class _HaritaState extends State<_Harita> {
       Card(
         clipBehavior: Clip.antiAlias,
         child: Stack(children: [
-          AspectRatio(
-            aspectRatio: 0.82,
+          SizedBox(
+            // Geniş ekranda harita ekranı taşmasın: yükseklik ekranın %65'ini geçmez.
+            height: math.min(MediaQuery.sizeOf(context).width / 0.82, MediaQuery.sizeOf(context).height * 0.65),
             child: _HaritaGorunum(
                 p: cizili, g: c.gorseller, cks: cksAdlari, maxOlcek: 6, dekar: true, onDokun: dokun,
                 cizgiKaydet: _yalnizGor ? null : (p, cz) => _cizgiKaydet(context, widget.s, c, p, cz),
@@ -1575,6 +1577,17 @@ class _HaritaGorunumState extends State<_HaritaGorunum> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: UrunRenkleri.ben, builder: (context, _) => _yap(context));
 
+  /// Fare tekerleği: sayfa içindeki haritada sayfayı kaydırır (harita büyümez);
+  /// yakınlaştırma Ctrl + tekerlek ya da iki parmakla yapılır. Tam ekranda tekerlek yakınlaştırır.
+  void _tekerlek(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || HardwareKeyboard.instance.isControlPressed) return;
+    final kaydir = Scrollable.maybeOf(context);
+    if (kaydir == null) return;
+    GestureBinding.instance.pointerSignalResolver.register(e, (olay) {
+      kaydir.position.pointerScroll((olay as PointerScrollEvent).scrollDelta.dy);
+    });
+  }
+
   Widget _yap(BuildContext context) {
     final cizilebilir = widget.cizgiKaydet != null;
     return ClipRect(
@@ -1584,7 +1597,7 @@ class _HaritaGorunumState extends State<_HaritaGorunum> {
             maxScale: widget.maxOlcek,
             panEnabled: !_cizim || const {'nokta', 'yeni', 'sinir', 'doldur'}.contains(_sekil),
             scaleEnabled: !_cizim || const {'nokta', 'yeni', 'sinir', 'doldur'}.contains(_sekil),
-            child: LayoutBuilder(builder: (context, k) {
+            child: Listener(onPointerSignal: _tekerlek, child: LayoutBuilder(builder: (context, k) {
               final d = _g.donusum(k.biggest);
               final resim = AnimatedBuilder(
                 animation: _ctl,
@@ -1667,7 +1680,7 @@ class _HaritaGorunumState extends State<_HaritaGorunum> {
                       },
                 child: resim,
               );
-            }),
+            })),
           ),
           IgnorePointer(
             child: AnimatedBuilder(
