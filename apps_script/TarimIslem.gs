@@ -70,7 +70,7 @@ function sezonBasiFaaliyetleri_() {
           }
           if (parca.length) (gunler[d] = gunler[d] || []).push(cumle_(parca.join(' – ')));
         });
-        Object.keys(gunler).sort().forEach(function (d) { out.push([yazTarih_(d), sp[1], gunler[d].join('; '), 'Dosya ' + dosya.yil]); });
+        Object.keys(gunler).sort().forEach(function (d) { out.push([d, sp[1], gunler[d].join('; '), 'Dosya ' + dosya.yil]); });
       });
     });
     return out;
