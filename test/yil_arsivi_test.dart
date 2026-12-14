@@ -46,7 +46,7 @@ void main() {
       {'tarih': '2026-01-05', 'sut': 10},
       {'tarih': '2026-12-30', 'sut': 11},
     ]);
-    expect((t['tarim'] as List).map((r) => r[2]).toList(), ['yeni', 'tanım satırı', 'arşiv']);
+    expect((t['tarim'] as List).map((r) => (r as List).last).toList(), ['yeni', 'tanım satırı', 'arşiv']);
     expect(t['aylik'], {'2027-01': 7, '2026-01': 1, '2026-12': 6});
     expect(t['parselAdi'], ['canlı tanım']);
     expect(t['surum'], 'canli');
