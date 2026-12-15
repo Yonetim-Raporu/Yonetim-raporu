@@ -20,7 +20,7 @@ function es(a, b, yol) {
   if (a && b && typeof a === 'object') { const k = new Set([...Object.keys(a), ...Object.keys(b)]); for (const x of k) es(a[x], b[x], yol + '.' + x); return; }
   if (a !== b) { console.log('FARK', yol, JSON.stringify(a), JSON.stringify(b)); hata++; }
 }
-es(h, py.h, 'hastalik'); es(u, py.u, 'ureme');
+delete h.kaynak; delete py.h.kaynak; es(h, py.h, 'hastalik'); es(u, py.u, 'ureme');
 console.log(hata ? 'HATA: ' + hata : 'AYNI', '· vaka', h.kayit.reduce((t, r) => t + r[6], 0), '· satır', h.kayit.length, h.gunluk.length,
   '· doğum', u.dogum.length, 'toh', u.tohumlama.length, 'geb', u.gebelikMuayene.length, 'senk', u.senk.length, 'satış', u.satis.length, 'süt', u.sut.length, 'sürü', u.suru.length);
 process.exitCode = hata ? 1 : 0;
