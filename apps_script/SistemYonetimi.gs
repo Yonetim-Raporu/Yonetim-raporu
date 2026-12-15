@@ -171,7 +171,12 @@ var ZI_ISLER_ = [
       var s = ziSaat_();
       if (!elle && (s < 6 || s > 22)) return null;
       var m;
-      try { var r = esitle_(); m = (r && (r.mesaj || r.hata)) || ''; } catch (e) { m = 'Eşitleme hatası: ' + e; }
+      try {
+        var r = esitle_(); m = (r && (r.mesaj || r.hata)) || '';
+        // Kaynak dosya başlık tarihi uyarıları iş geçmişinde görünür.
+        var u = ((r && r.notlar) || []).filter(function (n) { return /^Başlık tarihi uyarısı/.test(n); });
+        if (u.length) m = u.join(' ') + ' ' + m;  // kayıt 300 karakterle sınırlı; uyarı önce
+      } catch (e) { m = 'Eşitleme hatası: ' + e; }
       // Hazır veri ayrı çalışmada yazılır (6 dakika sınırı).
       ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
       return m + ' Hazır veri 1 dakika içinde yazılır.';
