@@ -6,6 +6,8 @@ library;
 import 'ciftlik_rapor.dart';
 import 'ciftlik_rapor_tam.dart';
 import 'model.dart' show GunlukSatir;
+import 'stok_suru.dart';
+import 'suru_envanteri.dart';
 import 'rasyon.dart';
 
 const dogrulamaTolerans = 5.0;
@@ -22,7 +24,11 @@ class Dogrulama {
     this.muhasebe,
     this.kaynak = '',
     this.kalemler = const [],
+    this.karsi = 'Muhasebe',
   });
+
+  /// Esas kabul edilen kaynağın adı ("Muhasebe", "SAP").
+  final String karsi;
 
   /// Karşılaştırılan ölçü ("Aylık yem tüketimi").
   final String olcu;
@@ -122,3 +128,27 @@ Dogrulama tarimDogrulama({required String urun, required int yil, required doubl
       birim: 'kg',
       kaynak: kaynak,
     );
+
+/// Sürü Hareketleri (aylık "TÜM SÜRÜ") ↔ SAP envanter dökümü (aynı ay, en son tarihli döküm). SAP kaydı esas alınır.
+/// Sürü Hareketleri ayın ortalamasını, SAP dökümü döküm günündeki mevcudu gösterir; küçük farklar bundan doğabilir.
+Dogrulama? suruDogrulama(SuruHareketleri s, SuruEnvanteri? sap, String ciftlik, int yil) {
+  final ay = s.sonAy(ciftlik, yil);
+  if (ay == 0) return null;
+  final sapAylar = sap == null ? <SuruDokumu>[] : [for (final d in sap.ciftlik(ciftlik)) if (d.tarih != null && d.tarih!.year == yil && d.tarih!.month <= ay) d];
+  // En son ortak ay: SAP dökümü olan, Sürü Hareketleri'nde değeri bulunan ay.
+  for (final d in sapAylar) {
+    final u = s.deger(ciftlik, yil, d.tarih!.month, 'TÜM SÜRÜ');
+    if (u == null || u <= 0) continue;
+    return Dogrulama(
+      olcu: 'Toplam hayvan (Sürü Hareketleri)',
+      donem: '$ciftlik · ${_aylar[d.tarih!.month - 1]} $yil (SAP ${d.tarih!.day}.${d.tarih!.month})',
+      uygulama: u,
+      muhasebe: d.toplam.toDouble(),
+      birim: 'baş',
+      kaynak: d.ad,
+      karsi: 'SAP',
+    );
+  }
+  final u = s.deger(ciftlik, yil, ay, 'TÜM SÜRÜ') ?? 0;
+  return Dogrulama(olcu: 'Toplam hayvan (Sürü Hareketleri)', donem: '$ciftlik · ${_aylar[ay - 1]} $yil', uygulama: u, birim: 'baş', karsi: 'SAP');
+}

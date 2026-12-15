@@ -5,9 +5,12 @@ import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart' show raporAylari;
 import '../veri/model.dart';
+import '../veri/dogrulama.dart';
 import '../veri/stok_suru.dart';
+import '../veri/suru_envanteri.dart';
 import 'kaynak_kapsami.dart';
 import 'bilesenler.dart';
+import 'dogrulama.dart';
 import 'gonder.dart';
 
 /// Kaba yem türleri (sayım ton olarak özetlenir).
@@ -56,6 +59,14 @@ class _Suru extends StatefulWidget {
 
 class _SuruState extends State<_Suru> {
   int? _yil;
+  late final Future<SuruEnvanteri?> _sap = () async {
+    if (VeriDeposu.ben.paylasim != null) return null;
+    try {
+      return SuruEnvanteri.json(await VeriDeposu.ben.suruEnvanteri());
+    } catch (_) {
+      return null;
+    }
+  }();
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +125,16 @@ class _SuruState extends State<_Suru> {
                 ),
                 const SizedBox(height: 4),
                 Text(_hareketOzeti(s, c, yil), style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+                // SAP doğrulaması: Sürü Hareketleri toplam hayvan ↔ aynı ayın SAP envanter dökümü (SAP esas).
+                if (VeriDeposu.ben.paylasim == null)
+                  FutureBuilder<SuruEnvanteri?>(
+                    future: _sap,
+                    builder: (context, sap) => switch (suruDogrulama(s, sap.data, c, yil)) {
+                      final d? when sap.connectionState == ConnectionState.done =>
+                        Padding(padding: const EdgeInsets.only(top: 8), child: DogrulamaRozeti(d)),
+                      _ => const SizedBox.shrink(),
+                    },
+                  ),
               ]),
             ),
         Text(

@@ -9,22 +9,23 @@ class DogrulamaRozeti extends StatelessWidget {
   const DogrulamaRozeti(this.d, {super.key});
   final Dogrulama d;
 
-  static (IconData, Color, Color, String) gorunum(DogrulamaDurumu s) => switch (s) {
-        DogrulamaDurumu.dogrulandi => (Icons.verified_outlined, Renk.yesil, Renk.yesilAcik, 'Muhasebe ile doğrulandı'),
-        DogrulamaDurumu.fark => (Icons.error_outline, Renk.amber, Renk.amberAcik, 'Muhasebe ile fark var'),
-        DogrulamaDurumu.buyukFark => (Icons.report_outlined, Renk.kirmizi, Renk.kirmiziAcik, 'Muhasebe ile büyük fark'),
-        DogrulamaDurumu.kesinlesmedi => (Icons.hourglass_empty, Renk.soluk, Renk.zemin, 'Muhasebe kesinleşmedi'),
+  static (IconData, Color, Color, String) gorunum(DogrulamaDurumu s, [String karsi = 'Muhasebe']) => switch (s) {
+        DogrulamaDurumu.dogrulandi => (Icons.verified_outlined, Renk.yesil, Renk.yesilAcik, '$karsi ile doğrulandı'),
+        DogrulamaDurumu.fark => (Icons.error_outline, Renk.amber, Renk.amberAcik, '$karsi ile fark var'),
+        DogrulamaDurumu.buyukFark => (Icons.report_outlined, Renk.kirmizi, Renk.kirmiziAcik, '$karsi ile büyük fark'),
+        DogrulamaDurumu.kesinlesmedi =>
+          (Icons.hourglass_empty, Renk.soluk, Renk.zemin, karsi == 'Muhasebe' ? 'Muhasebe kesinleşmedi' : '$karsi kaydı yok'),
       };
 
   String _miktar(double v) => d.birim == 'kg' && v.abs() >= 10000 ? '${sayi(v / 1000, ondalik: 1)} ton' : '${sayi(v)} ${d.birim}';
 
   @override
   Widget build(BuildContext context) {
-    final (ikon, renk, zemin, baslik) = gorunum(d.durum);
+    final (ikon, renk, zemin, baslik) = gorunum(d.durum, d.karsi);
     final o = d.oran;
     final alt = d.muhasebe == null
-        ? '${d.donem}: muhasebe kaydı henüz yok'
-        : '${d.donem}: uygulama ${_miktar(d.uygulama)} · muhasebe ${_miktar(d.muhasebe!)} (${o! >= 0 ? '+' : '−'}%${sayi(o.abs(), ondalik: 1)})';
+        ? '${d.donem}: ${d.karsi == 'Muhasebe' ? 'muhasebe' : d.karsi} kaydı henüz yok'
+        : '${d.donem}: uygulama ${_miktar(d.uygulama)} · ${d.karsi == 'Muhasebe' ? 'muhasebe' : d.karsi} ${_miktar(d.muhasebe!)} (${o! >= 0 ? '+' : '−'}%${sayi(o.abs(), ondalik: 1)})';
     return Semantics(
       button: d.kalemler.isNotEmpty,
       label: '$baslik. $alt',
@@ -71,12 +72,12 @@ class DogrulamaRozeti extends StatelessWidget {
             if (d.kaynak.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 2, bottom: 8),
-                child: Text('Muhasebe kaynağı: ${d.kaynak}', style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+                child: Text('${d.karsi} kaynağı: ${d.kaynak}', style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
               ),
-            Row(children: const [
+            Row(children: [
               Expanded(child: Text('Kalem', style: TextStyle(fontWeight: FontWeight.w700, color: Renk.soluk, fontSize: 12.5))),
               SizedBox(width: 82, child: Text('Uygulama', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.soluk, fontSize: 12.5))),
-              SizedBox(width: 82, child: Text('Muhasebe', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.soluk, fontSize: 12.5))),
+              SizedBox(width: 82, child: Text(d.karsi, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.soluk, fontSize: 12.5))),
               SizedBox(width: 54, child: Text('Fark', textAlign: TextAlign.right, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.soluk, fontSize: 12.5))),
             ]),
             const Divider(),
@@ -96,7 +97,7 @@ class DogrulamaRozeti extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             const Text('Miktarlar kg. Muhasebe malzeme adları uygulamadaki hammadde adlarıyla otomatik eşleştirilir; '
-                'eşleşmeyenler ayrı satırda görünür. Muhasebe rakamı esas alınır.',
+                'eşleşmeyenler ayrı satırda görünür. Muhasebe kaydı esas alınır.',
                 style: TextStyle(fontSize: 12, color: Renk.soluk)),
           ]),
         ),
