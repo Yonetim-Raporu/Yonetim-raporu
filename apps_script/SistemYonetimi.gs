@@ -239,7 +239,7 @@ var ZI_ISLER_ = [
 
 // Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
 var ZI_CLAUDE_ = [
-  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her pazartesi 06:53 (gerektiğinde elle)',
+  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 06:53 (gerektiğinde elle)',
     ne: 'Drive\'daki yeni ve değişen belgeleri (PDF faturalar, faaliyet raporları, ilk kez gelen dosyalar) inceleyip ESK_Bilgi, Bilgi Bankası kapanan ay özetleri ve Dersler sayfasına işler; ESK_Aylık satırını faturayla teyit eder.',
     durum: 'Farklı yapıdaki belgelerin yorumlanmasını gerektirdiğinden Claude\'a bağlıdır. ESK_Aylık ay kapanışı uygulama sunucusundadır ("ESK ay kapanışı" işi). Elle çalıştırmak için Claude\'a "Drive eşitlemeyi şimdi çalıştır" yazılması yeterlidir.' }
 ];
