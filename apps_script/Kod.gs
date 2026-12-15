@@ -180,6 +180,7 @@ var OZEL_SAYFALAR = {
 /** Uygulamanın çağırdığı adres. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  kaynakAyarlariUygula_();
   // Veteriner Kontrol Paneli: sayfa veri içermez, veri kodla gelir.
   // Panel uygulamadan kapatılmışsa yalnızca "kapalı" sayfası gösterilir.
   if (p.panel === 'veteriner') return vetPanelAcik_() ? vetPanel_() : vetPanelKapali_();
@@ -668,7 +669,10 @@ function doPost(e) {
     return json_({ ok: false, hata: 'Paylaşım işlemleri yalnızca şirket hesabıyla, web panelinden yapılır.' });
   }
   try {
+    kaynakAyarlariUygula_();
     var govde = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    // Sistem Yönetimi: Zamanlanmış İşler ve Kaynak Ayarları (yalnızca sahibi; SistemYonetimi.gs)
+    if (/^(zi|ka)[A-Z]/.test(String(govde.tur))) return json_(sistemYonetimi_(govde));
     if (String(govde.tur).indexOf('paylasim') === 0) return json_(paylasimYonet_(govde));
     if (govde.tur === 'esitle') return json_(esitle_());
     // KVKK: kişi, olay, mesaj ve danışmanlık işlemleri kapatıldı.
