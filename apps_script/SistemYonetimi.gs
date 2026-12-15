@@ -223,8 +223,12 @@ var ZI_ISLER_ = [
     aciklama: 'Aynı dosyanın yeni sürümü ("Ad (8)") eklendiğinde içeriği karşılaştırır; yeni sürüm eskisini kapsıyorsa eskisini çöp kutusuna taşır, yeni sürümü eskisinin klasörüne koyar. Aylık dosyalar ve fotoğraf / taramalar silinmez.',
     kur: [{ gun: 4, dk: 45 }, { gun: 13 }],
     fn: function () { return surumTemizle_(); } },
-  { anahtar: 'mb51', ad: 'SAP malzeme listesi (MB51)', zaman: 'Her gün 06:15',
-    aciklama: 'En yeni MB51 dökümündeki yeni malzeme kodlarını satın alma dosyasındaki SAP MALZEME listesine ekler (talep formunda seçilebilir olur). Döküm değişmediyse atlanır; büyük döküm birkaç turda okunur.',
+  { anahtar: 'mm60', ad: 'SAP malzeme listesi (MM60)', zaman: 'Her gün 05:45',
+    aciklama: 'En yeni MM60 dökümüyle satın alma dosyasındaki SAP_HAM sayfasını yeniler; talep formundaki SAP MALZEME listesi formülle güncellenir. Döküm değişmediyse atlanır; döküm eksik görünürse liste değiştirilmez.',
+    kur: [{ gun: 5, dk: 45 }],
+    fn: function (elle) { return mm60Isle_(!!elle); } },
+  { anahtar: 'mb51', ad: 'SAP malzeme listesi ek kodlar (MB51)', zaman: 'Her gün 06:15',
+    aciklama: 'En yeni MB51 dökümünde hareket görmüş ama MM60 listesinde olmayan malzemeleri SAP_HAM sayfasına ekler. Döküm değişmediyse atlanır; büyük döküm birkaç turda okunur.',
     kur: [{ gun: 6, dk: 15 }],
     fn: function (elle) { return mb51Isle_(!!elle); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
@@ -260,6 +264,7 @@ function zi_suru(e) { ziCalistir_('suru', e); }
 function zi_saglik(e) { ziCalistir_('saglik', e); }
 function zi_km(e) { ziCalistir_('km', e); }
 function zi_surum(e) { ziCalistir_('surum', e); }
+function zi_mm60(e) { ziCalistir_('mm60', e); }
 function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 
