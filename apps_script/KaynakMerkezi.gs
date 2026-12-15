@@ -191,8 +191,9 @@ function kmGunluk_() { kmTara_(true); }
 /** Uygulamanın kendi ürettiği dosyalar (raporlar, veri dosyaları, kurulum kodları, formlar): sisteme yeniden alınmaz. */
 function kmUygulamaDosyasi_(d) {
   if (/\.json$/i.test(d.ad) || /^(Haftalik|Gunluk|Günlük)_?(Rapor|Yonetim_Raporu)/i.test(d.ad)) return true;
-  if (!/(^|› )Yönetim Raporu( ›|$)/.test(d.klasor || '')) return false;
-  // Yönetim Raporu klasörlerinde: belgeler, formlar, metin / kod dosyaları ve komut dosyaları uygulamanın kendi dosyalarıdır.
+  // 15.12.2026: "Yönetim Raporu" klasörü "TARIM VE HAYVANCILIK 2026" adını aldı; uygulama klasörleri "Yönetim Raporu – Uygulama ve Arşiv"e taşındı.
+  if (!/(^|› )(Yönetim Raporu|Yönetim Raporu – Uygulama ve Arşiv|TARIM VE HAYVANCILIK 2026)( ›|$)/.test(d.klasor || '')) return false;
+  // Bu klasörlerde: belgeler, formlar, metin / kod dosyaları ve komut dosyaları uygulamanın kendi dosyalarıdır.
   return /google-apps\.(document|form|script)|text\/plain|javascript|json/.test(d.tur) || /(kod|kurulum)/i.test(d.ad) && !/\.(xlsx|xls|csv)$/i.test(d.ad);
 }
 
