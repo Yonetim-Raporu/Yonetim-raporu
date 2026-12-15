@@ -568,6 +568,11 @@ class VeriDeposu extends ChangeNotifier {
   Future<Map<String, dynamic>> kaAyarla(String anahtar, String deger, {bool onay = false}) =>
       _islem('kaAyarla', {'anahtar': anahtar, 'deger': deger, if (onay) 'onay': '1'});
   Future<Map<String, dynamic>> kaSifirla(String anahtar) => _islem('kaSifirla', {'anahtar': anahtar});
+  /// Haftalık Kritik Göstergeler raporunu (PDF) Drive › Kritik Göstergeler Raporları klasörüne kaydeder.
+  Future<String> kritikRaporKaydet(String ad, List<int> pdf) async {
+    final j = await _islem('ziKritikKaydet', {'ad': ad, 'pdf': base64Encode(pdf)});
+    return (j['mesaj'] ?? 'Rapor kaydedildi.').toString();
+  }
 
   Future<Map<String, dynamic>> kaynakSayfa(String dosya, String sayfa, {int bas = 0, int adet = 500}) =>
       _islem('kaynakSayfa', {'dosya': dosya, 'sayfa': sayfa, 'bas': '$bas', 'adet': '$adet'});
