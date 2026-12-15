@@ -190,6 +190,14 @@ var ZI_ISLER_ = [
         return (n ? n + ' özet satırı aktarıldı.' : 'Yeni özet yok.') + (notlar.length ? ' ' + notlar.join('; ') : '');
       } finally { kilit.releaseLock(); }
     } },
+  { anahtar: 'hafta', ad: 'Haftalık rapor sayfası', zaman: 'Saatte bir (06:00–22:00)',
+    aciklama: 'Yeni haftada önceki hafta sayfasını kopyalayarak "Hafta GG.AA-GG.AA" sayfasını açar; son haftanın ESK kesilen dana notunu ve son veri günü tarihini günceller.',
+    kur: [{ saat: 1 }],
+    fn: function (elle) {
+      var s = ziSaat_();
+      if (!elle && (s < 6 || s > 22)) return null;
+      return haftaSayfasi_();
+    } },
   { anahtar: 'envanter', ad: 'Mali Raporlar, Maliyet Takip, Çiftlik Raporları ve kaynak envanteri', zaman: 'Her gün 05:00',
     eski: 'kaynakEnvanteriHazirla',
     aciklama: 'Muhasebe gider/gelir tablolarından Mali Raporlar verisini, Maliyet Takip ve Çiftlik Raporları özetlerini günceller; kaynak envanterini yeniler.',
@@ -220,7 +228,7 @@ var ZI_CLAUDE_ = [
     durum: 'Aynı iş uygulama sunucusunda her gün 05:00\'te yapılıyor (Mali Raporlar, Maliyet Takip… işi). Claude görevi kapatılabilir.' },
   { ad: 'Haftalık Yönetim Raporu güncelle', zaman: 'Her gün 10:00 (pazartesi Kritik Göstergeler raporu dahil)',
     ne: 'Canlı hayvan ve tarım icmali verilerini rapor tablosuna aktarır, yeni hafta sayfasını açar, notları günceller; pazartesi Kritik Göstergeler raporunu hazırlar.',
-    durum: 'Veri aktarımı uygulama sunucusunda saatlik yapılıyor. Hafta sayfası açma sunucuya taşınabilir; Kritik Göstergeler raporu şablona dayalı hâle getirilebilir.' },
+    durum: 'Veri aktarımı ve hafta sayfası açma uygulama sunucusunda saatlik yapılıyor. Claude\'a bağlı kalan: pazartesi Kritik Göstergeler raporu.' },
   { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 07:00',
     ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK, ekim, hasat ve Bilgi Bankası tablolarına işler; hastalık ve sürü sağlığı arşivlerini yeniler.',
     durum: 'Arşiv yenileme sunucuya taşınabilir. Serbest dosya incelemesi yorum gerektirdiğinden Claude\'a bağlıdır.' }
@@ -235,6 +243,7 @@ function ziFonksiyon_(is) { return 'zi_' + is.anahtar; }
 // Tetikleyicilerin çağırdığı sarmalayıcılar (adları değiştirilmez).
 function zi_hazir(e) { ziCalistir_('hazir', e); }
 function zi_ozet(e) { ziCalistir_('ozet', e); }
+function zi_hafta(e) { ziCalistir_('hafta', e); }
 function zi_envanter(e) { ziCalistir_('envanter', e); }
 function zi_rasyon(e) { ziCalistir_('rasyon', e); }
 function zi_suru(e) { ziCalistir_('suru', e); }
@@ -280,10 +289,18 @@ function ziTetikleyiciKur_(is) {
   });
 }
 
-/** Önceki sürümlerin kurduğu tetikleyicileri sarmalayıcılara taşır; kendiliğinden yeniden kurulanları kaldırır. */
+/** Önceki sürümlerin kurduğu tetikleyicileri sarmalayıcılara taşır; kendiliğinden yeniden kurulanları kaldırır;
+ *  yeni eklenen işleri ilk kez kurar. */
 function ziEskiTemizle_() {
   var pr = PropertiesService.getScriptProperties(), t = ScriptApp.getProjectTriggers();
   ZI_ISLER_.forEach(function (is) {
+    // Eski karşılığı olmayan yeni iş: ilk kez bir kez kurulur (kapatılmışsa kurulmaz).
+    if (!is.eski) {
+      if (pr.getProperty('ZI_TASINDI_' + is.anahtar) === '1' || pr.getProperty(ZI_KAPALI_ONEK_ + is.anahtar) === '1') return;
+      if (!t.some(function (x) { return x.getHandlerFunction() === ziFonksiyon_(is); })) ziTetikleyiciKur_(is);
+      pr.setProperty('ZI_TASINDI_' + is.anahtar, '1');
+      return;
+    }
     var eski = t.filter(function (x) { return x.getHandlerFunction() === is.eski; });
     if (!eski.length) return;
     var yeniVar = t.some(function (x) { return x.getHandlerFunction() === ziFonksiyon_(is); });
@@ -350,6 +367,74 @@ function ziKuyruk_() {
   pr.setProperty('ZI_KUYRUK', l.join(','));
   if (l.length) ScriptApp.newTrigger('ziKuyruk_').timeBased().after(60 * 1000).create();
   ziCalistir_(anahtar, null, true);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// HAFTALIK RAPOR SAYFASI: "Hafta GG.AA-GG.AA" sayfaları formüllüdür; yalnızca B3 (hafta başlangıcı) ve not hücreleri
+// elle değişir. Yeni haftada en yeni sayfa kopyalanır, B3'e haftanın pazartesisi yazılır. Not 4 (ESK kesilen dana)
+// Hayvan_Özet'ten yeniden yazılır; not 6'daki "son veri günü" tarihi güncellenir. Diğer notlara dokunulmaz.
+// KVKK: yalnızca tarih ve adet kullanılır.
+var HS_DESEN_ = /^Hafta (\d{2})\.(\d{2})-(\d{2})\.(\d{2})$/;
+var HS_ESK_ = 'ESK-Taşağıl Çiftliği Besi Danası';
+
+function hsGun_(k, ek) {   // 'yyyy-MM-dd' + gün → 'yyyy-MM-dd' (saat diliminden bağımsız)
+  var d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) + (ek || 0) * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+function hsPazartesi_(k) {
+  var gun = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10))).getUTCDay();
+  return hsGun_(k, -((gun + 6) % 7));
+}
+function hsKisa_(k) { return k.slice(8, 10) + '.' + k.slice(5, 7); }
+
+function haftaSayfasi_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), en = null, enBas = '';
+  ss.getSheets().forEach(function (sh) {
+    if (!HS_DESEN_.test(sh.getName())) return;
+    var b = tarihCoz_(sh.getRange('B3').getValue());
+    if (b && b > enBas) { en = sh; enBas = b; }
+  });
+  if (!en) return 'Hafta sayfası bulunamadı; işlem yapılmadı.';
+  var pzt = hsPazartesi_(bugun_()), mesaj = [];
+  if (enBas < pzt) {
+    var ad = 'Hafta ' + hsKisa_(pzt) + '-' + hsKisa_(hsGun_(pzt, 6));
+    if (ss.getSheetByName(ad)) return '"' + ad + '" adlı sayfa var ama B3 tarihi farklı; elle kontrol edin.';
+    var yeni = en.copyTo(ss).setName(ad);
+    ss.setActiveSheet(yeni);
+    ss.moveActiveSheet(en.getIndex());
+    yeni.getRange('B3').setValue(yazTarih_(pzt));
+    SpreadsheetApp.flush();
+    mesaj.push('"' + ad + '" açıldı.');
+    en = yeni; enBas = pzt;
+  }
+  // Hayvan_Özet: ESK günlük kesilen dana ve son veri günü
+  var oz = ss.getSheetByName(SAYFALAR.ozet), son = sonSatirA_(oz), gunluk = {}, sonGun = '';
+  if (son >= 2) {
+    oz.getRange(2, 1, son - 1, 11).getValues().forEach(function (r) {
+      var k = tarihCoz_(r[0]);
+      if (!k) return;
+      if (k > sonGun) sonGun = k;
+      if (String(r[1]).trim() === HS_ESK_) gunluk[k] = r[10] === '' || r[10] === null ? 0 : sayi_(r[10]);
+    });
+  }
+  function liste(bas) {
+    var l = [];
+    for (var i = 0; i < 7; i++) { var k = hsGun_(bas, i); if (k in gunluk) l.push(hsKisa_(k) + ': ' + gunluk[k]); }
+    return l.length ? l.join(', ') : 'kayıt yok';
+  }
+  var notlar = en.getRange('A60:A80').getValues();
+  for (var i = 0; i < notlar.length; i++) {
+    var t = String(notlar[i][0]), y = t;
+    if (/^4\. Kesilen dana/.test(t)) {
+      y = '4. Kesilen dana: ESK-Taşağıl satırındaki değer haftalık toplamdır ve ESK-Taşağıl günlük kesilen dana kayıtlarından derlenir. ' +
+        'Bu hafta: ' + liste(enBas) + '. Önceki hafta: ' + liste(hsGun_(enBas, -7)) + '. ESK-Taşağıl çiftlikler toplamına dahil değildir.';
+    } else if (sonGun && /son veri günü \d{2}\.\d{2}\.\d{4}/.test(t)) {
+      y = t.replace(/son veri günü \d{2}\.\d{2}\.\d{4}/, 'son veri günü ' + yazTarih_(sonGun));
+    }
+    if (y !== t) en.getRange(60 + i, 1).setValue(y);
+  }
+  mesaj.push('Son sayfa: ' + en.getName() + (sonGun ? '; son veri günü ' + yazTarih_(sonGun) + '.' : '.'));
+  return mesaj.join(' ');
 }
 
 /** doPost yönlendirmesi: Sistem Yönetimi işlemleri (yalnızca sahibi). */
