@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'ekranlar/ana.dart';
+import 'servis/kritik_arsivi.dart';
 import 'servis/rapor_arsivi.dart';
 import 'servis/bildirim_servisi.dart';
 import 'servis/veri_servisi.dart';
@@ -48,6 +49,7 @@ Future<void> _baslat() async {
     VeriDeposu.ben.veriGeldi = (v, ham) async {
       await RaporArsivi.guncelle(v, ham);
       await BildirimServisi.ben.kontrolEt(v);
+      await KritikArsivi.guncelle(v);
     };
     final onceki = VeriDeposu.ben.veri;
     if (onceki != null && onceki.paylasim == null) unawaited(BildirimServisi.ben.kontrolEt(onceki));

@@ -437,6 +437,27 @@ function haftaSayfasi_() {
   return mesaj.join(' ');
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// KRİTİK GÖSTERGELER RAPORU: uygulama haftada bir (pazartesi ya da haftanın ilk açılışında) önceki haftanın raporunu
+// Kritik Göstergeler ekranıyla aynı hesaptan PDF olarak hazırlar; sunucu yalnızca klasöre kaydeder. Aynı haftanın
+// raporu (önceki dönemde Claude'un oluşturduğu doküman dahil) klasörde varsa yenisi yazılmaz.
+// KVKK: rapor yalnızca çiftlik toplamlarını içerir; klasör paylaşılmaz.
+var KRITIK_KLASOR_ = '1hBaRsrIf7UdADmT_HEs6-aaWj923yAHW';
+
+function kritikRaporKaydet_(g) {
+  var ad = String(g.ad || '');
+  if (!/^Kritik Göstergeler Raporu – [0-9A-Za-zÇĞİÖŞÜçğıöşü\- ]{6,40}\.pdf$/.test(ad)) return { ok: false, hata: 'Geçersiz rapor adı.' };
+  var bayt = Utilities.base64Decode(String(g.pdf || ''));
+  if (bayt.length < 100 || bayt.length > 5 * 1024 * 1024) return { ok: false, hata: 'Rapor dosyası okunamadı.' };
+  var klasor = DriveApp.getFolderById(KRITIK_KLASOR_), baslik = ad.replace(/\.pdf$/, ''), it = klasor.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!f.isTrashed() && f.getName().replace(/\.pdf$/, '') === baslik) return { ok: true, mevcut: true, mesaj: 'Bu haftanın raporu zaten kayıtlı: ' + baslik };
+  }
+  klasor.createFile(Utilities.newBlob(bayt, 'application/pdf', ad));
+  return { ok: true, mesaj: 'Kritik Göstergeler raporu kaydedildi: ' + baslik };
+}
+
 /** doPost yönlendirmesi: Sistem Yönetimi işlemleri (yalnızca sahibi). */
 function sistemYonetimi_(g) {
   switch (g.tur) {
@@ -446,6 +467,7 @@ function sistemYonetimi_(g) {
     case 'kaListe': return kaynakListesiAyar_();
     case 'kaAyarla': return kaynakAyarla_(g);
     case 'kaSifirla': return kaynakSifirla_(g);
+    case 'ziKritikKaydet': return kritikRaporKaydet_(g);
   }
   return { ok: false, hata: 'Bilinmeyen işlem.' };
 }
