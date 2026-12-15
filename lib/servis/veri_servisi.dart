@@ -559,6 +559,16 @@ class VeriDeposu extends ChangeNotifier {
   Future<Map<String, dynamic>> kmOto(bool acik) => _islem('kmOto', {'acik': acik ? '1' : '0'});
 
   /// Kaynak Gezgini: bir kaynak sayfanın satırları (KVKK maskeli), [bas]'tan itibaren [adet] satır.
+  // Sistem Yönetimi (yalnızca sahibi): zamanlanmış işler ve kaynak ayarları.
+  Future<Map<String, dynamic>> ziListe() => _islem('ziListe', const {});
+  Future<Map<String, dynamic>> ziAcKapa(String anahtar, bool acik) =>
+      _islem('ziAcKapa', {'anahtar': anahtar, 'acik': acik ? '1' : '0'});
+  Future<Map<String, dynamic>> ziSimdi(String anahtar) => _islem('ziSimdi', {'anahtar': anahtar});
+  Future<Map<String, dynamic>> kaListe() => _islem('kaListe', const {});
+  Future<Map<String, dynamic>> kaAyarla(String anahtar, String deger, {bool onay = false}) =>
+      _islem('kaAyarla', {'anahtar': anahtar, 'deger': deger, if (onay) 'onay': '1'});
+  Future<Map<String, dynamic>> kaSifirla(String anahtar) => _islem('kaSifirla', {'anahtar': anahtar});
+
   Future<Map<String, dynamic>> kaynakSayfa(String dosya, String sayfa, {int bas = 0, int adet = 500}) =>
       _islem('kaynakSayfa', {'dosya': dosya, 'sayfa': sayfa, 'bas': '$bas', 'adet': '$adet'});
 

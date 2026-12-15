@@ -25,6 +25,7 @@ import 'kilit.dart';
 import 'koordinasyon.dart';
 import 'mali.dart';
 import 'paylasim.dart';
+import 'sistem.dart';
 import 'rasyon.dart';
 import 'sureme.dart';
 import 'suru_envanteri.dart';
@@ -67,6 +68,10 @@ class AsistanEkran extends StatelessWidget {
             MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => ac(VeriKalitesiEkran(veri: veri)),
                 rozet: () => eskiKaynak > 0 ? '$eskiKaynak' : null),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
+          if (sahip)
+            MenuIkonu('Zamanlanmış İşler', Icons.schedule_outlined, const Color(0xFF185FA5), () => ac(const ZamanliIslerEkran())),
+          if (sahip)
+            MenuIkonu('Kaynak Ayarları', Icons.tune_outlined, const Color(0xFF5F5E5A), () => ac(const KaynakAyarlariEkran())),
         ]),
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),

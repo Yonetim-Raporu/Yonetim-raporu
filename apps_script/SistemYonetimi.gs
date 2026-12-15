@@ -1,0 +1,377 @@
+// SistemYonetimi.gs — Uygulama içinden sistem yönetimi: Zamanlanmış İşler ve Kaynak Ayarları.
+//
+// ZAMANLANMIŞ İŞLER: Sunucunun kendi zamanlayıcısıyla (Apps Script tetikleyicileri) çalışan işler uygulamadan izlenir,
+//   açılıp kapatılır ve "Şimdi çalıştır" ile hemen başlatılır. Her iş "zi_<anahtar>" adlı bir sarmalayıcıyla çalışır:
+//   sarmalayıcı önce Kaynak Ayarları'nı uygular, işi çalıştırır, sonucu (zaman, süre, durum, kısa mesaj) kaydeder.
+//   Eski adlı tetikleyiciler (hazirVeriGuncelle, kmGunluk_ …) ilk açılışta aynı zamanlamayla sarmalayıcılara taşınır.
+// KAYNAK AYARLARI: Uygulamanın sabit kimlikle okuduğu kaynak dosya ve klasörler uygulamadan değiştirilebilir
+//   (ör. dosya yeniden oluşturulduğunda ya da başka klasöre taşındığında). Yeni kimlik açılıp tür ve sayfa yapısı
+//   kontrol edildikten sonra kaydedilir; "Varsayılana dön" ile kod içindeki kimliğe geri dönülür.
+// KVKK: Bu bölüm kişisel veri toplamaz ve saklamaz. Kayıtlarda yalnızca iş adı, zaman, süre, durum ve dosya/klasör
+//   kimlikleri bulunur. Kaynak kontrolü yalnızca dosya adı, türü, değişiklik tarihi ve sayfa adlarını okur; içerik okunmaz.
+
+// ---------------------------------------------------------------------------------------------------------------
+// KAYNAK AYARLARI
+// tur: 'tablo' (Google E-Tablo), 'excel' (.xlsx ya da E-Tablo), 'klasor'. degisken: kimliğin tutulduğu kod değişkenleri.
+// yapi: dosyada bulunması gereken sayfa adları (yalnızca adlar kontrol edilir).
+var KA_KAYNAKLAR_ = [
+  { anahtar: 'tarimIcmal', ad: 'Tarım Günlük İcmal 2026', bolum: 'Ziraat', tur: 'tablo', degisken: ['TARIM_ICMAL_ID'],
+    yapi: function () { return TARIM_SAYFALARI_.map(function (x) { return x[0]; }); },
+    not: '2027 ve sonraki yılların dosyaları ("TARIM YÖNETİM DOSYASI <yıl>") adından otomatik bulunur.' },
+  { anahtar: 'ekimPlani', ad: '2026-2027 Ekim Planı', bolum: 'Ziraat', tur: 'tablo', degisken: ['EKIM_PLANI_ID'] },
+  { anahtar: 'tarimFaaliyet', ad: 'Tarımsal Faaliyet', bolum: 'Ziraat', tur: 'tablo', degisken: ['TARIM_FAALIYET_ID'],
+    yapi: ['PARSEL', 'ÇİFTLİK BAZINDA'] },
+  { anahtar: 'patatesFire', ad: 'Patates fire listesi', bolum: 'Ziraat', tur: 'tablo', degisken: ['PATATES_FIRE_ID'], yapi: ['LİSTE'] },
+  { anahtar: 'formTablo', ad: 'Günlük Tarım Bildirimleri (form yanıtları)', bolum: 'Ziraat', tur: 'tablo', degisken: ['FORM_TABLO_ID'] },
+  { anahtar: 'canliHayvan', ad: 'Canlı Hayvan Güncel Özet Raporu (yedek dosya)', bolum: 'Hayvancılık', tur: 'tablo',
+    degisken: ['CANLI_HAYVAN_VARSAYILAN_ID'], yapi: ['ozet', 'isletme'],
+    not: 'Ayın dosyası adından otomatik bulunur; bu dosya yalnızca ayın dosyası bulunamadığında kullanılır.' },
+  { anahtar: 'suruHareketleri', ad: 'Sürü Hareketleri', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['SURU_HAREKETLERI_ID'] },
+  { anahtar: 'suruEnvanteri', ad: 'Sürü Envanteri – SAP dökümleri klasörü', bolum: 'Hayvancılık', tur: 'klasor', degisken: ['SE_KLASOR_'] },
+  { anahtar: 'maliyetTakip', ad: 'Çiftlikler Maliyet Takip 2026', bolum: 'Mali', tur: 'tablo', degisken: ['MALIYET_TAKIP_ID_'] },
+  { anahtar: 'maliGider', ad: 'Aylık gider tablosu (muhasebe)', bolum: 'Mali', tur: 'excel', degisken: ['MALI_GIDER_ID_'] },
+  { anahtar: 'maliGelir', ad: 'Aylık gelir satış tablosu (muhasebe)', bolum: 'Mali', tur: 'excel', degisken: ['MALI_GELIR_ID_'] },
+  { anahtar: 'maliKlasor', ad: 'Mali Raporlar klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['MALI_KLASOR_ID'] },
+  { anahtar: 'sapMaliyet', ad: 'SAP Çiftlik Maliyet Raporu klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['SM_KLASOR_'] },
+  { anahtar: 'ciftlikRapor', ad: 'Çiftlikler Rapor klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['CIFTLIK_RAPOR_KLASOR_'] },
+  { anahtar: 'bakimTablo', ad: 'Bakım Onarım Kayıtları', bolum: 'Makine ve Bakım', tur: 'tablo', degisken: ['BAKIM_TABLO_ID'] },
+  { anahtar: 'bilgiBankasi', ad: 'Bilgi Bankası', bolum: 'Arşiv', tur: 'tablo', degisken: ['BILGI_BANKASI_ID'], yapi: ['Veriler'] },
+  { anahtar: 'gelenDosyalar', ad: 'Gelen Dosyalar klasörü', bolum: 'Genel', tur: 'klasor', degisken: ['GELEN_DOSYALAR_KLASOR_ID'] },
+  { anahtar: 'raporKlasor', ad: 'Günlük ve Haftalık Raporlar klasörü (kayıt yeri)', bolum: 'Raporlar', tur: 'klasor',
+    degisken: ['RAPOR_KLASOR_ID', 'HAFTALIK_RAPOR_KLASOR_'] }
+];
+var KA_ONEK_ = 'KAYNAK_';
+var KA_VARSAYILAN_ = null;   // kod içindeki kimlikler (ilk uygulamada saklanır)
+var KA_UYGULANDI_ = false;
+
+/** Kayıtlı kaynak ayarlarını kod değişkenlerine uygular (her çalışmada bir kez). Veri Kalitesi listesindeki
+ *  aynı kimlikler de güncellenir. */
+function kaynakAyarlariUygula_() {
+  if (KA_UYGULANDI_) return;
+  KA_UYGULANDI_ = true;
+  var g = globalThis, p = {};
+  try { p = PropertiesService.getScriptProperties().getProperties(); } catch (e) { return; }
+  if (!KA_VARSAYILAN_) {
+    KA_VARSAYILAN_ = {};
+    KA_KAYNAKLAR_.forEach(function (k) { KA_VARSAYILAN_[k.anahtar] = g[k.degisken[0]]; });
+  }
+  KA_KAYNAKLAR_.forEach(function (k) {
+    var yeni = p[KA_ONEK_ + k.anahtar], eski = KA_VARSAYILAN_[k.anahtar];
+    if (!yeni || yeni === eski) return;
+    k.degisken.forEach(function (d) { g[d] = yeni; });
+    try {
+      VERI_KAYNAKLARI_.forEach(function (v) { v.kaynak = (v.kaynak || []).map(function (id) { return id === eski ? yeni : id; }); });
+    } catch (e) { /* liste yoksa atla */ }
+  });
+}
+
+/** Drive bağlantısından ya da metinden kimliği ayıklar. */
+function kaKimlik_(m) {
+  var t = String(m || '').trim();
+  var x = /\/d\/([A-Za-z0-9_-]{20,})/.exec(t) || /\/folders\/([A-Za-z0-9_-]{20,})/.exec(t) || /[?&]id=([A-Za-z0-9_-]{20,})/.exec(t);
+  if (x) return x[1];
+  return /^[A-Za-z0-9_-]{20,}$/.test(t) ? t : '';
+}
+
+/** Kaynağı açar; tür ve sayfa yapısını kontrol eder. Dosya içeriği okunmaz (yalnızca ad, tür, tarih, sayfa adları). */
+function kaKontrol_(k, id) {
+  var o = { id: id, ad: '', tarih: '', erisim: false, sorunlar: [] };
+  try {
+    if (k.tur === 'klasor') {
+      var d = DriveApp.getFolderById(id);
+      o.ad = d.getName();
+      o.tarih = Utilities.formatDate(d.getLastUpdated(), TZ_, 'yyyy-MM-dd HH:mm');
+      o.erisim = true;
+      if (d.isTrashed()) o.sorunlar.push('Klasör çöp kutusunda.');
+      return o;
+    }
+    var f = DriveApp.getFileById(id), mt = f.getMimeType();
+    o.ad = f.getName();
+    o.tarih = Utilities.formatDate(f.getLastUpdated(), TZ_, 'yyyy-MM-dd HH:mm');
+    o.erisim = true;
+    if (f.isTrashed()) o.sorunlar.push('Dosya çöp kutusunda.');
+    var tablo = mt === MimeType.GOOGLE_SHEETS, excel = /spreadsheetml|ms-excel/.test(mt);
+    if (k.tur === 'tablo' && !tablo) { o.sorunlar.push('Google E-Tablo olmalı (seçilen dosyanın türü: ' + mt + ').'); return o; }
+    if (k.tur === 'excel' && !tablo && !excel) { o.sorunlar.push('Excel ya da Google E-Tablo olmalı (seçilen dosyanın türü: ' + mt + ').'); return o; }
+    var yapi = typeof k.yapi === 'function' ? k.yapi() : (k.yapi || []);
+    if (yapi.length && tablo) {
+      var var_ = {};
+      SpreadsheetApp.openById(id).getSheets().forEach(function (s) { var_[s.getName().trim().toLocaleUpperCase('tr-TR')] = true; });
+      var eksik = yapi.filter(function (s) { return !var_[s.trim().toLocaleUpperCase('tr-TR')]; });
+      if (eksik.length) o.sorunlar.push('Beklenen sayfa bulunamadı: ' + eksik.join(', ') + '.');
+    }
+  } catch (e) {
+    o.sorunlar.push(k.tur === 'klasor' ? 'Klasör açılamadı (silinmiş ya da erişim yok).' : 'Dosya açılamadı (silinmiş ya da erişim yok).');
+  }
+  return o;
+}
+
+function kaynakListesiAyar_() {
+  kaynakAyarlariUygula_();
+  var p = PropertiesService.getScriptProperties().getProperties();
+  return {
+    ok: true,
+    kaynaklar: KA_KAYNAKLAR_.map(function (k) {
+      var ozel = p[KA_ONEK_ + k.anahtar] || '', id = ozel || KA_VARSAYILAN_[k.anahtar];
+      var c = kaKontrol_(k, id);
+      return { anahtar: k.anahtar, ad: k.ad, bolum: k.bolum, tur: k.tur, not: k.not || '', degisti: !!ozel && ozel !== KA_VARSAYILAN_[k.anahtar],
+        id: id, dosyaAdi: c.ad, tarih: c.tarih, erisim: c.erisim, sorunlar: c.sorunlar };
+    })
+  };
+}
+
+function kaBul_(anahtar) {
+  return KA_KAYNAKLAR_.filter(function (k) { return k.anahtar === anahtar; })[0];
+}
+
+/** Yeni kaynağı kontrol edip kaydeder. Erişilemeyen ya da türü uymayan kaynak kaydedilmez. */
+function kaynakAyarla_(g) {
+  kaynakAyarlariUygula_();
+  var k = kaBul_(g.anahtar);
+  if (!k) return { ok: false, hata: 'Kaynak bulunamadı.' };
+  var id = kaKimlik_(g.deger);
+  if (!id) return { ok: false, hata: 'Geçerli bir Drive bağlantısı ya da kimliği girin.' };
+  var c = kaKontrol_(k, id);
+  if (!c.erisim) return { ok: false, hata: c.sorunlar.join(' ') };
+  var turSorunu = c.sorunlar.filter(function (s) { return /olmalı/.test(s); });
+  if (turSorunu.length) return { ok: false, hata: turSorunu.join(' ') };
+  if (c.sorunlar.length && String(g.onay) !== '1') return { ok: true, onayGerekli: true, mesaj: c.sorunlar.join(' ') + ' Yine de kaydedilsin mi?' };
+  var pr = PropertiesService.getScriptProperties();
+  if (id === KA_VARSAYILAN_[k.anahtar]) pr.deleteProperty(KA_ONEK_ + k.anahtar); else pr.setProperty(KA_ONEK_ + k.anahtar, id);
+  kaOnbellekTemizle_();
+  return { ok: true, mesaj: k.ad + ' için "' + c.ad + '" kaydedildi. Bölümler bir sonraki güncellemede bu kaynaktan okur.' };
+}
+
+function kaynakSifirla_(g) {
+  kaynakAyarlariUygula_();
+  var k = kaBul_(g.anahtar);
+  if (!k) return { ok: false, hata: 'Kaynak bulunamadı.' };
+  PropertiesService.getScriptProperties().deleteProperty(KA_ONEK_ + k.anahtar);
+  kaOnbellekTemizle_();
+  return { ok: true, mesaj: k.ad + ' varsayılan kaynağa döndürüldü.' };
+}
+
+/** Kaynak değişince önceki kaynaktan hazırlanmış özetler kullanılmasın. */
+function kaOnbellekTemizle_() {
+  try { CacheService.getScriptCache().removeAll(['ekimPlani', 'resmiParsel', 'veriKalitesi_v2']); } catch (e) {}
+  try { PropertiesService.getScriptProperties().deleteProperty('maliUretim'); } catch (e) {}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// ZAMANLANMIŞ İŞLER
+// fn(elle): işin kendisi; kısa sonuç metni döner. null dönerse çalışma saati dışında olduğu için atlanmıştır.
+// eski: önceki sürümlerin doğrudan kurduğu tetikleyici adı (taşınır; kendiliğinden yeniden kurulursa temizlenir).
+function ziSaat_() { return Number(Utilities.formatDate(new Date(), TZ_, 'H')); }
+
+var ZI_ISLER_ = [
+  { anahtar: 'hazir', ad: 'Kaynak eşitleme ve hazır veri', zaman: 'Saatte bir (06:00–22:00)', eski: 'hazirVeriGuncelle',
+    aciklama: 'Canlı hayvan, işletme raporları, tarım icmali ve ekim planını rapor tablosuna aktarır; uygulamanın açılışta okuduğu veriyi hazırlar.',
+    kur: [{ saat: 1 }],
+    fn: function (elle) {
+      var s = ziSaat_();
+      if (!elle && (s < 6 || s > 22)) return null;
+      var m;
+      try { var r = esitle_(); m = (r && (r.mesaj || r.hata)) || ''; } catch (e) { m = 'Eşitleme hatası: ' + e; }
+      // Hazır veri ayrı çalışmada yazılır (6 dakika sınırı).
+      ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
+      return m + ' Hazır veri 1 dakika içinde yazılır.';
+    } },
+  { anahtar: 'ozet', ad: 'Canlı hayvan özet takibi', zaman: 'Dakikada bir (07:00–21:00)', eski: 'ozetTakip',
+    aciklama: 'Günün canlı hayvan özeti girildiğinde rapor tablosuna hemen aktarır.',
+    kur: [{ dakika: 1 }],
+    fn: function (elle) {
+      var s = ziSaat_();
+      if (!elle && (s < 7 || s >= 21)) return null;
+      var kilit = LockService.getScriptLock();
+      if (!kilit.tryLock(5000)) return 'Başka bir eşitleme sürüyordu; bir sonraki çalışmada denenecek.';
+      try {
+        var ss = SpreadsheetApp.getActiveSpreadsheet(), notlar = [];
+        var n = ozetEsitle_(ss, canliHayvanDosyasi_(), ss.getSpreadsheetTimeZone() || TZ_, notlar);
+        return (n ? n + ' özet satırı aktarıldı.' : 'Yeni özet yok.') + (notlar.length ? ' ' + notlar.join('; ') : '');
+      } finally { kilit.releaseLock(); }
+    } },
+  { anahtar: 'envanter', ad: 'Mali Raporlar, Maliyet Takip, Çiftlik Raporları ve kaynak envanteri', zaman: 'Her gün 05:00',
+    eski: 'kaynakEnvanteriHazirla',
+    aciklama: 'Muhasebe gider/gelir tablolarından Mali Raporlar verisini, Maliyet Takip ve Çiftlik Raporları özetlerini günceller; kaynak envanterini yeniler.',
+    kur: [{ gun: 5 }],
+    fn: function () { kaynakEnvanteriHazirla(); return 'Tamamlandı.'; } },
+  { anahtar: 'rasyon', ad: 'Rasyon ve yem tüketimi', zaman: 'Her gün 05:00, 12:00, 17:00', eski: 'rsGunluk_',
+    aciklama: 'Rasyon ve yem tüketimi dosyalarından değişenleri okur, Rasyon ve Yem özetini hazırlar.',
+    kur: [{ gun: 5 }, { gun: 12 }, { gun: 17 }],
+    fn: function () {
+      var r = rsListe_(false);
+      if (r && r.eksik) { rsArkaBaslat_(false); return 'Okunmayan dosyalar arka planda okunuyor.'; }
+      return 'Güncel.';
+    } },
+  { anahtar: 'suru', ad: 'Sürü Envanteri', zaman: 'Her gün 05:15', eski: 'seGunluk_',
+    aciklama: 'SAP envanter ve ölüm raporlarından Sürü Envanteri özetini hazırlar.',
+    kur: [{ gun: 5, dk: 15 }],
+    fn: function () { seListe_(false); return 'Tamamlandı.'; } },
+  { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
+    aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
+    kur: [{ gun: 5, dk: 30 }],
+    fn: function () { var r = kmTara_(true); return (r && r.mesaj) || 'Tamamlandı.'; } }
+];
+
+// Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
+var ZI_CLAUDE_ = [
+  { ad: 'Mali Raporlar günlük güncelleme', zaman: 'Her gün 07:41',
+    ne: 'Muhasebe gider ve gelir tablolarından Mali Raporlar verisini (mali_veri.json) yeniden üretir.',
+    durum: 'Aynı iş uygulama sunucusunda her gün 05:00\'te yapılıyor (Mali Raporlar, Maliyet Takip… işi). Claude görevi kapatılabilir.' },
+  { ad: 'Haftalık Yönetim Raporu güncelle', zaman: 'Her gün 10:00 (pazartesi Kritik Göstergeler raporu dahil)',
+    ne: 'Canlı hayvan ve tarım icmali verilerini rapor tablosuna aktarır, yeni hafta sayfasını açar, notları günceller; pazartesi Kritik Göstergeler raporunu hazırlar.',
+    durum: 'Veri aktarımı uygulama sunucusunda saatlik yapılıyor. Hafta sayfası açma sunucuya taşınabilir; Kritik Göstergeler raporu şablona dayalı hâle getirilebilir.' },
+  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 07:00',
+    ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK, ekim, hasat ve Bilgi Bankası tablolarına işler; hastalık ve sürü sağlığı arşivlerini yeniler.',
+    durum: 'Arşiv yenileme sunucuya taşınabilir. Serbest dosya incelemesi yorum gerektirdiğinden Claude\'a bağlıdır.' }
+];
+
+var ZI_KAYIT_ONEK_ = 'ZI_KAYIT_';
+var ZI_KAPALI_ONEK_ = 'ZI_KAPALI_';
+
+function ziBul_(anahtar) { return ZI_ISLER_.filter(function (x) { return x.anahtar === anahtar; })[0]; }
+function ziFonksiyon_(is) { return 'zi_' + is.anahtar; }
+
+// Tetikleyicilerin çağırdığı sarmalayıcılar (adları değiştirilmez).
+function zi_hazir(e) { ziCalistir_('hazir', e); }
+function zi_ozet(e) { ziCalistir_('ozet', e); }
+function zi_envanter(e) { ziCalistir_('envanter', e); }
+function zi_rasyon(e) { ziCalistir_('rasyon', e); }
+function zi_suru(e) { ziCalistir_('suru', e); }
+function zi_km(e) { ziCalistir_('km', e); }
+
+/** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
+function ziCalistir_(anahtar, e, elle) {
+  var is = ziBul_(anahtar);
+  if (!is) return;
+  var pr = PropertiesService.getScriptProperties();
+  if (!elle && pr.getProperty(ZI_KAPALI_ONEK_ + anahtar) === '1') { ziEskiTemizle_(); return; }
+  kaynakAyarlariUygula_();
+  var bas = Date.now(), durum = 'tamam', mesaj;
+  try {
+    mesaj = is.fn(!!elle);
+    if (mesaj === null) return;   // çalışma saati dışında
+  } catch (err) {
+    durum = 'hata';
+    mesaj = String(err && err.message || err);
+  }
+  ziKayitEkle_(anahtar, { zaman: Utilities.formatDate(new Date(bas), TZ_, "yyyy-MM-dd'T'HH:mm:ss"), sure: Math.round((Date.now() - bas) / 1000),
+    durum: durum, mesaj: String(mesaj || '').slice(0, 300), elle: !!elle });
+  ziEskiTemizle_();
+}
+
+/** İş başına son 10 çalışma tutulur. Dakikalık işte yalnızca durum değiştiğinde ya da saatte bir yeni satır eklenir. */
+function ziKayitEkle_(anahtar, k) {
+  var pr = PropertiesService.getScriptProperties(), l = [];
+  try { l = JSON.parse(pr.getProperty(ZI_KAYIT_ONEK_ + anahtar) || '[]'); } catch (e) { l = []; }
+  var son = l[0];
+  if (anahtar === 'ozet' && son && !k.elle && son.durum === k.durum && String(son.zaman).slice(0, 13) === k.zaman.slice(0, 13)) l[0] = k;
+  else l.unshift(k);
+  pr.setProperty(ZI_KAYIT_ONEK_ + anahtar, JSON.stringify(l.slice(0, 10)));
+}
+
+function ziTetikleyiciKur_(is) {
+  var f = ziFonksiyon_(is);
+  is.kur.forEach(function (z) {
+    var t = ScriptApp.newTrigger(f).timeBased();
+    if (z.dakika) t.everyMinutes(z.dakika).create();
+    else if (z.saat) t.everyHours(z.saat).create();
+    else { t = t.everyDays(1).atHour(z.gun); if (z.dk) t = t.nearMinute(z.dk); t.create(); }
+  });
+}
+
+/** Önceki sürümlerin kurduğu tetikleyicileri sarmalayıcılara taşır; kendiliğinden yeniden kurulanları kaldırır. */
+function ziEskiTemizle_() {
+  var pr = PropertiesService.getScriptProperties(), t = ScriptApp.getProjectTriggers();
+  ZI_ISLER_.forEach(function (is) {
+    var eski = t.filter(function (x) { return x.getHandlerFunction() === is.eski; });
+    if (!eski.length) return;
+    var yeniVar = t.some(function (x) { return x.getHandlerFunction() === ziFonksiyon_(is); });
+    // İlk taşıma: iş kapatılmamışsa aynı zamanlamayla sarmalayıcı kurulur.
+    if (!yeniVar && pr.getProperty(ZI_KAPALI_ONEK_ + is.anahtar) !== '1' && pr.getProperty('ZI_TASINDI_' + is.anahtar) !== '1') ziTetikleyiciKur_(is);
+    pr.setProperty('ZI_TASINDI_' + is.anahtar, '1');
+    eski.forEach(function (x) { ScriptApp.deleteTrigger(x); });
+  });
+}
+
+/** Uygulama: işler listesi. */
+function ziListe_() {
+  ziEskiTemizle_();
+  var pr = PropertiesService.getScriptProperties(), p = pr.getProperties(), t = ScriptApp.getProjectTriggers();
+  return {
+    ok: true,
+    saat: Utilities.formatDate(new Date(), TZ_, "yyyy-MM-dd'T'HH:mm:ss"),
+    isler: ZI_ISLER_.map(function (is) {
+      var kayit = [];
+      try { kayit = JSON.parse(p[ZI_KAYIT_ONEK_ + is.anahtar] || '[]'); } catch (e) {}
+      var acik = t.some(function (x) { return x.getHandlerFunction() === ziFonksiyon_(is); }) && p[ZI_KAPALI_ONEK_ + is.anahtar] !== '1';
+      return { anahtar: is.anahtar, ad: is.ad, zaman: is.zaman, aciklama: is.aciklama, acik: acik,
+        kuyrukta: (p.ZI_KUYRUK || '').split(',').indexOf(is.anahtar) >= 0, kayitlar: kayit };
+    }),
+    claude: ZI_CLAUDE_
+  };
+}
+
+/** Uygulama: işi açar ya da kapatır. */
+function ziAcKapa_(g) {
+  var is = ziBul_(g.anahtar);
+  if (!is) return { ok: false, hata: 'İş bulunamadı.' };
+  var acik = String(g.acik) === '1', pr = PropertiesService.getScriptProperties();
+  ScriptApp.getProjectTriggers().forEach(function (x) {
+    if (x.getHandlerFunction() === ziFonksiyon_(is) || x.getHandlerFunction() === is.eski) ScriptApp.deleteTrigger(x);
+  });
+  if (acik) { pr.deleteProperty(ZI_KAPALI_ONEK_ + is.anahtar); ziTetikleyiciKur_(is); }
+  else pr.setProperty(ZI_KAPALI_ONEK_ + is.anahtar, '1');
+  pr.setProperty('ZI_TASINDI_' + is.anahtar, '1');
+  return { ok: true, mesaj: is.ad + (acik ? ' açıldı (' + is.zaman + ').' : ' kapatıldı; zamanlanmış olarak çalışmaz.') };
+}
+
+/** Uygulama: işi hemen (yaklaşık 1 dakika içinde) arka planda çalıştırır. Sonuç iş kaydında görünür. */
+function ziSimdi_(g) {
+  var is = ziBul_(g.anahtar);
+  if (!is) return { ok: false, hata: 'İş bulunamadı.' };
+  var pr = PropertiesService.getScriptProperties();
+  var l = (pr.getProperty('ZI_KUYRUK') || '').split(',').filter(String);
+  if (l.indexOf(is.anahtar) < 0) l.push(is.anahtar);
+  pr.setProperty('ZI_KUYRUK', l.join(','));
+  if (!ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'ziKuyruk_'; })) {
+    ScriptApp.newTrigger('ziKuyruk_').timeBased().after(1000).create();
+  }
+  return { ok: true, mesaj: is.ad + ' sıraya alındı; yaklaşık 1 dakika içinde başlar. Sonucu bu ekranı yenileyerek görebilirsiniz.' };
+}
+
+/** "Şimdi çalıştır" sırası: her çalışmada bir iş; sıra bitmediyse kendini yeniden kurar. */
+function ziKuyruk_() {
+  ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'ziKuyruk_') ScriptApp.deleteTrigger(x); });
+  var pr = PropertiesService.getScriptProperties();
+  var l = (pr.getProperty('ZI_KUYRUK') || '').split(',').filter(String);
+  if (!l.length) return;
+  var anahtar = l.shift();
+  pr.setProperty('ZI_KUYRUK', l.join(','));
+  if (l.length) ScriptApp.newTrigger('ziKuyruk_').timeBased().after(60 * 1000).create();
+  ziCalistir_(anahtar, null, true);
+}
+
+/** doPost yönlendirmesi: Sistem Yönetimi işlemleri (yalnızca sahibi). */
+function sistemYonetimi_(g) {
+  switch (g.tur) {
+    case 'ziListe': return ziListe_();
+    case 'ziAcKapa': return ziAcKapa_(g);
+    case 'ziSimdi': return ziSimdi_(g);
+    case 'kaListe': return kaynakListesiAyar_();
+    case 'kaAyarla': return kaynakAyarla_(g);
+    case 'kaSifirla': return kaynakSifirla_(g);
+  }
+  return { ok: false, hata: 'Bilinmeyen işlem.' };
+}
+
+// Kaynak ayarları her çalışmada (zamanlanmış işler, arka plan devam işleri dahil) uygulanır. Bu dosya projedeki
+// dosyaların en sonunda yer almalıdır; kimlik değişkenleri henüz tanımlı değilse burada uygulanmaz, doGet/doPost
+// ve zamanlanmış işler çalışırken uygulanır.
+(function () {
+  try {
+    var g = globalThis;
+    var hazir = KA_KAYNAKLAR_.every(function (k) { return k.degisken.every(function (d) { return typeof g[d] === 'string'; }); });
+    if (hazir) kaynakAyarlariUygula_();
+  } catch (e) { /* yetkisiz çalışma (basit tetikleyici) */ }
+})();
