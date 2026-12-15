@@ -249,6 +249,36 @@ void main() {
     expect(kutu[rsAhirEsle('AHIR 8 SOL 2', kutu)].ad, 'AHIR 8 SOL');
   });
 
+  test('hayvan sayıları: dişi / erkek alt başlıkları bölüm olarak yazıldığında aynı sonuç', () {
+    final t = DateTime(2026, 12, 2);
+    DetaySatir d(String b, String g, double v) => DetaySatir(t, 'Fethiye Şube', b, g, v);
+    final detay = [
+      d('hayvan sayisi', 'sagılan hay.say.', 100),
+      d('hayvan sayisi', 'yuksek verim', 60),
+      d('disiler', 'sut emen buzagi', 5),
+      d('disiler', 'sutten kesilen buzagi', 7),
+      d('disiler', 'gebe duve', 12),
+      d('disiler', 'kuru gebe inek', 9),
+      d('disiler', 'sagilan hayvan sayisi', 100),
+      d('disiler', 'toplam', 133),
+      d('erkekler', 'sut emen buzagi', 4),
+      d('erkekler', 'holstein dana', 20),
+      d('erkekler', 'dısardan alınan (ithal)', 50),
+      d('', 'Toplam', 74),
+      d('', 'genel toplam', 207),
+    ];
+    final a = RsAy.json({'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 12, 'gruplar': []});
+    final k = rsSuruDetay(a, detay)!;
+    double rapor(String o) => k.satirlar.firstWhere((x) => x.olcu == o).rapor;
+    expect(rapor('Sağmal (sağılan)'), 100);
+    expect(rapor('Kuru gebe (close up)'), 9);
+    expect(rapor('İthal besi'), 50);
+    expect(rapor('Holstein dana (yerli besi)'), 20);
+    expect(rapor('Sütten kesilen buzağı'), 7);
+    expect(rapor('Süt emen buzağı'), 9);
+    expect(rapor('Toplam'), 207);
+  });
+
   test('hayvan sayıları: şube raporunun dişi / erkek blokları ile karşılaştırma (örnek veri)', () {
     final t = DateTime(2026, 12, 2);
     DetaySatir d(String b, String g, double v) => DetaySatir(t, 'Fethiye Şube', b, g, v);

@@ -73,7 +73,7 @@ function detaySayfaOku_(sh, uyarilar) {
   }
   if (bitis < 1) return {};
   var v = sh.getRange(1, 1, bitis, Math.max(sh.getLastColumn(), 33)).getValues();
-  var yil = null, ay = null, bolum = '', sonuc = {};
+  var yil = null, ay = null, bolum = '', alt = null, sonuc = {};
   var bugun = bugun_();
   // Sayfanın ayı: bölüm başlıklarında en çok görünen ay.
   var say = {}, cogunluk = null;
@@ -88,7 +88,7 @@ function detaySayfaOku_(sh, uyarilar) {
     var etiket = String(v[r][0]).replace(/\s+/g, ' ').trim();
     var bt = baslikTarihi_(v[r][1]);
     if (bt) {                                // başlık satırı
-      bolum = etiket;
+      bolum = etiket; alt = null;
       var bk = bt.getFullYear() * 12 + bt.getMonth();
       if (bk !== cogunluk && uyarilar) {
         uyarilar.push('Başlık tarihi uyarısı: ' + sh.getParent().getName() + ' › ' + sh.getName().trim() + ' › "' +
@@ -98,7 +98,14 @@ function detaySayfaOku_(sh, uyarilar) {
       yil = Math.floor(cogunluk / 12); ay = cogunluk % 12;
       continue;
     }
-    if (!etiket || yil === null) continue;
+    if (!etiket) { alt = null; continue; }   // boş satır alt bloğu bitirir
+    if (yil === null) continue;
+    // Alt bloklar: aynı adlı satırları ayırmak için alt başlık bölüm olarak yazılır
+    // ("disiler" / "erkekler" altında süt emen buzağı …; "ort.sut verimi" altında yüksek verim ortalaması …).
+    var ek = etiket.toLocaleLowerCase('tr-TR');
+    if (/^(di[sş]iler|erkekler)$/.test(ek)) { alt = etiket; continue; }
+    if (/^ort\.?\s*s[uü]t verimi/.test(ek)) alt = etiket;
+    if (ek === 'genel toplam') alt = null;
     if (/\/\s*(topl|hay)/i.test(etiket)) continue;   // oran satırları
     var gunSayisi = new Date(yil, ay + 1, 0).getDate();
     for (var g = 1; g <= gunSayisi && g < v[r].length; g++) {
@@ -108,7 +115,7 @@ function detaySayfaOku_(sh, uyarilar) {
       if (n === '' || n === 0 || isNaN(n)) continue;
       var k = yil + '-' + ('0' + (ay + 1)).slice(-2) + '-' + ('0' + g).slice(-2);
       if (k > bugun) continue;
-      (sonuc[k] = sonuc[k] || []).push([bolum, etiket, n]);
+      (sonuc[k] = sonuc[k] || []).push([alt || bolum, etiket, n]);
     }
   }
   return sonuc;
@@ -126,6 +133,12 @@ function detayEsitle_(ss, aySayisi, notlar) {
   for (var i = 0; i < aySayisi; i++) {
     var d = new Date(simdi.getFullYear(), simdi.getMonth() - i, 1);
     aylar[Utilities.formatDate(d, TZ_, 'yyyy-MM')] = true;
+  }
+  // Kayıt biçimi değişti (alt başlıklar bölüm olarak yazılıyor): son 12 ay bir kez ayrı çalışmada yeniden yazılır.
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty('DETAY_BICIM') !== '2' && !pr.getProperty('DETAY_BICIM_PLAN')) {
+    ScriptApp.newTrigger('detayGecmisiAl').timeBased().after(2 * 60 * 1000).create();
+    pr.setProperty('DETAY_BICIM_PLAN', '1');
   }
   var hedef = ss.getSheetByName(DETAY_SAYFA_);
   if (!hedef) {
@@ -179,6 +192,7 @@ function detayGecmisiAl() {
   var notlar = [];
   var n = detayEsitle_(SpreadsheetApp.getActiveSpreadsheet(), 12, notlar);
   Logger.log(n + ' işletme-gün aktarıldı. ' + notlar.join(' / '));
+  PropertiesService.getScriptProperties().setProperty('DETAY_BICIM', '2');
 }
 
 
