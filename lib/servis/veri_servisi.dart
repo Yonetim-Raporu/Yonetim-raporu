@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../veri/arsiv_yili.dart';
 import '../veri/model.dart';
 import '../veri/dosyalar.dart';
 import 'web_kopru.dart';
@@ -103,6 +104,27 @@ class VeriDeposu extends ChangeNotifier {
   Future<Map<String, dynamic>> yilArsivle(int yil, {required bool deneme}) =>
       _islem('yilArsivle', {'yil': '$yil', 'deneme': deneme ? '1' : '0'}, tum: true);
   Future<Map<String, dynamic>> yilArsivAc(int yil) => _islem('yilArsivAc', {'yil': '$yil'}, tum: true);
+
+  /// Arşiv yılı tabloları (oturum boyunca bir kez indirilir; "Yenile" ile tekrar alınır).
+  final Map<int, ArsivYili> arsivYillari = {};
+  final Map<int, String> arsivYiliHata = {};
+  final Set<int> _arsivYiliIsteniyor = {};
+  bool arsivYiliYukleniyor(int y) => _arsivYiliIsteniyor.contains(y);
+
+  Future<void> arsivYiliGetir(int y, {bool yeniden = false}) async {
+    if (!yeniden && arsivYillari.containsKey(y)) return;
+    if (!_arsivYiliIsteniyor.add(y)) return;
+    arsivYiliHata.remove(y);
+    notifyListeners();
+    try {
+      arsivYillari[y] = ArsivYili.json(await _islem('yilArsivi', {'yil': '$y'}, tum: true));
+    } catch (e) {
+      arsivYiliHata[y] = '$e';
+    } finally {
+      _arsivYiliIsteniyor.remove(y);
+      notifyListeners();
+    }
+  }
 
   /// Canlı verinin ayıklanmamış hâli (deneme arşivi karşılaştırması için).
   Map<String, dynamic>? get canliHam => _sonJson;

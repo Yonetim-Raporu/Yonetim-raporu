@@ -68,8 +68,40 @@ function yilArsivAc_(g) {
 
 /** Arşivin kendisi: { ok, veri } */
 function yilArsiviOku_(g) {
+  if (ARSIV_YILLARI_.indexOf(parseInt(g.yil, 10)) >= 0) return arsivYiliOku_(g);  // arşiv yılı: arşiv tablosu
   var a = yilArsivleri_()[String(parseInt(g.yil, 10))];
   if (!a) return { ok: false, hata: 'Bu yıl için arşiv yok.' };
   try { return { ok: true, veri: JSON.parse(DriveApp.getFileById(a.id).getBlob().getDataAsString('UTF-8')) }; }
   catch (e) { return { ok: false, hata: 'Arşiv dosyası okunamadı: ' + e }; }
+}
+
+/**
+ * Arşiv yılı (15.12.2026 kararı): 2025, çalışma yılı değildir; "2025 – Tarım ve Hayvancılık Arşivi" tablosundan salt okunur
+ * gösterilir. Tablonun bütün sayfaları aynı 9 sütunludur (Yıl, Ay, Alan / Çiftlik, Konu, Gösterge, Değer, Birim, Kaynak, Not).
+ * Tablo adıyla bulunur (kodda dosya kimliği tutulmaz). Uygulama yalnızca yıl seçildiğinde "yilArsivi" isteğiyle ister.
+ * KVKK: tablo yalnızca toplu göstergeler içerir (kişi adı, plaka, küpe numarası alınmamıştır); yeni kişisel veri toplanmaz.
+ */
+var ARSIV_YILLARI_ = [2025];
+
+function arsivYiliOku_(g) {
+  var yil = parseInt(g.yil, 10);
+  if (ARSIV_YILLARI_.indexOf(yil) < 0) return { ok: false, hata: yil + ' bir arşiv yılı değil.' };
+  var ad = yil + ' – Tarım ve Hayvancılık Arşivi', f = null;
+  var it = DriveApp.getFilesByName(ad);
+  while (it.hasNext()) {
+    var x = it.next();
+    if (!x.isTrashed() && x.getMimeType() === MimeType.GOOGLE_SHEETS) { f = x; break; }
+  }
+  if (!f) return { ok: false, hata: '"' + ad + '" tablosu bulunamadı.' };
+  var ss = SpreadsheetApp.open(f), tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var sayfalar = ss.getSheets().map(function (sh) {
+    var son = sh.getLastRow();
+    var l = son < 2 ? [] : sh.getRange(2, 1, son - 1, 9).getValues()
+      .filter(function (r) { return String(r[2]).trim() !== '' && String(r[4]).trim() !== ''; })
+      .map(function (r) {
+        return r.map(function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'dd.MM.yyyy') : (v === null || v === undefined ? '' : v); });
+      });
+    return { ad: sh.getName(), satirlar: l };
+  });
+  return { ok: true, yil: yil, sayfalar: sayfalar, tarih: Utilities.formatDate(f.getLastUpdated(), tz, 'dd.MM.yyyy HH:mm') };
 }

@@ -27,7 +27,9 @@ class DonemSecimEkran extends StatelessWidget {
       return son == 0 ? 'Sürü kaydı yok' : 'Sürü kayıtları: Ocak–${raporAylari[son - 1]}';
     }
 
-    String durum(int y) => y < simdi
+    String durum(int y) => Donem.arsivYillari.contains(y)
+        ? 'Arşiv yılı (salt okunur)'
+        : y < simdi
         ? 'Kapanmış yıl'
         : y == simdi
             ? 'Açık yıl'
@@ -48,7 +50,7 @@ class DonemSecimEkran extends StatelessWidget {
                 'Yıl değiştirmek için üst çubuktaki yıl düğmesini kullanın. Mevcutlar (hayvan, stok, açık bakiye, ekili tarla) '
                 'bir önceki yılın kapanışından devreder.'),
         const SizedBox(height: 12),
-        for (final y in Donem.yillar.reversed)
+        for (final y in Donem.secilebilirYillar.reversed)
           Card(
             margin: const EdgeInsets.only(bottom: 10),
             child: InkWell(
@@ -60,14 +62,17 @@ class DonemSecimEkran extends StatelessWidget {
                   CircleAvatar(
                     radius: 26,
                     backgroundColor: Renk.anaAcik,
-                    child: Icon(y == simdi ? Icons.insights : (y < simdi ? Icons.event_available : Icons.event_note), color: Renk.ana),
+                    child: Icon(Donem.arsivYillari.contains(y) ? Icons.inventory_2_outlined : y == simdi ? Icons.insights : (y < simdi ? Icons.event_available : Icons.event_note), color: Renk.ana),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('$y yılı', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text('${durum(y)} · ${y - 1}-$y tarım sezonu · ${veriDurumu(y)}',
+                      Text(
+                          Donem.arsivYillari.contains(y)
+                              ? '${durum(y)} · ${y - 1}-$y tarım sezonu · aylık ve yıllık arşiv göstergeleri'
+                              : '${durum(y)} · ${y - 1}-$y tarım sezonu · ${veriDurumu(y)}',
                           style: const TextStyle(fontSize: 14, color: Renk.soluk, height: 1.35)),
                     ]),
                   ),

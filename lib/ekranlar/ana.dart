@@ -6,6 +6,7 @@ import '../servis/donem.dart';
 import '../servis/guncelleme.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import 'arsiv_yili.dart';
 import 'asistan.dart';
 import 'bilesenler.dart';
 import 'donem_secim.dart';
@@ -87,6 +88,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Kaynak eşitlemesi sunucuda saatlik yapılır; açılışta yalnızca hazır veri alınır.
       d.yenile();
+      if (Donem.arsivYili) d.arsivYiliGetir(Donem.yil);
       if (widget.guncellemeKontrolu) Guncelleme.kontrolEt(context);
     });
   }
@@ -97,8 +99,14 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
       listenable: d,
       builder: (context, _) {
         final veri = d.veri;
+        final arsivYili = Donem.arsivYili;
         Widget govde;
-        if (veri == null) {
+        if (arsivYili) {
+          // Arşiv yılı: aynı sekmeler, arşiv tablosundan salt okunur göstergeler.
+          govde = IndexedStack(index: _sekme, children: [
+            for (var i = 0; i < 5; i++) ArsivYiliSekme(yil: Donem.yil, sekme: i),
+          ]);
+        } else if (veri == null) {
           govde = d.yukleniyor
               ? const Center(child: CircularProgressIndicator())
               : _HataGovde(
@@ -140,7 +148,10 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(_basliklar[_sekme]),
-                if (d.sonAlinma != null)
+                if (arsivYili)
+                  Text('${Donem.yil} arşiv yılı · salt okunur',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: Colors.white70))
+                else if (d.sonAlinma != null)
                   Text(
                     d.arsivTarihi != null
                         ? '${Donem.yil} arşivi · ${d.arsivTarihi} (kaynaklar artık okunmuyor)'
@@ -158,7 +169,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                 icon: const Icon(Icons.event, color: Colors.white, size: 18),
                 label: Text('${Donem.yil}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
               ),
-              d.yukleniyor
+              (arsivYili ? d.arsivYiliYukleniyor(Donem.yil) : d.yukleniyor)
                   ? const Padding(
                       padding: EdgeInsets.all(14),
                       child: SizedBox(
@@ -170,7 +181,7 @@ class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
                   : IconButton(
                       tooltip: 'Yenile',
                       icon: const Icon(Icons.refresh),
-                      onPressed: d.yenile,
+                      onPressed: arsivYili ? () => d.arsivYiliGetir(Donem.yil, yeniden: true) : d.yenile,
                     ),
             ],
           ),
