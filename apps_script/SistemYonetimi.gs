@@ -223,6 +223,10 @@ var ZI_ISLER_ = [
     aciklama: 'Aynı dosyanın yeni sürümü ("Ad (8)") eklendiğinde içeriği karşılaştırır; yeni sürüm eskisini kapsıyorsa eskisini çöp kutusuna taşır, yeni sürümü eskisinin klasörüne koyar. Aylık dosyalar ve fotoğraf / taramalar silinmez.',
     kur: [{ gun: 4, dk: 45 }, { gun: 13 }],
     fn: function () { return surumTemizle_(); } },
+  { anahtar: 'mb51', ad: 'SAP MB51 malzeme hareketleri', zaman: 'Her gün 06:15',
+    aciklama: 'En yeni MB51 dökümünü okur: 2025 ve sonrası MIGO belgelerini satın alma dosyasındaki SAP KONTROLÜ sütununa bağlar, yeni malzeme kodlarını SAP MALZEME listesine ekler. Döküm değişmediyse atlanır; büyük döküm birkaç turda okunur.',
+    kur: [{ gun: 6, dk: 15 }],
+    fn: function (elle) { return mb51Isle_(!!elle); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
@@ -256,6 +260,7 @@ function zi_suru(e) { ziCalistir_('suru', e); }
 function zi_saglik(e) { ziCalistir_('saglik', e); }
 function zi_km(e) { ziCalistir_('km', e); }
 function zi_surum(e) { ziCalistir_('surum', e); }
+function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
