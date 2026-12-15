@@ -1182,10 +1182,19 @@ RsSuruDetay? rsSuruDetay(RsAy a, List<DetaySatir> detay, {SuruDokumu? sap}) {
       genel = d.deger;
       continue;
     }
-    if (_ascii(d.bolum) == 'hayvan sayisi') {
+    final b = _ascii(d.bolum);
+    if (b == 'hayvan sayisi') {
       sayi[g] = d.deger;
       continue;
     }
+    // Sunucu dişi / erkek alt başlıklarını bölüm olarak yazar (Aralık 2026'dan itibaren).
+    if (b == 'disiler' || b == 'erkekler') {
+      if (g == 'toplam') continue;
+      final m = b == 'disiler' ? disi : erkek;
+      m[g] = (m[g] ?? 0) + d.deger;
+      continue;
+    }
+    // Eski biçim: dişi ve erkek blokları bölümsüz, sırayla ve "toplam" satırıyla ayrılır.
     if (d.bolum.trim().isNotEmpty) continue;
     if (blok == 0) blok = 1;
     if (g == 'toplam') {
