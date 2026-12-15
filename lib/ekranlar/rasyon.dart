@@ -6,9 +6,11 @@ import '../bicim.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor_tam.dart';
+import '../veri/dogrulama.dart';
 import '../veri/rasyon.dart';
 import '../veri/suru_envanteri.dart';
 import 'bilesenler.dart';
+import 'dogrulama.dart';
 import 'koordinasyon.dart';
 import 'esk.dart' show tl;
 import 'sureme.dart' show SaglikBeslenmeEkran;
@@ -521,6 +523,8 @@ class _RasyonEkranState extends State<RasyonEkran> {
           GostergeKarti(ikon: Icons.receipt_long_outlined, renk: Renk.kirmizi, baslik: 'Muhasebe kaydı', deger: tl(g0.tl),
               alt: '${sayi(g0.kg / 1000, ondalik: 1)} ton · dosyadan ${fark(g0.kg / 1000 - esas.aylikKg / 1000)} ton'),
       ]),
+      if (yemTuketimDogrulama(a, muh) case final d?)
+        Padding(padding: const EdgeInsets.only(top: 8), child: DogrulamaRozeti(d)),
       if (m.fiyatsiz.isNotEmpty && muh != null)
         Padding(
           padding: const EdgeInsets.only(top: 8),
@@ -1025,6 +1029,10 @@ class _RasyonEkranState extends State<RasyonEkran> {
           GostergeKarti(ikon: Icons.grain_outlined, renk: Renk.amber, baslik: 'Kuru madde (ort.)', deger: '${sayi(kmOrt, ondalik: 1)} kg',
               alt: 'baş başı / gün, hayvan sayısıyla ağırlıklı'),
       ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: DogrulamaRozeti(rasyonDogrulama(a, VeriDeposu.ben.veri?.ciftlikRaporTam)),
+      ),
       const BolumBasligi('Hayvan cinslerine göre', ikon: Icons.category_outlined, aciklama: 'Cinse dokunarak gruplara, vardiyalara ve ahırlara inin'),
       for (final c in rsCinsSirasi)
         if (a.gruplar.where((g) => rsCins(g.ad) == c).toList() case final gl when gl.isNotEmpty)
