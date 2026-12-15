@@ -3,7 +3,7 @@
 // taşındı; sonuçlar sentetik verilerle iki tarafta karşılaştırılarak doğrulandı). Önceden Claude'un "Drive dosyalarını
 // uygulamaya eşitle" görevi bu betikleri her gün çalıştırıyordu; artık "Sağlık arşivleri" zamanlanmış işi üretir.
 //
-// Kaynak: Drive › SAĞLIK RAPORLARI klasöründeki Şekersüt revir-fresh, buzağılık tedavi, doğan ve ölen buzağılar,
+// Kaynak: Drive › SAĞLIK RAPORLARI klasöründeki (ve Taşağıl ESK ithal ölüm/kesim listeleri) Şekersüt revir-fresh, buzağılık tedavi, doğan ve ölen buzağılar,
 // Panagro kesim listeleri, Fethiye / Pangev / Aslım veteriner uygulama dosyaları ve Şekersüt tohumlama bilgisi.
 // Yeni yıl dosyaları klasörde adından bulunur.
 // KVKK: Kaynak dosyalar yalnızca sunucuda okunur, hiçbir yere gönderilmez. Küpe / tasma numaraları yalnızca aynı vakayı
@@ -454,6 +454,42 @@ function saPangevHastalik_(a, kitap) {
   });
 }
 
+// ---- Taşağıl (ESK) ithal besi: aylık "TAŞAĞIL-ESK İTHAL ÖLÜM / KESİM <AY> <YIL>" dosyaları (yalnızca sunucuda; Python
+//      betiklerinde yoktur). KESİM sayfasında besi sonu (normal) kesimler alınmaz; kalan (acil/zorunlu) kesimler ve
+//      ÖLÜM sayfasındaki ölümler Taşağıl · Besi danası olarak sayılır. Kartela, plaka, şoför ve küpe sütunları okunmaz.
+var SA_ESK_GENEL_ = /AHIR ?DA|PADOK(TA)?|ÖLDÜ|ÖLÜ BULUN|ÖLÜM|ACİL|ACIL|KES[İI]M|ZORUNLU|SEVK|YOLDA|NEDEN[İI]|BEL[İI]RS[İI]Z|[^A-ZÇĞİÖŞÜ]/g;
+function saEskNeden_(v) {
+  var m = saBuyuk_(v);
+  if (!m.replace(SA_ESK_GENEL_, '')) return 'Belirtilmemiş';
+  if (/KÖR/.test(m) && !/MEME/.test(m)) return 'Göz';   // besi danasında "kör" göz kaybıdır (meme değil)
+  return saGrup_(v);
+}
+function saEskIthal_(a, kitap) {
+  kitap.forEach(function (ws) {
+    var ad = saBuyuk_(ws.ad), rows = ws.rows, b, h, i, r, t;
+    if (ad === 'KESİM') {
+      b = saBaslikBul_(rows, 'TARİH', 'KESİLEN'); h = b[1];
+      if (b[0] === null) return;
+      var ct = saSutun_(h, 'TARİH'), cn = saSutun_(h, 'KESİLEN'), cs = saSutun_(h, 'KESİM NEDEN');
+      for (i = b[0] + 1; i < rows.length; i++) {
+        r = rows[i]; t = saTarih_(saHucre_(r, ct));
+        var adet = saSayi_(saHucre_(r, cn)), neden = saBuyuk_(saHucre_(r, cs));
+        if (!t || !adet || adet <= 0 || SA_NORMAL_KESIM_.test(neden)) continue;
+        a.ekle(saYil_(t), saAy_(t), 'Taşağıl', 'Besi danası', saEskNeden_(saHucre_(r, cs)), neden.indexOf('İMHA') >= 0 ? 'İmha' : 'Kesim', Math.round(adet), null, t);
+      }
+    } else if (ad === 'ÖLÜM') {
+      b = saBaslikBul_(rows, 'TARİH', 'ÖLÜM NEDEN'); h = b[1];
+      if (b[0] === null) return;
+      var ct2 = saSutun_(h, 'TARİH'), cs2 = saSutun_(h, 'ÖLÜM NEDEN');
+      for (i = b[0] + 1; i < rows.length; i++) {
+        r = rows[i]; t = saTarih_(saHucre_(r, ct2));
+        if (!t) continue;
+        a.ekle(saYil_(t), saAy_(t), 'Taşağıl', 'Besi danası', saEskNeden_(saHucre_(r, cs2)), 'Ölüm', 1, null, t);
+      }
+    }
+  });
+}
+
 /** kitaplar: {ad: [{ad, rows}]} (ad: sek_revir_2026 …). Python main() ile aynı sıra: fethiye en son. */
 function saHastalikUret_(kitaplar, bugun) {
   var a = new SaHastalik_();
@@ -468,6 +504,7 @@ function saHastalikUret_(kitaplar, bugun) {
     else if (ad.indexOf('fethiye') === 0) saFethiye_(a, k);
     else if (ad.indexOf('aslim') === 0) saAslimHastalik_(a, k);
     else if (ad.indexOf('pangev') === 0) saPangevHastalik_(a, k);
+    else if (ad.indexOf('esk_ithal') === 0) saEskIthal_(a, k);
   });
   var bY = saYil_(bugun), bA = saAy_(bugun), say = {};
   Object.keys(a.say).forEach(function (k) {
@@ -496,7 +533,7 @@ function saHastalikUret_(kitaplar, bugun) {
     ciftlik: listeler.ciftlik, cins: listeler.cins, hastalik: listeler.hastalik, sonuc: listeler.sonuc, kayit: kayit, gunluk: gunluk,
     kaynak: 'Drive › SAĞLIK RAPORLARI: Şekersüt revir-fresh, buzağılık tedavi, doğan ve ölen ' +
       'buzağılar, Panagro kesim listeleri (Kas 2022–Mar 2023), 2026 Fethiye revir/buzağılık tedavi ve ölüm/kesim listeleri; ' +
-      'Aslım ve Pangev veteriner uygulamaları (Pangev abort/ölü doğum dahil). Fethiye = Şekersüt, Erentepe = Pangev. ' +
+      'Aslım ve Pangev veteriner uygulamaları (Pangev abort/ölü doğum dahil); Taşağıl (ESK) ithal ölüm/kesim listeleri. Fethiye = Şekersüt, Erentepe = Pangev. ' +
       'Mesaj/sohbet kaynağı yok.',
     olusturma: bugun
   };
@@ -889,6 +926,16 @@ function saKaynaklar_() {
     while (di.hasNext()) gez(di.next(), derin + 1);
   }
   try { gez(DriveApp.getFolderById(SA_KLASOR_), 0); } catch (e) { /* klasör yoksa sabit liste */ }
+  // Taşağıl (ESK) ithal ölüm / kesim aylık dosyaları (Kaynaklar.gs › ESK ek kaynaklarıyla aynı arama)
+  try {
+    eskTablolar_("title contains 'İTHAL ÖLÜM' and trashed = false",
+        ['1yCcs1qxL2IpueOvtAAo-DNrDAnt3nPzg', '1XlmipOR_EVEUSFM5iRjLm5MyqUK5rN9u', '0AP3nZiFWLpVHUk9PVA'], /İTHAL ÖLÜM/i).forEach(function (f) {
+      var ad = saBuyuk_(f.getName()), y = /(20\d\d)/.exec(ad), ay = SA_AYLAR_.filter(function (x) { return ad.indexOf(x) >= 0; })[0];
+      if (!y || !ay) return;
+      var k = 'esk_ithal_' + y[1] + '_' + ('0' + (SA_AYLAR_.indexOf(ay) + 1)).slice(-2);
+      if (!l[k]) l[k] = f.getId();
+    });
+  } catch (e) { /* arama yapılamazsa atlanır */ }
   return l;
 }
 
