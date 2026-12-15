@@ -58,8 +58,11 @@ function detayAyi_(sh) {
   return null;
 }
 
-/** Bir aylık sayfayı okur: { 'yyyy-MM-dd': [[bölüm, gösterge, değer], ...] } */
-function detaySayfaOku_(sh) {
+/** Bir aylık sayfayı okur: { 'yyyy-MM-dd': [[bölüm, gösterge, değer], ...] }
+ *  Bölüm başlıklarının çoğunluğunun gösterdiği ay sayfanın ayıdır. Bir bölümün başlığı farklı bir ayı
+ *  gösteriyorsa (yeni ay sayfası kopyalanırken başlık tarihi güncellenmemiş) o bölüm de sayfanın ayına
+ *  yazılır ve uyarilar listesine not düşülür. */
+function detaySayfaOku_(sh, uyarilar) {
   var sonSatir = sh.getLastRow();
   if (sonSatir < 2) return {};
   // Önce yalnızca A sütunu: PERSONEL bloğunun başladığı satırı bul (KVKK).
@@ -72,12 +75,27 @@ function detaySayfaOku_(sh) {
   var v = sh.getRange(1, 1, bitis, Math.max(sh.getLastColumn(), 33)).getValues();
   var yil = null, ay = null, bolum = '', sonuc = {};
   var bugun = bugun_();
+  // Sayfanın ayı: bölüm başlıklarında en çok görünen ay.
+  var say = {}, cogunluk = null;
+  v.forEach(function (row) {
+    var t = baslikTarihi_(row[1]);
+    if (!t) return;
+    var k = t.getFullYear() * 12 + t.getMonth();
+    say[k] = (say[k] || 0) + 1;
+    if (cogunluk === null || say[k] > say[cogunluk]) cogunluk = k;
+  });
   for (var r = 0; r < v.length; r++) {
     var etiket = String(v[r][0]).replace(/\s+/g, ' ').trim();
     var bt = baslikTarihi_(v[r][1]);
     if (bt) {                                // başlık satırı
       bolum = etiket;
-      yil = bt.getFullYear(); ay = bt.getMonth();
+      var bk = bt.getFullYear() * 12 + bt.getMonth();
+      if (bk !== cogunluk && uyarilar) {
+        uyarilar.push('Başlık tarihi uyarısı: ' + sh.getParent().getName() + ' › ' + sh.getName().trim() + ' › "' +
+          (etiket || 'adsız bölüm') + '" başlığı ' + Utilities.formatDate(bt, TZ_, 'MM.yyyy') + ' gösteriyor; sayfanın ayı ' +
+          ('0' + (cogunluk % 12 + 1)).slice(-2) + '.' + Math.floor(cogunluk / 12) + ' olarak okundu.');
+      }
+      yil = Math.floor(cogunluk / 12); ay = cogunluk % 12;
       continue;
     }
     if (!etiket || yil === null) continue;
@@ -126,7 +144,7 @@ function detayEsitle_(ss, aySayisi, notlar) {
       var anahtar = df.isletme + '|' + ayK;
       if (yenilenen[anahtar]) return;   // aynı ay iki sayfada varsa ilki
       yenilenen[anahtar] = true;
-      var gunler = detaySayfaOku_(sh);
+      var gunler = detaySayfaOku_(sh, notlar);
       Object.keys(gunler).sort().forEach(function (k) {
         gunSay++;
         gunler[k].forEach(function (x) {
