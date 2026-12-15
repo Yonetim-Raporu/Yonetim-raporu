@@ -1,4 +1,5 @@
 // ---- SAP Çiftlik Maliyet Raporu (Drive: Yönetim Raporu › 05 – Mali Raporlar › Çiftlikler Maliyet Raporu SAP) ----
+// 15.12.2026: SAP'ın XLSX dökümündeki uzun başlıklar da tanınır (Maliyet tipi, Üretim yeri, Kayar Ort Fiyatı).
 // Her ay sonu dökümü hayvan bazında BİRİKİMLİ (hayvanın girişinden beri) gelir ve giderleri içerir.
 // Uygulamaya yalnızca üretim yeri × maliyet tipi × durum toplamları alınır; aylık tutar, ardışık iki ay sonu
 // toplamının farkıdır (uygulamada hesaplanır).
@@ -11,8 +12,8 @@ var SM_YERLER_ = { '1604': 1, '1605': 1, '1611': 1, '1613': 1, '1614': 1 };
 var SM_SURUM_ = 2;  // 2: SpreadsheetApp ile okuma (Sheets API projede kapalı)
 // Okunan sütunlar (başlık adıyla bulunur; küpe, parti, malzeme ve belge sütunları listede yoktur).
 var SM_ALAN_ = [
-  ['mlyt', /^mlyt\.?\s*tipi$/], ['durum', /^durum$/], ['gelir', /^toplam gelir$/], ['gider', /^toplam gider$/],
-  ['kar', /^kar tutar/], ['yer', /^[uü]retim yr/], ['sas', /^sas fiyat/], ['kyr', /^kyr\.?\s*ort/],
+  ['mlyt', /^(mlyt\.?|maliyet)\s*tipi$/], ['durum', /^durum$/], ['gelir', /^toplam gelir$/], ['gider', /^toplam gider$/],
+  ['kar', /^kar tutar/], ['yer', /^[uü]retim (yr|yer)/], ['sas', /^sas fiyat/], ['kyr', /^(kyr\.?|kayar)\s*ort/],
   ['rasyonMik', /^t\.?\s*rasyon mik/], ['rasyonTut', /^t\.?\s*rasyon tut/], ['munferit', /^m[uü]nferit/],
   ['sutMik', /^s[uü]t miktar/], ['sutTut', /^s[uü]t tutar/], ['kesimhane', /^kesimhane/], ['kg', /^hayvan kg/],
   ['yavru', /^yavru tutar/], ['dIsc', /^direkt i[sş][cç]il/], ['eIsc', /^endirekt i[sş][cç]il/], ['amort', /^amortisman/],
@@ -47,14 +48,16 @@ function smOku_(id) {
   var hs = -1, kol = {};
   for (var i = 0; i < bas.length && hs < 0; i++) {
     var a = bas[i].map(function (x) { return kmKucuk_(String(x).trim()); });
-    if (a.some(function (x) { return /^mlyt/.test(x); })) {
+    if (a.some(function (x) { return /^(mlyt\.?|maliyet)\s*tipi$/.test(x); })) {
       hs = i;
       a.forEach(function (x, j) { SM_ALAN_.forEach(function (al) { if (kol[al[0]] == null && al[1].test(x)) kol[al[0]] = j; }); });
     }
   }
   if (hs < 0) throw new Error('Başlık satırı (Mlyt.tipi) bulunamadı');
   ['mlyt', 'durum', 'gider', 'yer'].forEach(function (k) { if (kol[k] == null) throw new Error('Sütun yok: ' + k); });
-  var ilk = hs + 2, adet = son - ilk + 1, s = {};
+  // .xls (dinamik liste) dökümünde başlığın altında boş satır vardır; XLSX dökümünde veri hemen başlar.
+  // Boş satır üretim yeri boş olduğu için aşağıda zaten atlanır.
+  var ilk = hs + 1, adet = son - ilk + 1, s = {};
   if (adet <= 0) return { satir: 0, gruplar: [], eksikSutun: [] };
   Object.keys(kol).forEach(function (k) {
     s[k] = sh.getRange(ilk, kol[k] + 1, adet, 1).getValues().map(function (r) { return r[0]; });
