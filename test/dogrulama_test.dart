@@ -25,6 +25,19 @@ void main() {
     expect(_d(1100, 1000).oran, closeTo(10, 1e-9));
   });
 
+  test('tarım doğrulaması: muhasebe satışı yoksa kesinleşmedi', () {
+    expect(tarimDogrulama(urun: 'Şeker pancarı', yil: 2030, teslimKg: 1000, muhasebeKg: 980).durum, DogrulamaDurumu.dogrulandi);
+    expect(tarimDogrulama(urun: 'Şeker pancarı', yil: 2030, teslimKg: 1000, muhasebeKg: 0).durum, DogrulamaDurumu.kesinlesmedi);
+    expect(tarimDogrulama(urun: 'Şeker pancarı', yil: 2030, teslimKg: 1000, muhasebeKg: null).donem, 'Şeker pancarı · 2030 hasadı');
+  });
+
+  test('süt doğrulaması: ay eksikse muhasebeyle karşılaştırılmaz', () {
+    final l = sutDogrulama(const [], null, 2030, 2);
+    expect(l.length, 2);
+    expect(l.every((d) => d.durum == DogrulamaDurumu.kesinlesmedi), isTrue);
+    expect(l.first.donem, contains('0/28 gün kayıtlı'));
+  });
+
   testWidgets('doğrulama rozeti: durum yazısı ve kalem ayrıntısı', (t) async {
     await t.pumpWidget(MaterialApp(home: Scaffold(body: DogrulamaRozeti(_d(1150000, 1000000)))));
     expect(find.text('Muhasebe ile büyük fark'), findsOneWidget);

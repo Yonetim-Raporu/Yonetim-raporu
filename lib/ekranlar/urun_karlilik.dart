@@ -10,10 +10,12 @@ import '../veri/hasat_durumu.dart' show sezonYili;
 import '../veri/havuz.dart';
 import '../veri/maliyet_takip.dart';
 import '../veri/model.dart';
+import '../veri/dogrulama.dart';
 import '../veri/urun_karlilik.dart';
 import '../veri/urun_takip.dart';
 import '../veri/uretim_yili.dart';
 import 'bilesenler.dart';
+import 'dogrulama.dart';
 
 String _mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 2)} mn ₺';
 String _tl(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs())} ₺';
@@ -425,6 +427,12 @@ class _UrunKarti extends StatelessWidget {
           _Satir('Kg maliyeti (ortak dahil)', '${sayi(u.kgMaliyet, ondalik: 2)} ₺/kg'),
           const Divider(),
           if (u.teslimKg > 0) _Satir('Teslim edilen (bedele esas net)', _ton(u.teslimKg)),
+          if (u.teslimKg > 0 || u.muhVar)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: DogrulamaRozeti(
+                  tarimDogrulama(urun: u.urun, yil: Donem.yil, teslimKg: u.teslimKg, muhasebeKg: u.muhVar ? u.muhSatisKg : null)),
+            ),
           _Satir('Sezonda faturalanan',
               u.faturaTutar > 0 ? '${_ton(u.faturaKg)} · ${_tl(u.faturaTutar)} (${sayi(u.faturaFiyat, ondalik: 2)} ₺/kg)' : 'Fatura yok'),
           if (u.faturaOrani != null && u.faturaTutar > 0) _Satir('Plan tonajının faturalanan oranı', '%${sayi(u.faturaOrani, ondalik: 1)}'),

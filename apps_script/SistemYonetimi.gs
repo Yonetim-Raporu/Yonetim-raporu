@@ -219,6 +219,10 @@ var ZI_ISLER_ = [
     aciklama: 'SAĞLIK RAPORLARI klasöründeki veteriner dosyalarından Hastalık Dağılımı ve Sürü Sağlığı ve Üreme arşivlerini yeniler. Kaynaklar değişmediyse atlanır; yeni sonuç öncekinden belirgin düşükse arşiv korunur.',
     kur: [{ gun: 6 }],
     fn: function (elle) { return saglikArsivleri_(elle); } },
+  { anahtar: 'surum', ad: 'Dosya sürüm temizliği', zaman: 'Her gün 04:45 ve 13:00',
+    aciklama: 'Aynı dosyanın yeni sürümü ("Ad (8)") eklendiğinde içeriği karşılaştırır; yeni sürüm eskisini kapsıyorsa eskisini çöp kutusuna taşır, yeni sürümü eskisinin klasörüne koyar. Aylık dosyalar ve fotoğraf / taramalar silinmez.',
+    kur: [{ gun: 4, dk: 45 }, { gun: 13 }],
+    fn: function () { return surumTemizle_(); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
@@ -250,6 +254,7 @@ function zi_rasyon(e) { ziCalistir_('rasyon', e); }
 function zi_suru(e) { ziCalistir_('suru', e); }
 function zi_saglik(e) { ziCalistir_('saglik', e); }
 function zi_km(e) { ziCalistir_('km', e); }
+function zi_surum(e) { ziCalistir_('surum', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
 function ziCalistir_(anahtar, e, elle) {

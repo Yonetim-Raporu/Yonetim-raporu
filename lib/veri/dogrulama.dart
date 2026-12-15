@@ -3,7 +3,9 @@
 /// Fark %5'in altındaysa "doğrulandı", %5–15 "fark var", %15 ve üstü "büyük fark"; muhasebe kaydı yoksa "kesinleşmedi".
 library;
 
+import 'ciftlik_rapor.dart';
 import 'ciftlik_rapor_tam.dart';
+import 'model.dart' show GunlukSatir;
 import 'rasyon.dart';
 
 const dogrulamaTolerans = 5.0;
@@ -83,3 +85,40 @@ Dogrulama? yemTuketimDogrulama(YtAy a, CiftlikRaporTam? muh) {
     kalemler: g == null ? const [] : [for (final k in anahtarlar) (h[k]?.$1 ?? k, h[k]?.$2 ?? 0, m[k]?.$1)],
   );
 }
+
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/// Günlük raporlardaki aylık satılan süt (Fethiye = Şekersüt, Erentepe = Pan-Gev) ↔ muhasebe süt satış miktarı (kg).
+/// Ayın günlük kaydı eksikse (en çok bir gün eksik kabul edilir) muhasebeyle karşılaştırılmaz.
+List<Dogrulama> sutDogrulama(List<GunlukSatir> gunluk, CiftlikRaporu? r, int yil, int ay) {
+  final gunSayisi = DateTime(yil, ay + 1, 0).day;
+  final gunler = [for (final x in gunluk) if (x.tarih.year == yil && x.tarih.month == ay) x];
+  final tam = gunler.length >= gunSayisi - 1;
+  Dogrulama d(String ciftlik, String urun, double Function(GunlukSatir) satilan) {
+    final b = r?.birimAylar(urun).where((x) => x.yil == yil && x.ayNo == ay && x.satisMiktar > 0).firstOrNull;
+    return Dogrulama(
+      olcu: 'Satılan süt (günlük raporlar)',
+      donem: '$ciftlik · ${_aylar[ay - 1]} $yil${tam ? '' : ' (${gunler.length}/$gunSayisi gün kayıtlı)'}',
+      uygulama: gunler.fold(0.0, (t, x) => t + satilan(x)),
+      muhasebe: tam ? b?.satisMiktar : null,
+      birim: 'kg',
+      kaynak: r?.kaynak ?? '',
+    );
+  }
+
+  return [
+    d('Şekersüt', kSekersut, (x) => x.fethiye.satilan),
+    d('Pan-Gev', kPangev, (x) => x.erentepe.satilan),
+  ];
+}
+
+/// Ürün teslimatı (bedele esas net kg) ↔ muhasebe tarım ürünü satışı (kg), hasat yılı bazında.
+Dogrulama tarimDogrulama({required String urun, required int yil, required double teslimKg, required double? muhasebeKg, String kaynak = ''}) =>
+    Dogrulama(
+      olcu: 'Teslim edilen ürün (net)',
+      donem: '$urun · $yil hasadı',
+      uygulama: teslimKg,
+      muhasebe: muhasebeKg == null || muhasebeKg <= 0 ? null : muhasebeKg,
+      birim: 'kg',
+      kaynak: kaynak,
+    );

@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../bicim.dart';
 import '../tema.dart';
+import '../veri/ciftlik_rapor.dart';
+import '../veri/dogrulama.dart';
 import '../veri/faaliyet_ozet.dart';
 import '../veri/detay.dart';
 import '../servis/veri_servisi.dart';
 import '../veri/model.dart';
 import '../veri/tablolar.dart';
 import 'bilesenler.dart';
+import 'dogrulama.dart';
 import 'isletme_detay.dart';
 
 /// Haftalık pano: E-Tablodaki haftalık rapor sayfasının telefondaki hali.
@@ -22,6 +25,8 @@ class HaftalikEkran extends StatefulWidget {
 
 class _HaftalikEkranState extends State<HaftalikEkran> {
   DateTime? _hafta;
+  late final Future<CiftlikRaporu?> _muhasebe =
+      CiftlikRaporu.yukle().then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
 
   @override
   Widget build(BuildContext context) {
@@ -132,6 +137,15 @@ class _HaftalikEkranState extends State<HaftalikEkran> {
             renk: Renk.turuncu,
           ),
         ]),
+        // Muhasebe doğrulaması: haftanın ayındaki satılan süt ↔ muhasebe süt satışı (ay tamamlanıp muhasebe kapanınca).
+        if (VeriDeposu.ben.paylasim == null)
+          FutureBuilder<CiftlikRaporu?>(
+            future: _muhasebe,
+            builder: (context, m) => Column(children: [
+              for (final d in sutDogrulama(v.gunluk, m.data, son.year, son.month))
+                Padding(padding: const EdgeInsets.only(top: 8), child: DogrulamaRozeti(d)),
+            ]),
+          ),
         EskBolumu(g: g, kesilenAlt: 'Hafta toplamı', olenDana: eskKo?.toplam),
         const SizedBox(height: 12),
         Panel(
