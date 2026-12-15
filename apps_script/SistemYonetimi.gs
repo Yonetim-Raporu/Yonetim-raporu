@@ -231,12 +231,9 @@ var ZI_ISLER_ = [
 
 // Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
 var ZI_CLAUDE_ = [
-  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 07:00',
-    ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK aylık tablosu, hasat/verim, besi planı ve Bilgi Bankası kapanan ay özetlerine işler.',
-    durum: 'Hastalık ve sürü sağlığı arşivleri artık uygulama sunucusunda (Hastalık ve sürü sağlığı arşivleri işi). Kalan iş, farklı yapıdaki dosyaların yorumlanmasını gerektirdiğinden Claude\'a bağlıdır.' },
-  { ad: 'Mali Raporlar günlük güncelleme', zaman: 'Her gün 07:41',
-    ne: 'Muhasebe gider ve gelir tablolarından Mali Raporlar verisini (mali_veri.json) yeniden üretir.',
-    durum: 'Aynı iş uygulama sunucusunda her gün 05:00\'te yapılıyor (Mali Raporlar, Maliyet Takip… işi). Claude görevi kapatılabilir.' }
+  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her pazartesi 06:53 (gerektiğinde elle)',
+    ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK aylık mali satırlarına (fatura, gider, kâr/zarar) ve Bilgi Bankası kapanan ay özetlerine işler.',
+    durum: 'Farklı yapıdaki belgelerin (PDF faturalar, faaliyet raporları vb.) yorumlanmasını gerektirdiğinden Claude\'a bağlıdır. Elle çalıştırmak için Claude\'a "Drive eşitlemeyi şimdi çalıştır" yazılması yeterlidir.' }
 ];
 
 var ZI_KAYIT_ONEK_ = 'ZI_KAYIT_';
