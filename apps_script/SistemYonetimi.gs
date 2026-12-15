@@ -215,6 +215,10 @@ var ZI_ISLER_ = [
     aciklama: 'SAP envanter ve ölüm raporlarından Sürü Envanteri özetini hazırlar.',
     kur: [{ gun: 5, dk: 15 }],
     fn: function () { seListe_(false); return 'Tamamlandı.'; } },
+  { anahtar: 'saglik', ad: 'Hastalık ve sürü sağlığı arşivleri', zaman: 'Her gün 06:00',
+    aciklama: 'SAĞLIK RAPORLARI klasöründeki veteriner dosyalarından Hastalık Dağılımı ve Sürü Sağlığı ve Üreme arşivlerini yeniler. Kaynaklar değişmediyse atlanır; yeni sonuç öncekinden belirgin düşükse arşiv korunur.',
+    kur: [{ gun: 6 }],
+    fn: function (elle) { return saglikArsivleri_(elle); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
@@ -223,15 +227,12 @@ var ZI_ISLER_ = [
 
 // Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
 var ZI_CLAUDE_ = [
+  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 07:00',
+    ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK aylık tablosu, hasat/verim, besi planı ve Bilgi Bankası kapanan ay özetlerine işler.',
+    durum: 'Hastalık ve sürü sağlığı arşivleri artık uygulama sunucusunda (Hastalık ve sürü sağlığı arşivleri işi). Kalan iş, farklı yapıdaki dosyaların yorumlanmasını gerektirdiğinden Claude\'a bağlıdır.' },
   { ad: 'Mali Raporlar günlük güncelleme', zaman: 'Her gün 07:41',
     ne: 'Muhasebe gider ve gelir tablolarından Mali Raporlar verisini (mali_veri.json) yeniden üretir.',
-    durum: 'Aynı iş uygulama sunucusunda her gün 05:00\'te yapılıyor (Mali Raporlar, Maliyet Takip… işi). Claude görevi kapatılabilir.' },
-  { ad: 'Haftalık Yönetim Raporu güncelle', zaman: 'Her gün 10:00 (pazartesi Kritik Göstergeler raporu dahil)',
-    ne: 'Canlı hayvan ve tarım icmali verilerini rapor tablosuna aktarır, yeni hafta sayfasını açar, notları günceller; pazartesi Kritik Göstergeler raporunu hazırlar.',
-    durum: 'Veri aktarımı ve hafta sayfası açma uygulama sunucusunda saatlik yapılıyor. Claude\'a bağlı kalan: pazartesi Kritik Göstergeler raporu.' },
-  { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 07:00',
-    ne: 'Drive\'daki yeni ve değişen dosyaları inceleyip ESK, ekim, hasat ve Bilgi Bankası tablolarına işler; hastalık ve sürü sağlığı arşivlerini yeniler.',
-    durum: 'Arşiv yenileme sunucuya taşınabilir. Serbest dosya incelemesi yorum gerektirdiğinden Claude\'a bağlıdır.' }
+    durum: 'Aynı iş uygulama sunucusunda her gün 05:00\'te yapılıyor (Mali Raporlar, Maliyet Takip… işi). Claude görevi kapatılabilir.' }
 ];
 
 var ZI_KAYIT_ONEK_ = 'ZI_KAYIT_';
@@ -247,6 +248,7 @@ function zi_hafta(e) { ziCalistir_('hafta', e); }
 function zi_envanter(e) { ziCalistir_('envanter', e); }
 function zi_rasyon(e) { ziCalistir_('rasyon', e); }
 function zi_suru(e) { ziCalistir_('suru', e); }
+function zi_saglik(e) { ziCalistir_('saglik', e); }
 function zi_km(e) { ziCalistir_('km', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
