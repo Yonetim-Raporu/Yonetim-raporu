@@ -303,9 +303,7 @@ function kaynakEnvanteriHazirla() {
   if (bitmedi) {
     ScriptApp.newTrigger('kaynakEnvanteriDevam_').timeBased().after(60 * 1000).create();
   }
-  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'kaynakEnvanteriHazirla'; })) {
-    ScriptApp.newTrigger('kaynakEnvanteriHazirla').timeBased().everyDays(1).atHour(5).create();
-  }
+  // Günlük çalışma Zamanlanmış İşler'den (envanter işi) yapılır; burada ayrı tetikleyici kurulmaz (tetikleyici sınırı 20).
   var oz = kaynakEnvanterOzetHesapla_(o);
   Logger.log('Kaynak envanteri: ' + oz.dosya + ' dosya, ' + oz.sayfa + ' sayfa; kullanılmayan ' + oz.kullanilmayan + ', kararla hariç ' + (oz.haric || 0) +
     ', KVKK nedeniyle hariç ' + oz.kvkk + ', hata ' + oz.hata + (bitmedi ? ' — süre doldu, 1 dakika sonra kendiliğinden devam edecek.' : ' — tamamlandı.'));
