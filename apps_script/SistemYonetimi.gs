@@ -303,7 +303,11 @@ function ziKayitEkle_(anahtar, k) {
   pr.setProperty(ZI_KAYIT_ONEK_ + anahtar, JSON.stringify(l.slice(0, 10)));
 }
 
+/** Günlük (belirli saatte çalışan) iş mi? Bunlar ayrı tetikleyici kullanmaz; saatlik ziSaatlik_ tetikleyicisi sıraya alır. */
+function ziGunluk_(is) { return is.kur.every(function (z) { return z.gun !== undefined; }); }
+
 function ziTetikleyiciKur_(is) {
+  if (ziGunluk_(is)) { ziSaatlikKur_(); return; }
   var f = ziFonksiyon_(is);
   is.kur.forEach(function (z) {
     var t = ScriptApp.newTrigger(f).timeBased();
@@ -316,8 +320,27 @@ function ziTetikleyiciKur_(is) {
 /** Önceki sürümlerin kurduğu tetikleyicileri sarmalayıcılara taşır; kendiliğinden yeniden kurulanları kaldırır;
  *  yeni eklenen işleri ilk kez kurar. */
 function ziEskiTemizle_() {
-  var pr = PropertiesService.getScriptProperties(), t = ScriptApp.getProjectTriggers();
+  var pr = PropertiesService.getScriptProperties();
+  // Tetikleyici sınırı (20): günlük işlerin ayrı tetikleyicileri ve eski adlı tetikleyiciler kaldırılır, tek saatlik dağıtıcı kurulur.
+  if (pr.getProperty('ZI_SAATLIK') !== '1') {
+    var gunlukF = {};
+    ZI_ISLER_.forEach(function (is) { if (ziGunluk_(is)) { gunlukF[ziFonksiyon_(is)] = 1; if (is.eski) gunlukF[is.eski] = 1; } });
+    ScriptApp.getProjectTriggers().forEach(function (x) { if (gunlukF[x.getHandlerFunction()]) ScriptApp.deleteTrigger(x); });
+    ZI_ISLER_.forEach(function (is) { if (ziGunluk_(is)) pr.setProperty('ZI_TASINDI_' + is.anahtar, '1'); });
+    ziSaatlikKur_();
+    pr.setProperty('ZI_SAATLIK', '1');
+  }
+  // Çalışmış tek seferlik geçmiş yazımı tetikleyicisi kalmışsa kaldırılır.
+  if (pr.getProperty('DETAY_BICIM') === '2') {
+    ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'detayGecmisiAl') ScriptApp.deleteTrigger(x); });
+  }
+  var t = ScriptApp.getProjectTriggers();
   ZI_ISLER_.forEach(function (is) {
+    if (ziGunluk_(is)) {   // günlük işler: eski / ayrı tetikleyici kalmışsa (ör. eski kod yeniden kurduysa) kaldırılır
+      t.forEach(function (x) { if (x.getHandlerFunction() === ziFonksiyon_(is) || x.getHandlerFunction() === is.eski) ScriptApp.deleteTrigger(x); });
+      pr.setProperty('ZI_TASINDI_' + is.anahtar, '1');
+      return;
+    }
     // Eski karşılığı olmayan yeni iş: ilk kez bir kez kurulur (kapatılmışsa kurulmaz).
     if (!is.eski) {
       if (pr.getProperty('ZI_TASINDI_' + is.anahtar) === '1' || pr.getProperty(ZI_KAPALI_ONEK_ + is.anahtar) === '1') return;
@@ -345,9 +368,10 @@ function ziListe_() {
     isler: ZI_ISLER_.map(function (is) {
       var kayit = [];
       try { kayit = JSON.parse(p[ZI_KAYIT_ONEK_ + is.anahtar] || '[]'); } catch (e) {}
-      var acik = t.some(function (x) { return x.getHandlerFunction() === ziFonksiyon_(is); }) && p[ZI_KAPALI_ONEK_ + is.anahtar] !== '1';
+      var f = ziGunluk_(is) ? 'ziSaatlik_' : ziFonksiyon_(is);
+      var acik = t.some(function (x) { return x.getHandlerFunction() === f; }) && p[ZI_KAPALI_ONEK_ + is.anahtar] !== '1';
       return { anahtar: is.anahtar, ad: is.ad, zaman: is.zaman, aciklama: is.aciklama, acik: acik,
-        kuyrukta: (p.ZI_KUYRUK || '').split(',').indexOf(is.anahtar) >= 0, kayitlar: kayit };
+        kuyrukta: (p.ZI_KUYRUK || '').split(',').some(function (k) { return k === is.anahtar || k === 'z:' + is.anahtar; }), kayitlar: kayit };
     }),
     claude: ZI_CLAUDE_
   };
@@ -358,7 +382,7 @@ function ziAcKapa_(g) {
   var is = ziBul_(g.anahtar);
   if (!is) return { ok: false, hata: 'İş bulunamadı.' };
   var acik = String(g.acik) === '1', pr = PropertiesService.getScriptProperties();
-  ScriptApp.getProjectTriggers().forEach(function (x) {
+  if (!ziGunluk_(is)) ScriptApp.getProjectTriggers().forEach(function (x) {
     if (x.getHandlerFunction() === ziFonksiyon_(is) || x.getHandlerFunction() === is.eski) ScriptApp.deleteTrigger(x);
   });
   if (acik) { pr.deleteProperty(ZI_KAPALI_ONEK_ + is.anahtar); ziTetikleyiciKur_(is); }
@@ -387,10 +411,37 @@ function ziKuyruk_() {
   var pr = PropertiesService.getScriptProperties();
   var l = (pr.getProperty('ZI_KUYRUK') || '').split(',').filter(String);
   if (!l.length) return;
-  var anahtar = l.shift();
+  var anahtar = l.shift(), zamanli = anahtar.indexOf('z:') === 0;
+  if (zamanli) anahtar = anahtar.slice(2);
   pr.setProperty('ZI_KUYRUK', l.join(','));
   if (l.length) ScriptApp.newTrigger('ziKuyruk_').timeBased().after(60 * 1000).create();
-  ziCalistir_(anahtar, null, true);
+  ziCalistir_(anahtar, null, !zamanli);
+}
+
+/** Saatlik dağıtıcı tetikleyiciyi (tek) kurar. */
+function ziSaatlikKur_() {
+  if (!ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'ziSaatlik_'; })) {
+    ScriptApp.newTrigger('ziSaatlik_').timeBased().everyHours(1).create();
+  }
+}
+
+/** Saatte bir: saati gelen günlük işleri (kapatılmamış olanları) dakika sırasıyla "Şimdi çalıştır" sırasına ekler;
+ *  her iş ayrı çalışmada (1 dakika arayla) yürür. */
+function ziSaatlik_() {
+  var pr = PropertiesService.getScriptProperties(), saat = Number(Utilities.formatDate(new Date(), TZ_, 'H'));
+  var yeni = [];
+  ZI_ISLER_.forEach(function (is) {
+    if (!ziGunluk_(is) || pr.getProperty(ZI_KAPALI_ONEK_ + is.anahtar) === '1') return;
+    is.kur.forEach(function (z) { if (z.gun === saat) yeni.push({ k: 'z:' + is.anahtar, dk: z.dk || 0 }); });
+  });
+  if (!yeni.length) return;
+  yeni.sort(function (a, b) { return a.dk - b.dk; });
+  var l = (pr.getProperty('ZI_KUYRUK') || '').split(',').filter(String);
+  yeni.forEach(function (x) { if (l.indexOf(x.k) < 0) l.push(x.k); });
+  pr.setProperty('ZI_KUYRUK', l.join(','));
+  if (!ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'ziKuyruk_'; })) {
+    ScriptApp.newTrigger('ziKuyruk_').timeBased().after(1000).create();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

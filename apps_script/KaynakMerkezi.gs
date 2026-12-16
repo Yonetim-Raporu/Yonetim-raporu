@@ -123,9 +123,7 @@ function kmTara_(yeniden) {
     var y = kmVeriDosyasi_(KM_DIZIN_DOSYA_ + '.yarim');
     if (y) y.setTrashed(true);
   }
-  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'kmGunluk_'; })) {
-    ScriptApp.newTrigger('kmGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(30).create();
-  }
+  // Günlük çalışma Zamanlanmış İşler'den (km işi) yapılır; burada ayrı tetikleyici kurulmaz (tetikleyici sınırı 20).
   return { ok: true, tamam: !bitmedi, taranan: dizin.dosyalar.length,
     mesaj: bitmedi ? dizin.dosyalar.length + ' dosya tarandı; tarama arka planda sürüyor, birkaç dakika sonra yenileyin.' : 'Tarama tamamlandı: ' + dizin.dosyalar.length + ' dosya.' };
 }

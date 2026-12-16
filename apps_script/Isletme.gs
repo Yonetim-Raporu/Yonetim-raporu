@@ -189,6 +189,7 @@ function detayEsitle_(ss, aySayisi, notlar) {
 
 /** Bir kez editörden çalıştırın: son 12 ayın işletme raporlarını aktarır. */
 function detayGecmisiAl() {
+  ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'detayGecmisiAl') ScriptApp.deleteTrigger(x); });
   var notlar = [];
   var n = detayEsitle_(SpreadsheetApp.getActiveSpreadsheet(), 12, notlar);
   Logger.log(n + ' işletme-gün aktarıldı. ' + notlar.join(' / '));
