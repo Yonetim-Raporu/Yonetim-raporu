@@ -1,0 +1,140 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/servis/birlesik_panel_servisi.dart';
+import 'package:yonetim_raporu/veri/birlesik_panel.dart';
+import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
+import 'package:yonetim_raporu/veri/satis_fatura.dart';
+import 'package:yonetim_raporu/veri/uretim_karlilik.dart';
+
+PanelDegeri _d(String kaynak, double v,
+        {String g = 'Ölüm', String c = 'Şekersüt', int yil = 2026, int ay = 10, double tol = 0, bool bilgi = false}) =>
+    PanelDegeri(
+        alan: PanelAlani.hayvancilik,
+        gosterge: g,
+        birim: 'baş',
+        ciftlik: c,
+        yil: yil,
+        ay: ay,
+        kaynak: kaynak,
+        deger: v,
+        tolerans: tol,
+        bilgi: bilgi);
+
+void main() {
+  test('Aynı veri farklı kaynaklarda yan yana toplanır, esas alınmadan fark işaretlenir', () {
+    final p = BirlesikPanel([
+      _d('SAP ölüm/çıkış raporu', 3),
+      _d('Şube günlük raporu', 4),
+      _d('Sürü Hareketleri', 4),
+      _d('SAP ölüm/çıkış raporu', 2, c: 'Pan-Gev'),
+      _d('Şube günlük raporu', 2, c: 'Pan-Gev'),
+      _d('Tek kaynak', 7, c: 'Aslım'),
+    ]);
+    expect(p.satirlar.length, 3);
+    final s = p.satirlar.firstWhere((x) => x.ciftlik == 'Şekersüt');
+    expect(s.degerler.length, 3);
+    expect(s.tutarsiz, isTrue);
+    expect(s.farkOrani, closeTo(0.25, 1e-9));
+    expect(p.satirlar.firstWhere((x) => x.ciftlik == 'Pan-Gev').tutarsiz, isFalse);
+    // Tek kaynaklı satır karşılaştırılamaz; varsayılan süzgeçte görünmez.
+    expect(p.suz().length, 2);
+    expect(p.suz(yalnizTutarsiz: true).single.ciftlik, 'Şekersüt');
+    expect(p.suz(ciftlik: 'Pan-Gev').single.ciftlik, 'Pan-Gev');
+  });
+
+  test('Tolerans içindeki fark tutarlı sayılır; değerleme (bilgi) satırı hiç tutarsız sayılmaz', () {
+    final p = BirlesikPanel([
+      _d('A', 100, g: 'Süt satışı', tol: 0.01),
+      _d('B', 100.5, g: 'Süt satışı', tol: 0.01),
+      _d('Maliyet bazlı', 2170133, g: 'Değerleme: Net satışlar', bilgi: true),
+      _d('Piyasa bazlı', 80100832, g: 'Değerleme: Net satışlar', bilgi: true),
+    ]);
+    expect(p.satirlar.every((s) => !s.tutarsiz), isTrue);
+    expect(p.satirlar.firstWhere((s) => s.bilgi).karsilastirilir, isTrue);
+  });
+
+  test('Aynı kaynağın aynı satıra verdiği değerler toplanır', () {
+    final p = BirlesikPanel([_d('Faturalar', 10), _d('Faturalar', 5), _d('Muhasebe', 15)]);
+    expect(p.satirlar.single.degerler.length, 2);
+    expect(p.satirlar.single.tutarsiz, isFalse);
+  });
+
+  test('Değişiklik: kapanmış ayda 10 → 15 bildirilir; açık ay, yeni değer ve okunamayan kaynak bildirilmez', () {
+    final simdi = DateTime(2026, 12, 16);
+    final eski = _d('Sürü Hareketleri', 10, ay: 10);
+    final acik = _d('Sürü Hareketleri', 4, ay: 12);
+    final okunmayan = _d('Okunamayan dosya', 9, ay: 9);
+    final silinen = _d('Sürü Hareketleri', 3, ay: 8);
+    final onceki = {
+      eski.kaynakAnahtari: 10.0,
+      acik.kaynakAnahtari: 2.0,
+      okunmayan.kaynakAnahtari: 9.0,
+      silinen.kaynakAnahtari: 3.0,
+    };
+    final yeni = [
+      _d('Sürü Hareketleri', 15, ay: 10),
+      _d('Sürü Hareketleri', 4, ay: 12),
+      _d('Sürü Hareketleri', 6, ay: 11), // yeni eklenen ay
+    ];
+    final l = degisiklikleriBul(onceki, yeni, simdi);
+    expect(l.length, 2);
+    final d = l.firstWhere((x) => x.yeni != null);
+    expect(d.eski, 10);
+    expect(d.yeni, 15);
+    expect(d.donem, 'Ekim 2026');
+    expect(d.kaynak, 'Sürü Hareketleri');
+    final s = l.firstWhere((x) => x.yeni == null);
+    expect(s.eski, 3);
+    expect(s.donem, 'Ağustos 2026');
+    // İlk açılış: görüntü yok, değişiklik yok.
+    expect(degisiklikleriBul({}, yeni, simdi), isEmpty);
+    // Değişiklik kaydı cihazda saklanıp geri okunur.
+    final j = PanelDegisikligi.oku(d.json())!;
+    expect((j.eski, j.yeni, j.gosterge, j.gorulmedi), (10.0, 15.0, 'Ölüm', true));
+  });
+
+  test('Ürün ve çiftlik adları ortak ada çevrilir', () {
+    expect(panelUrunu('YONCA BALYASI'), 'Yonca');
+    expect(panelUrunu('ARPA SAP BALYASI'), 'Sap balyası');
+    expect(panelUrunu('DANE ARPA'), 'Arpa');
+    expect(panelUrunu('MISIR SILAJI'), 'Mısır silajı');
+    expect(panelUrunu("4'LÜ KARIŞIM BETAMİX"), 'Tritikale');
+    expect(panelUrunu('Şeker pancarı'), 'Şeker pancarı');
+    expect(panelUrunu('SOYA KÜSPESİ'), isNull);
+    expect(panelCiftligi('FİDANLIK'), 'Fidanlık');
+    expect(panelCiftligi('TAŞAĞIL - ORMANLIK'), 'Taşağıl');
+    expect(panelCiftligi('ŞEKER SÜT '), 'Şekersüt');
+  });
+
+  test('Tarım: Tarımsal Faaliyet ile ÇKS ekim alanı yan yana; farklıysa tutarsız', () {
+    final tf = TarimsalUretim.json({
+      'dosya': '2026-2027 Tarımsal Faaliyet',
+      'urunBasligi': '2026 YILI ÇİFTLİKLER TARIMSAL ÜRETİMİ',
+      'satirlar': [
+        ['İŞLETMELER', 'ÜRÜN ADI', 'ÜRÜN TİCARİ İSİM', 'EKİLEN DEKAR', 'DEKARA VERİM', 'ÇIKAN TONAJ'],
+        ['ASLIM ', 'ARPA', 'FİNOLA', 1340, 442, 592146, 14.5, 8586117, 5979, 13.36, 7909268, 676849],
+        ['', 'BUĞDAY', 'ALTINDANE', 520, 580, 301397, 16.75, 5048403, 9595, 16.55, 4989418, 58985],
+      ],
+    });
+    final l = tarimDegerleri(tf: tf, cks: const [
+      CksParsel(sezon: '2025-2026', ciftlik: 'Aslım', urun: 'Arpa', alan: 1200),
+      CksParsel(sezon: '2025-2026', ciftlik: 'Aslım', urun: 'Buğday', alan: 300),
+      CksParsel(sezon: '2025-2026', ciftlik: 'Aslım', urun: 'Buğday', alan: 220),
+    ]);
+    final p = BirlesikPanel(l);
+    final arpa = p.satirlar.firstWhere((s) => s.gosterge == 'Ekim alanı' && s.kalem == 'Arpa');
+    expect(arpa.yil, 2026);
+    expect(arpa.ay, 0);
+    expect(arpa.tutarsiz, isTrue);
+    expect(arpa.olasiNeden, contains('ÇKS'));
+    final bugday = p.satirlar.firstWhere((s) => s.gosterge == 'Ekim alanı' && s.kalem == 'Buğday');
+    expect(bugday.tutarsiz, isFalse);
+  });
+
+  test('Süt satışı: faturanın ara toplamı okunur ve muhasebe ile karşılaştırılır', () {
+    final a = SutSatisAy.json({'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 10, 'litre': 97670, 'tutar': 3026520, 'kesin': true});
+    expect(a.tutar, 3026520);
+    final l = sutSatisDegerleri(fatura: SutSatisFaturalari([a]));
+    expect(l.where((d) => d.gosterge == 'Süt satış geliri').single.deger, 3026520);
+    expect(l.where((d) => d.gosterge == 'Süt satışı').single.alan, PanelAlani.hayvancilik);
+  });
+}

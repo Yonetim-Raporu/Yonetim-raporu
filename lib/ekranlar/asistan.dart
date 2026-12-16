@@ -14,6 +14,8 @@ import 'genel_soru.dart';
 import 'veri_kalitesi.dart';
 import 'yonetim_ozeti.dart';
 import 'bildirimler.dart';
+import 'birlesik_panel.dart';
+import '../servis/birlesik_panel_servisi.dart';
 import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
@@ -48,10 +50,14 @@ class AsistanEkran extends StatelessWidget {
     void ac(Widget w) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => w));
     final eskiKaynak = veri.kaynakTarihleri.where((k) => k.eski).length;
     final maliUyari = veri.mali.kontrol.where((k) => k.bolum == 'Tutarsızlık' || k.bolum == 'Uyarı').length;
+    if (sahip) BirlesikPanelServisi.arkaPlanKontrol();
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
         GrupKarti(baslik: 'Yönetim', ikon: Icons.work_outline, palet: GrupPaleti.yesil, ogeler: [
+          if (sahip)
+            MenuIkonu('Birleşik Panel', Icons.dashboard_outlined, const Color(0xFF0C447C), () => ac(BirlesikPanelEkran(veri: veri)),
+                rozet: () => PanelDegisiklikServisi.ben.gorulmemis > 0 ? '${PanelDegisiklikServisi.ben.gorulmemis}' : null),
           MenuIkonu('Yönetim Özeti', Icons.bar_chart_rounded, const Color(0xFF0F6E56), () => ac(YonetimOzetiEkran(veri: veri))),
           if (sahip) MenuIkonu('Kritik Göstergeler', Icons.track_changes, const Color(0xFFA32D2D), () => ac(KritikEkran(veri: veri))),
           if (sahip)

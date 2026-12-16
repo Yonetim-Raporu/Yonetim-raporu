@@ -1,0 +1,454 @@
+/// Birleşik Panel (16.12.2026): Hayvancılık, Tarım ve Mali göstergelerini tek ekranda, bütün kaynak dosyalardaki
+/// değerleriyle yan yana toplar.
+///
+/// Kurallar:
+/// * Hiçbir kaynak "esas" alınmaz (kullanıcı kararı). Aynı gösterge, çiftlik, dönem ve kalem için birden fazla kaynak
+///   değer veriyorsa hepsi gösterilir; en büyük ile en küçük arasındaki fark toleransı aşarsa satır tutarsız sayılır.
+/// * Panel yalnızca okur; kaynak dosyalara ve mevcut menülere dokunmaz.
+/// * Hesaplar cihazda yapılır; veri dışarıya gönderilmez.
+///
+/// KVKK: yalnızca çiftlik, dönem ve ürün bazında toplam sayı ve tutarlar alınır. Kişi adı, küpe numarası, plaka,
+/// tedarikçi, fatura numarası ve personel bilgisi alınmaz.
+library;
+
+import 'ciftlik_rapor.dart';
+import 'gelir_gider.dart';
+import 'koordinasyon.dart';
+import 'maliyet_takip.dart';
+import 'model.dart' show CksParsel;
+import 'ortak_kaynaklar.dart';
+import 'satis_fatura.dart';
+import 'senaryo.dart';
+import 'stok_suru.dart' show SuruHareketleri;
+import 'uretim_karlilik.dart';
+
+enum PanelAlani {
+  hayvancilik('Hayvancılık'),
+  tarim('Tarım'),
+  mali('Mali');
+
+  const PanelAlani(this.ad);
+  final String ad;
+}
+
+/// Bir kaynak dosyanın bir gösterge için verdiği tek değer. [ay] = 0 ise yıllık değerdir.
+class PanelDegeri {
+  const PanelDegeri({
+    required this.alan,
+    required this.gosterge,
+    required this.birim,
+    required this.ciftlik,
+    required this.yil,
+    required this.ay,
+    required this.kaynak,
+    required this.deger,
+    this.kalem = '',
+    this.not = '',
+    this.tolerans = 0.01,
+    this.ondalik = 0,
+    this.bilgi = false,
+  });
+
+  final PanelAlani alan;
+
+  /// Bilgi satırı: kaynakların farklı olması beklenir (ör. maliyet bazlı ve piyasa bazlı değerleme); tutarsızlık
+  /// aranmaz, fark yalnızca gösterilir.
+  final bool bilgi;
+  final String gosterge, birim, ciftlik, kalem, kaynak, not;
+  final int yil, ay;
+  final double deger, tolerans;
+  final int ondalik;
+
+  /// Gösterge satırının anahtarı (kaynak hariç).
+  String get anahtar => '${alan.name}|$gosterge|$ciftlik|$kalem|$yil|$ay';
+
+  /// Değerin kendi anahtarı (değişiklik takibi için).
+  String get kaynakAnahtari => '$anahtar|$kaynak';
+}
+
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+String panelDonemi(int yil, int ay) => ay == 0 ? '$yil yılı' : '${_aylar[(ay - 1).clamp(0, 11)]} $yil';
+
+/// Aynı gösterge, çiftlik, dönem ve kalem için bütün kaynakların değerleri.
+class PanelSatiri {
+  PanelSatiri(List<PanelDegeri> l) : degerler = List.unmodifiable(l);
+  final List<PanelDegeri> degerler;
+
+  PanelDegeri get _ilk => degerler.first;
+  PanelAlani get alan => _ilk.alan;
+  String get gosterge => _ilk.gosterge;
+  String get birim => _ilk.birim;
+  String get ciftlik => _ilk.ciftlik;
+  String get kalem => _ilk.kalem;
+  int get yil => _ilk.yil;
+  int get ay => _ilk.ay;
+  int get ondalik => _ilk.ondalik;
+  bool get bilgi => _ilk.bilgi;
+  double get tolerans => _ilk.tolerans;
+  String get donem => panelDonemi(yil, ay);
+  int get siraNo => yil * 13 + ay;
+
+  double get enBuyuk => degerler.map((d) => d.deger).reduce((a, b) => a > b ? a : b);
+  double get enKucuk => degerler.map((d) => d.deger).reduce((a, b) => a < b ? a : b);
+
+  /// En büyük ile en küçük arasındaki fark, en büyüğe oranla.
+  double get farkOrani {
+    final b = enBuyuk.abs() > enKucuk.abs() ? enBuyuk.abs() : enKucuk.abs();
+    return b == 0 ? 0 : (enBuyuk - enKucuk) / b;
+  }
+
+  bool get karsilastirilir => degerler.length >= 2;
+  bool get tutarsiz => karsilastirilir && !bilgi && (tolerans == 0 ? enBuyuk != enKucuk : farkOrani > tolerans);
+
+  /// Bilinen olası farklılık nedeni (kararı kullanıcıya bırakan açıklama).
+  String get olasiNeden => panelOlasiNeden(gosterge, kalem, [for (final d in degerler) d.kaynak]);
+}
+
+String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
+  if (gosterge == 'Üretim' && kalem == 'Şeker pancarı' && kaynaklar.contains('Kantar kayıtları')) {
+    return 'Kantar kayıtları brüt teslim tonajıdır; Tarımsal Faaliyet dosyası fabrika firesi düşülmüş net tonaj olabilir.';
+  }
+  if (gosterge == 'Süt satış geliri' && kaynaklar.contains('Satış faturaları')) {
+    return 'Satış faturaları fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı faturaları ayrı ayda kaydedilmiş olabilir.';
+  }
+  if (gosterge == 'Ekim alanı' && kaynaklar.contains('ÇKS beyanı')) {
+    return 'ÇKS beyanı tapu parseli bazındadır; işletme dosyaları fiilen ekilen alanı gösterir.';
+  }
+  return '';
+}
+
+/// Paneldeki bütün satırlar ve süzgeçler.
+class BirlesikPanel {
+  BirlesikPanel(Iterable<PanelDegeri> degerler, {this.hatalar = const {}}) {
+    final g = <String, List<PanelDegeri>>{};
+    for (final d in degerler) {
+      final l = g.putIfAbsent(d.anahtar, () => []);
+      // Aynı kaynak aynı satıra iki kez değer verirse toplanır (ör. aynı ayın iki faturası).
+      final i = l.indexWhere((x) => x.kaynak == d.kaynak);
+      if (i < 0) {
+        l.add(d);
+      } else {
+        final o = l[i];
+        l[i] = PanelDegeri(alan: o.alan, gosterge: o.gosterge, birim: o.birim, ciftlik: o.ciftlik, yil: o.yil, ay: o.ay,
+            kaynak: o.kaynak, deger: o.deger + d.deger, kalem: o.kalem, not: o.not, tolerans: o.tolerans, ondalik: o.ondalik,
+            bilgi: o.bilgi);
+      }
+    }
+    satirlar = [for (final l in g.values) PanelSatiri(l)]
+      ..sort((a, b) {
+        final t = b.siraNo.compareTo(a.siraNo);
+        if (t != 0) return t;
+        final x = a.alan.index.compareTo(b.alan.index);
+        if (x != 0) return x;
+        final y = a.gosterge.compareTo(b.gosterge);
+        if (y != 0) return y;
+        final z = _ciftlikSirasi(a.ciftlik).compareTo(_ciftlikSirasi(b.ciftlik));
+        return z != 0 ? z : a.kalem.compareTo(b.kalem);
+      });
+  }
+
+  late final List<PanelSatiri> satirlar;
+
+  /// Okunamayan kaynaklar (kaynak adı → hata).
+  final Map<String, String> hatalar;
+
+  List<PanelDegeri> get degerler => [for (final s in satirlar) ...s.degerler];
+  List<String> get ciftlikler => {for (final s in satirlar) s.ciftlik}.toList()..sort((a, b) => _ciftlikSirasi(a).compareTo(_ciftlikSirasi(b)));
+  List<int> get yillar => {for (final s in satirlar) s.yil}.toList()..sort((a, b) => b.compareTo(a));
+
+  /// [ay] = null: yılın bütün ayları ve yıllık satırlar; 0: yalnızca yıllık satırlar.
+  List<PanelSatiri> suz({PanelAlani? alan, String? ciftlik, int? yil, int? ay, bool yalnizTutarsiz = false, bool yalnizKarsilastirilan = true}) => [
+        for (final s in satirlar)
+          if ((alan == null || s.alan == alan) &&
+              (ciftlik == null || s.ciftlik == ciftlik) &&
+              (yil == null || s.yil == yil) &&
+              (ay == null || s.ay == ay) &&
+              (!yalnizKarsilastirilan || s.karsilastirilir) &&
+              (!yalnizTutarsiz || s.tutarsiz))
+            s
+      ];
+}
+
+const _ciftlikSira = ['Şekersüt', 'Pan-Gev', 'Aslım', 'Taşağıl', 'Fidanlık', 'Tarımsal Alan', 'Tüm çiftlikler'];
+int _ciftlikSirasi(String c) {
+  final i = _ciftlikSira.indexOf(c);
+  return i < 0 ? 99 : i;
+}
+
+String _katla(String t) => t
+    .replaceAll('İ', 'i')
+    .replaceAll('I', 'ı')
+    .toLowerCase()
+    .replaceAll('i̇', 'i')
+    .replaceAll('ı', 'i')
+    .replaceAll('ş', 's')
+    .replaceAll('ğ', 'g')
+    .replaceAll('ü', 'u')
+    .replaceAll('ö', 'o')
+    .replaceAll('ç', 'c');
+
+/// Çiftlik adı (Fidanlık dahil). Tanınmayan ad için null.
+String? panelCiftligi(String ad) {
+  if (_katla(ad).contains('fidan')) return 'Fidanlık';
+  return koordinasyonCiftligi(ad);
+}
+
+/// Tarım ürün adı (ortak). Sap / saman balyası ayrı ürün sayılır; tanınmayan ad için null.
+String? panelUrunu(String ad) {
+  final s = _katla(ad);
+  if (s.contains('yonca')) return 'Yonca';
+  if (s.contains('sap') || s.contains('saman') || (s.contains('balya') && (s.contains('arpa') || s.contains('bugday')))) {
+    return 'Sap balyası';
+  }
+  if (s.contains('pancar')) return 'Şeker pancarı';
+  if (s.contains('patates')) return 'Patates';
+  if (s.contains('silaj') || s.contains('misir')) return 'Mısır silajı';
+  if (s.contains('tritikale') || s.contains("4'lu") || s.contains('4 lu') || s.contains('4lu')) return 'Tritikale';
+  if (s.contains('arpa')) return 'Arpa';
+  if (s.contains('bugday')) return 'Buğday';
+  if (s.contains('hurda')) return 'Hurda';
+  return null;
+}
+
+double? _tonaj(Object? x) {
+  if (x is num) return x.toDouble();
+  final s = '$x'.trim();
+  if (s.isEmpty || s == '-') return null;
+  // "3.956,300" (ton, binlik nokta) → 3 956 300 kg; "693.550" (kg, binlik nokta) → 693 550 kg.
+  final virgul = s.contains(',');
+  final v = double.tryParse(s.replaceAll('.', '').replaceAll(',', '.'));
+  if (v == null) return null;
+  return virgul ? v * 1000 : v;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Kurulum: kaynak verilerinden panel değerleri.
+
+/// Ortak Veri Merkezi'nin (hayvancılık) olguları. Tutar (₺) göstergeleri Mali alanına alınır. Maliyet Takip
+/// tablosundaki hayvan sayısı ay ortalaması olduğundan ay sonu varlığıyla değil, Sürü Hareketleri'nin ay
+/// ortalamasıyla karşılaştırılır.
+List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m) {
+  final l = <PanelDegeri>[];
+  for (final o in m.olgular) {
+    final g = gostergeTanimi(o.gosterge);
+    final ortalama = o.gosterge == G.hayvan && o.bolum == Bolum.maliyetTakip;
+    l.add(PanelDegeri(
+        alan: g.birim == '₺' ? PanelAlani.mali : PanelAlani.hayvancilik,
+        gosterge: ortalama ? 'Hayvan sayısı (ay ortalaması)' : g.ad,
+        birim: g.birim,
+        ciftlik: o.ciftlik,
+        yil: o.yil,
+        ay: o.ay,
+        kaynak: o.bolum.ad,
+        deger: o.deger,
+        not: o.not,
+        tolerans: ortalama ? 0.01 : g.tolerans,
+        ondalik: g.ondalik));
+  }
+  return l;
+}
+
+/// Sürü Hareketleri: "TÜM SÜRÜ" satırı (tabloda yazdığı gibi aylık ortalama).
+List<PanelDegeri> suruOrtalamaDegerleri(SuruHareketleri sh) => [
+      for (final ck in sh.veri.keys)
+        if (koordinasyonCiftligi(ck) case final c?)
+          for (final y in sh.veri[ck]!.keys)
+            for (var a = 1; a <= 12; a++)
+              if (sh.deger(ck, y, a, 'TÜM SÜRÜ') case final v? when v > 0)
+                PanelDegeri(
+                    alan: PanelAlani.hayvancilik,
+                    gosterge: 'Hayvan sayısı (ay ortalaması)',
+                    birim: 'baş',
+                    ciftlik: c,
+                    yil: y,
+                    ay: a,
+                    kaynak: Bolum.suruHareketleri.ad,
+                    deger: v,
+                    not: 'SÜRÜ HAREKETLERİ tablosu (aylık ortalama)',
+                    tolerans: 0.01),
+    ];
+
+/// Süt satışı: Çiftlik Sonuçları (muhasebe), satış faturaları ve Mali Raporlar gelir dökümü.
+/// Mali Raporlar dökümündeki süt miktarı alınmaz: fiyat farkı faturası satırları aynı litreyi bir kez daha taşıdığı
+/// için miktar şişkin görünür (tutar doğrudur).
+List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? fatura, GelirGider? gg}) {
+  final l = <PanelDegeri>[];
+  PanelDegeri d(String g, String birim, String c, int y, int a, String k, double v, String not) => PanelDegeri(
+      alan: g == 'Süt satış geliri' ? PanelAlani.mali : PanelAlani.hayvancilik,
+      gosterge: g,
+      birim: birim,
+      ciftlik: c,
+      yil: y,
+      ay: a,
+      kaynak: k,
+      deger: v,
+      not: not,
+      tolerans: 0.01);
+  for (final b in rapor?.birim ?? const <BirimAy>[]) {
+    final c = b.urun.startsWith('Süt') ? koordinasyonCiftligi(b.urun) : null;
+    if (c == null || b.tutarsiz) continue;
+    if (b.satisMiktar > 0) l.add(d('Süt satışı', 'L', c, b.yil, b.ayNo, Bolum.ciftlikSonuclari.ad, b.satisMiktar, 'Satılan mamul maliyeti satış miktarı'));
+    if (b.satisTl > 0) l.add(d('Süt satış geliri', '₺', c, b.yil, b.ayNo, Bolum.ciftlikSonuclari.ad, b.satisTl, 'Gelir tablosu'));
+  }
+  for (final a in fatura?.aylar ?? const <SutSatisAy>[]) {
+    final c = koordinasyonCiftligi(a.ciftlik);
+    if (c == null) continue;
+    final not = a.kesin ? 'Ayın bütün teslim faturaları' : 'Ay içindeki faturalar (eksik gün olabilir)';
+    if (a.litre > 0) l.add(d('Süt satışı', 'L', c, a.yil, a.ay, 'Satış faturaları', a.litre, not));
+    if ((a.tutar ?? 0) > 0) l.add(d('Süt satış geliri', '₺', c, a.yil, a.ay, 'Satış faturaları', a.tutar!, not));
+  }
+  for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
+    final u = _katla(g.urun);
+    if (!u.contains('sut')) continue;
+    final c = koordinasyonCiftligi(g.ciftlik);
+    if (c == null || g.net == 0) continue;
+    l.add(d('Süt satış geliri', '₺', c, g.yil, g.ay, 'Mali Raporlar gelir dökümü', g.net, 'SAP gelir dökümü (KDV hariç)'));
+  }
+  return l;
+}
+
+/// Tarım ürün satışları (Mali): aylık Mali Raporlar dökümü ↔ satış faturaları; yıllık Çiftlik Sonuçları ↔ Mali
+/// Raporlar (Çiftlik Sonuçları'nın kapsadığı aylarla). Faturada tarla / işletme yazmadığından "Tüm çiftlikler".
+List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? fatura, GelirGider? gg}) {
+  final l = <PanelDegeri>[];
+  const tum = 'Tüm çiftlikler';
+  PanelDegeri d(String g, String birim, String u, int y, int a, String k, double v, String not) => PanelDegeri(
+      alan: PanelAlani.mali, gosterge: g, birim: birim, ciftlik: tum, kalem: u, yil: y, ay: a, kaynak: k, deger: v, not: not, tolerans: 0.01);
+  // Çiftlik Sonuçları'nın kapsadığı son ay (yıl bazında).
+  final son = <int, int>{};
+  for (final b in rapor?.birim ?? const <BirimAy>[]) {
+    if (b.ayNo > (son[b.yil] ?? 0)) son[b.yil] = b.ayNo;
+  }
+  for (final t in rapor?.tarim ?? const <TarimUrun>[]) {
+    final u = panelUrunu(t.urun), s = son[t.yil];
+    if (u == null || s == null) continue;
+    final not = 'Ocak–${_aylar[s - 1]} ${t.yil}';
+    if (t.satisKg > 0) l.add(d('Ürün satış miktarı', 'kg', u, t.yil, 0, Bolum.ciftlikSonuclari.ad, t.satisKg, not));
+    if (t.satisTl > 0) l.add(d('Ürün satış geliri', '₺', u, t.yil, 0, Bolum.ciftlikSonuclari.ad, t.satisTl, not));
+  }
+  for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
+    final u = panelUrunu(g.urun);
+    if (u == null) continue;
+    if (_katla(g.birim) == 'kg' && g.miktar > 0) {
+      l.add(d('Ürün satış miktarı', 'kg', u, g.yil, g.ay, 'Mali Raporlar gelir dökümü', g.miktar, 'SAP gelir dökümü'));
+    }
+    if (g.net != 0) l.add(d('Ürün satış geliri', '₺', u, g.yil, g.ay, 'Mali Raporlar gelir dökümü', g.net, 'SAP gelir dökümü (KDV hariç)'));
+    final s = son[g.yil];
+    if (s != null && g.ay <= s) {
+      final not = 'Ocak–${_aylar[s - 1]} ${g.yil}';
+      if (_katla(g.birim) == 'kg' && g.miktar > 0) l.add(d('Ürün satış miktarı', 'kg', u, g.yil, 0, 'Mali Raporlar gelir dökümü', g.miktar, not));
+      if (g.net != 0) l.add(d('Ürün satış geliri', '₺', u, g.yil, 0, 'Mali Raporlar gelir dökümü', g.net, not));
+    }
+  }
+  for (final a in fatura?.urunler ?? const <UrunSatisAy>[]) {
+    final u = panelUrunu(a.urun);
+    if (u == null) continue;
+    if (a.miktar > 0) l.add(d('Ürün satış miktarı', 'kg', u, a.yil, a.ay, 'Satış faturaları', a.miktar, 'e-fatura'));
+    if (a.tutar > 0) l.add(d('Ürün satış geliri', '₺', u, a.yil, a.ay, 'Satış faturaları', a.tutar, 'e-fatura'));
+  }
+  return l;
+}
+
+/// Tarım: ekim alanı ve üretim (hasat yılı bazında, çiftlik × ürün).
+List<PanelDegeri> tarimDegerleri({
+  TarimsalUretim? tf,
+  OrtakKaynaklar? ortak,
+  MaliyetTakip? mt,
+  int? mtYili,
+  List<CksParsel> cks = const [],
+}) {
+  final l = <PanelDegeri>[];
+  PanelDegeri d(String g, String birim, String c, String u, int y, String k, double v, String not, double tol) => PanelDegeri(
+      alan: PanelAlani.tarim, gosterge: g, birim: birim, ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v, not: not, tolerans: tol);
+  const alan = 'Ekim alanı', uretim = 'Üretim';
+  final tfYil = int.tryParse(tf?.yilBasligi ?? '');
+  if (tf != null && tfYil != null) {
+    final k = 'Tarımsal Faaliyet (${tf.dosya.trim()})';
+    for (final c in tf.ciftlikler) {
+      final cf = panelCiftligi(c.ciftlik);
+      if (cf == null) continue;
+      for (final u in c.urunler) {
+        final ur = panelUrunu(u.ad);
+        if (ur == null) continue;
+        if (u.dekar > 0) l.add(d(alan, 'da', cf, ur, tfYil, k, u.dekar, u.alt, 0.01));
+        if (u.toplamVerim > 0) l.add(d(uretim, 'kg', cf, ur, tfYil, k, u.toplamVerim, u.alt, 0.01));
+      }
+    }
+  }
+  if (ortak != null) {
+    // Kantar kayıtları: işletmenin kendi üretimi (dış alım hariç); hasat yılı kaydın ayından.
+    final yilBul = <String, int>{};
+    for (final x in ortak.liste('kabaYem', 'kantar')) {
+      if (x['disAlim'] == true) continue;
+      final ay = '${x['ay'] ?? ''}', y = int.tryParse(ay.split('-').first);
+      final c = panelCiftligi('${x['ciftlik'] ?? ''}'), u = panelUrunu('${x['urun'] ?? ''}'), kg = sayiAl(x['kg']);
+      if (y == null || y < 2000 || c == null || u == null || kg == null || kg <= 0) continue;
+      l.add(d(uretim, 'kg', c, u, y, 'Kantar kayıtları', kg, 'Kaba Yem Alımı ve Üretim İcmali kantar fişleri', 0.01));
+      final ky = '$c|$u';
+      if (y > (yilBul[ky] ?? 0)) yilBul[ky] = y;
+    }
+    for (final x in ortak.liste('kabaYem', 'ozet')) {
+      final c = panelCiftligi('${x['ciftlik'] ?? ''}'), u = panelUrunu('${x['urun'] ?? ''}');
+      if (c == null || u == null) continue;
+      // ÖZET sayfasında yıl yazmaz: aynı çiftlik ve ürünün en son kantar yılı; kantar yoksa Tarımsal Faaliyet yılı.
+      final y = yilBul['$c|$u'] ?? tfYil;
+      if (y == null) continue;
+      const k = 'Kaba Yem İcmali (ÖZET)';
+      if (sayiAl(x['dekar']) case final v? when v > 0) l.add(d(alan, 'da', c, u, y, k, v, '', 0.01));
+      if (_tonaj(x['tonaj']) case final v? when v > 0) l.add(d(uretim, 'kg', c, u, y, k, v, '', 0.01));
+    }
+  }
+  if (mt != null && mtYili != null) {
+    for (final e in mt.ekilis) {
+      final c = panelCiftligi(e.ciftlik), u = panelUrunu(e.urun);
+      if (c == null || u == null || (e.dekar ?? 0) <= 0) continue;
+      l.add(d(alan, 'da', c, u, mtYili, 'Maliyet Takip', e.dekar!, 'MALİYET ÖZET TARIM', 0.01));
+    }
+  }
+  for (final p in cks) {
+    final y = int.tryParse(p.sezon.split('-').last), c = panelCiftligi(p.ciftlik), u = panelUrunu(p.urun);
+    if (y == null || c == null || u == null || (p.alan ?? 0) <= 0) continue;
+    l.add(d(alan, 'da', c, u, y, 'ÇKS beyanı', p.alan!, 'ÇKS ${p.sezon}', 0.01));
+  }
+  return l;
+}
+
+/// Değerleme (Çiftlik Raporları): her birim sayfası maliyet bazlıdır (grup içi ürün maliyet bedeliyle aktarılır);
+/// aynı adın "2" uzantılı sayfası piyasa bazlıdır (grup içi ürün dışarı satılsaydı piyasa satış fiyatıyla,
+/// dışarıdan alınsaydı piyasa alış fiyatıyla). İki değer yan yana gösterilir; tutarsızlık aranmaz.
+const panelDegerlemeKalemleri = ['Net satışlar', 'Satışların maliyeti', 'Dönem net kârı/zararı'];
+
+List<PanelDegeri> degerlemeDegerleri(Senaryo? s) {
+  final l = <PanelDegeri>[];
+  for (final c in s?.ciftlikler ?? const <SenaryoCiftlik>[]) {
+    final k0 = _katla(c.ciftlik);
+    final cf = k0.contains('ciftliklerimiz') || k0.contains('konsolide')
+        ? 'Tüm çiftlikler'
+        : k0.contains('tarimsal')
+            ? 'Tarımsal Alan'
+            : koordinasyonCiftligi(c.ciftlik) ?? c.ciftlik;
+    final s1 = c.sayfa.isEmpty ? 'Maliyet bazlı' : 'Maliyet bazlı (${c.sayfa})';
+    final s2 = c.sayfa.isEmpty ? 'Piyasa bazlı' : 'Piyasa bazlı (${c.sayfa} 2)';
+    for (final d in c.donemler.values) {
+      for (final ay in d.doluAylar) {
+        for (final k in panelDegerlemeKalemleri) {
+          for (final (sn, ad) in [(1, s1), (2, s2)]) {
+            l.add(PanelDegeri(
+                alan: PanelAlani.mali,
+                gosterge: 'Değerleme: $k',
+                birim: '₺',
+                ciftlik: cf,
+                yil: d.yil,
+                ay: ay,
+                kaynak: ad,
+                deger: d.ay(ay, k, sn),
+                not: 'Çiftlik Raporları gelir tablosu',
+                bilgi: true));
+          }
+        }
+      }
+    }
+  }
+  return l;
+}
