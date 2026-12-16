@@ -86,15 +86,14 @@ class AsistanEkran extends StatelessWidget {
         ]),
         GrupKarti(baslik: 'Hayvancılık', ikon: Icons.pets_outlined, palet: GrupPaleti.mavi, ogeler: [
           MenuIkonu('Çiftlik Sonuçları', Icons.query_stats_outlined, const Color(0xFF185FA5), () => ac(const CiftlikRaporEkran())),
-          MenuIkonu('Stok ve Sürü', Icons.inventory_2_outlined, const Color(0xFF5F5E5A), () => ac(StokSuruEkran(veri: veri))),
-          MenuIkonu('Rasyon ve Yem', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(const RasyonEkran())),
-          MenuIkonu('Kaba Yem Dengesi', Icons.agriculture_outlined, const Color(0xFF3B6D11), () => ac(const KabaYemEkran())),
+          MenuIkonu('Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => ac(_SuruEnvanteriGrubu(veri: veri))),
+          MenuIkonu('Sürü Sağlığı', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => ac(_SuruSagligi(veri: veri)),
+              rozet: () {
+                final n = veri.vetBildirimleri.where((b) => b.yeni).length;
+                return veri.vetPanelAcik && n > 0 ? '$n' : null;
+              }),
+          MenuIkonu('Yem ve Rasyon', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(_YemRasyon(veri: veri))),
           MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(const BesiKesimEkran())),
-          MenuIkonu('Süt ve Sürü Kontrol', Icons.water_drop_outlined, const Color(0xFF185FA5), () => ac(const SutSuruKontrolEkran())),
-          MenuIkonu('Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => ac(const SuruEnvanteriEkran())),
-          MenuIkonu('Sağlık ve Beslenme', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => ac(const SaglikBeslenmeEkran())),
-          MenuIkonu('Sürü Sağlığı ve Üreme', Icons.monitor_heart_outlined, const Color(0xFF3B6D11), () => ac(const SuremeEkran())),
-          MenuIkonu('Sağlık ve Veteriner', Icons.vaccines_outlined, const Color(0xFF993C1D), () => ac(_SaglikVeteriner(veri: veri))),
           MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => ac(EskEkran(veri: veri))),
         ]),
         GrupKarti(baslik: 'Ortak', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
@@ -211,26 +210,88 @@ class _AnlikGuncelleState extends State<AnlikGuncelle> {
 
 
 
-/// Sağlık ve Veteriner: Hastalık Dağılımı ve Veteriner Kontrol Paneli.
-class _SaglikVeteriner extends StatelessWidget {
-  const _SaglikVeteriner({required this.veri});
-  final RaporVerisi veri;
+/// Hayvancılık alt menüsü: başlık ve menü simgeleri (16.12.2026 menü birleştirmesi).
+class _AltMenu extends StatelessWidget {
+  const _AltMenu({required this.baslik, required this.ikon, required this.aciklama, required this.ogeler});
+  final String baslik, aciklama;
+  final IconData ikon;
+  final List<MenuIkonu> ogeler;
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Sağlık ve Veteriner')),
+        appBar: AppBar(title: Text(baslik)),
         body: ListView(padding: const EdgeInsets.all(14), children: [
-          GrupKarti(baslik: 'Sağlık ve Veteriner', ikon: Icons.vaccines_outlined, palet: GrupPaleti.mavi, ogeler: [
-            MenuIkonu('Hastalık Dağılımı', Icons.coronavirus_outlined, const Color(0xFFA32D2D),
-                () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => HastalikEkran(veri: veri)))),
-            MenuIkonu('Veteriner Kontrol Paneli', Icons.medical_services_outlined, const Color(0xFF185FA5),
-                () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VeterinerEkran(veri: veri))),
-                rozet: () {
-                  final n = veri.vetBildirimleri.where((b) => b.yeni).length;
-                  return veri.vetPanelAcik && n > 0 ? '$n' : null;
-                }),
-          ]),
+          GrupKarti(baslik: baslik, ikon: ikon, palet: GrupPaleti.mavi, ogeler: ogeler),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+            child: Text(aciklama, style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+          ),
         ]),
+      );
+}
+
+void _git(BuildContext context, Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+
+/// Sürü Envanteri: resmi hayvan varlığı (SAP) ve kontrol kaynakları.
+class _SuruEnvanteriGrubu extends StatelessWidget {
+  const _SuruEnvanteriGrubu({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) => _AltMenu(
+        baslik: 'Sürü Envanteri',
+        ikon: Icons.fact_check_outlined,
+        aciklama: 'Hayvan varlığı, ölüm ve zorunlu kesimin resmi kaynağı SAP sürü envanteridir. '
+            'Sürü hareketleri ile süt ve sürü kontrol dosyaları kontrol değeridir.',
+        ogeler: [
+          MenuIkonu('SAP Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => _git(context, const SuruEnvanteriEkran())),
+          MenuIkonu('Sürü Hareketleri', Icons.swap_vert, const Color(0xFF5F5E5A),
+              () => _git(context, StokSuruEkran(veri: veri, bolum: StokSuruBolum.suru))),
+          MenuIkonu('Süt ve Sürü Kontrol', Icons.water_drop_outlined, const Color(0xFF185FA5), () => _git(context, const SutSuruKontrolEkran())),
+        ],
+      );
+}
+
+/// Sürü Sağlığı: beslenme ile sağlık, üreme kayıtları, hastalık dağılımı ve veteriner paneli.
+class _SuruSagligi extends StatelessWidget {
+  const _SuruSagligi({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) => _AltMenu(
+        baslik: 'Sürü Sağlığı',
+        ikon: Icons.health_and_safety_outlined,
+        aciklama: 'Hastalık vakalarının resmi kaynağı hastalık arşividir; diğer bölümlerdeki sayılar kontrol değeridir.',
+        ogeler: [
+          MenuIkonu('Sağlık ve Beslenme', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => _git(context, const SaglikBeslenmeEkran())),
+          MenuIkonu('Üreme ve Uygulamalar', Icons.monitor_heart_outlined, const Color(0xFF3B6D11), () => _git(context, const SuremeEkran())),
+          MenuIkonu('Hastalık Dağılımı', Icons.coronavirus_outlined, const Color(0xFFA32D2D), () => _git(context, HastalikEkran(veri: veri))),
+          MenuIkonu('Veteriner Kontrol Paneli', Icons.medical_services_outlined, const Color(0xFF185FA5),
+              () => _git(context, VeterinerEkran(veri: veri)),
+              rozet: () {
+                final n = veri.vetBildirimleri.where((b) => b.yeni).length;
+                return veri.vetPanelAcik && n > 0 ? '$n' : null;
+              }),
+        ],
+      );
+}
+
+/// Yem ve Rasyon: rasyon ve yem tüketimi, kaba yem dengesi ve kaba yem stok sayımı.
+class _YemRasyon extends StatelessWidget {
+  const _YemRasyon({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) => _AltMenu(
+        baslik: 'Yem ve Rasyon',
+        ikon: Icons.grass_outlined,
+        aciklama: 'Yem giderinin resmi kaynağı muhasebe, yem miktarının resmi kaynağı YEM TÜKETİMİ dosyalarıdır.',
+        ogeler: [
+          MenuIkonu('Rasyon ve Yem Tüketimi', Icons.grass_outlined, const Color(0xFF3B6D11), () => _git(context, const RasyonEkran())),
+          MenuIkonu('Kaba Yem Dengesi', Icons.agriculture_outlined, const Color(0xFF3B6D11), () => _git(context, const KabaYemEkran())),
+          MenuIkonu('Stok Sayımı', Icons.inventory_2_outlined, const Color(0xFF5F5E5A),
+              () => _git(context, StokSuruEkran(veri: veri, bolum: StokSuruBolum.stok))),
+        ],
       );
 }
 
