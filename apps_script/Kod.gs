@@ -128,6 +128,7 @@ function uygulamaDosyalari_(adlar) {
     var yilMt = /^maliyet_takip_(\d{4})$/.exec(ad);
     var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : UYGULAMA_DOSYALARI_[ad] || (yilMt ? mtYilCiktiId_(+yilMt[1], false) : null);
     if (ad === 'satis_fatura') { var sf = kmVeriDosyasi_(SF_SONUC_); id = sf ? sf.getId() : null; }
+    if (ad === 'ortak_kaynaklar') { var ok = kmVeriDosyasi_(OK_SONUC_); id = ok ? ok.getId() : null; }
     if (!id) return;
     var k = 'dosya_' + ad + '_' + id, m = parcaliOku_(cache, k);
     if (!m) {
@@ -263,7 +264,7 @@ function veriTopla_(gun) {
       try { maliyetTakipYillariGuncelle_(); } catch (e) {}
       var ek = [];
       for (var y = 2027; y <= new Date().getFullYear() + 1; y++) ek.push('maliyet_takip_' + y);
-      return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar', 'satis_fatura'].concat(ek, TARLA_DOSYALARI_));
+      return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar', 'satis_fatura', 'ortak_kaynaklar'].concat(ek, TARLA_DOSYALARI_));
     })(),
     // Yıl açılış devri: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi (uygulamanın kendi tablosu)
     acilisDevri: basitOku_('Açılış_Devri', 8, tz),

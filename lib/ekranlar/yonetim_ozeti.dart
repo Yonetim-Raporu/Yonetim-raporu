@@ -16,6 +16,7 @@ import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
 import '../veri/sapma_neden.dart';
 import '../veri/satis_fatura.dart';
+import 'ortak_kaynaklar.dart' show suAnalizUyarilari;
 import '../veri/model.dart';
 import '../veri/urun_karlilik.dart';
 import '../veri/urun_takip.dart';
@@ -102,6 +103,7 @@ class _Icerik extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         _Tepe(h1: h1, h2: h2, tarim: tarim),
+        for (final u in suAnalizUyarilari()) BilgiKutusu(uyari: true, yazi: u),
         if (alarmlar.isNotEmpty)
           Panel(
             baslik: 'Alarmlar (${raporAylari[h1.sonMuhasebeAyi - 1]} ${h1.yil})',
