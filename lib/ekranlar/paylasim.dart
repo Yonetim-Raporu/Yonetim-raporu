@@ -120,166 +120,185 @@ class _PaylasimEkraniState extends State<PaylasimEkrani> {
             floatingActionButton: FloatingActionButton.extended(
                 onPressed: _mesgul ? null : _ekle, icon: const Icon(Icons.person_add_alt), label: const Text('Yeni paylaşım')),
             body: ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 90), children: [
-              const BilgiKutusu(
-                  yazi: 'Paylaşım linki tarayıcıda "Tarım ve Hayvancılık" web panelini açar (uygulama kurmak gerekmez); '
-                      'panel yalnızca şirket Google hesabıyla (@panagro.com.tr) açılır ve veri tarayıcıda saklanmaz. '
-                      'Her paylaşımda görünecek menüleri ana menüdeki gruplara göre işaretleyin; işareti kaldırılan menü ve verisi '
-                      'hemen kapanır. Süre dolunca link kendiliğinden kapanır, "Linki yenile" eski linki geçersiz kılar.\n\n'
-                      'Yetki: Düzenleme yalnızca Tarla Haritası\'nda geçerlidir (ürün/dekar/tohum, bölme, birleştirme, bölge, sınır, '
-                      'yeni parsel); diğer menüler yalnızca görüntülenir. Girişler tabloda paylaşım adıyla işaretlenir.\n\n'
-                      'Paylaşılmayan bölümler: Yönetim Özeti, Kritik Göstergeler, Yönetici Gelişimi, Bildirimler, Duyarlılık Analizi, Veri Kalitesi, Soru Sor, '
-                      'Veteriner Kontrol Paneli, Toplantı Notları ve Günlük.\n\n'
-                      'Mali Raporlar ve Ürün Takibi açıldığında net sonuç ve kârlılık hesabı için çiftlik bazında muhasebe ve '
-                      'maliyet toplamları da gider (ticari gizli bilgi; yalnızca ilgili göreve açın).\n\n'
-                      'KVKK: personel/taşeron sayıları; araç, bakım ve arıza kayıtlarındaki kişi adları; plaka, sürücü ve '
-                      'tedarikçi bilgisi gönderilmez. Mali Raporlar "Özet"te yalnızca toplamlar gider. Paylaşım adına kişi adı '
-                      'değil görev/birim yazın.'),
+              const _Kurallar(),
               if (_mesgul) const LinearProgressIndicator(),
               if (l.isNotEmpty) _GorunumOzeti(l: l),
               if (l.isEmpty)
                 const Padding(padding: EdgeInsets.all(16), child: Text('Henüz paylaşım yok.', style: TextStyle(color: Renk.soluk))),
-              for (final p in l)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      Row(children: [
-                        Expanded(
-                            child: Text(p.etiket, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
-                        Text(p.acik ? 'Açık' : 'Kapalı',
-                            style: TextStyle(fontWeight: FontWeight.w700, color: p.acik ? Renk.yesil : Renk.amber)),
-                        Switch(
-                            value: p.acik,
-                            onChanged: _mesgul ? null : (x) => _yap(x ? 'paylasimAc' : 'paylasimKapat', id: p.id)),
-                      ]),
-                      Text('Açılış: ${p.olusturma}${p.degisiklik.isEmpty ? '' : ' · son değişiklik: ${p.degisiklik}'}',
-                          style: const TextStyle(fontSize: 12, color: Renk.soluk)),
-                      Text(
-                          p.suresiDoldu
-                              ? 'Süresi doldu (${_gun(p.bitis)}) – link çalışmıyor'
-                              : p.bitis.isEmpty
-                                  ? 'Süre: süresiz'
-                                  : 'Süre: ${_gun(p.bitis)} tarihine kadar',
-                          style: TextStyle(fontSize: 12.5, color: p.suresiDoldu ? Renk.amber : Renk.yazi, fontWeight: FontWeight.w600)),
-                      Text(
-                          p.sonErisim.isEmpty
-                              ? 'Erişim: henüz açılmadı'
-                              : 'Son erişim: ${p.sonErisim} · toplam ${p.erisimSayisi} kez',
-                          style: const TextStyle(fontSize: 12.5, color: Renk.yazi)),
-                      const SizedBox(height: 6),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'gor', label: Text('Görüntüleme'), icon: Icon(Icons.visibility_outlined)),
-                          ButtonSegment(value: 'duzenle', label: Text('Düzenleme'), icon: Icon(Icons.edit_outlined)),
-                        ],
-                        selected: {p.yetki},
-                        onSelectionChanged: _mesgul ? null : (x) => _yap('paylasimYetki', id: p.id, yetki: x.first),
-                      ),
-                      const SizedBox(height: 6),
-                      const Text('Görebileceği menüler (dokunarak açın / kapatın; yeşil ✓ = görüyor)',
-                          style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
-                      _MenuSecimi(
-                        secili: p.menuler.toSet(),
-                        degis: _mesgul
-                            ? null
-                            : (k, x) => _yap('paylasimMenu', id: p.id, menuler: [
-                                  for (final m in paylasimMenuAdlari.keys)
-                                    if (m == k ? x : p.menuler.contains(m)) m
-                                ]),
-                      ),
-                      if (p.menuler.contains('mali')) ...[
-                        const SizedBox(height: 6),
-                        const Text('Mali Raporlar görünümü', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(value: false, label: Text('Özet (toplamlar)')),
-                            ButtonSegment(value: true, label: Text('Detaylı (fatura bazında)')),
-                          ],
-                          selected: {p.maliDetay},
-                          onSelectionChanged: _mesgul ? null : (x) => _yap('paylasimMali', id: p.id, maliDetay: x.first),
-                        ),
-                      ],
-                      Wrap(spacing: 4, children: [
-                        TextButton.icon(
-                            onPressed: !p.calisiyor || p.link.isEmpty
-                                ? null
-                                : () => Share.share(
-                                    'Tarım ve Hayvancılık (${p.menuler.map((m) => paylasimMenuAdlari[m] ?? m).join(', ')}). '
-                                    'Linki telefonda ya da bilgisayarda tarayıcıda, şirket Google hesabınızla (@panagro.com.tr) açın:\n${p.link}',
-                                    subject: 'Tarım ve Hayvancılık paylaşımı'),
-                            icon: const Icon(Icons.send_outlined),
-                            label: const Text('Linki gönder')),
-                        TextButton.icon(
-                            onPressed: !p.calisiyor || p.link.isEmpty
-                                ? null
-                                : () {
-                                    Clipboard.setData(ClipboardData(text: p.link));
-                                    bildir(context, 'Link kopyalandı.');
-                                  },
-                            icon: const Icon(Icons.copy),
-                            label: const Text('Kopyala')),
-                        TextButton.icon(
-                            onPressed: _mesgul ? null : () => _sureDegistir(p),
-                            icon: const Icon(Icons.timer_outlined),
-                            label: const Text('Süre')),
-                        TextButton.icon(
-                            onPressed: _mesgul ? null : () => _yenile(p),
-                            icon: const Icon(Icons.autorenew),
-                            label: const Text('Linki yenile')),
-                        TextButton.icon(
-                            onPressed: _mesgul ? null : () => _adDegistir(p),
-                            icon: const Icon(Icons.drive_file_rename_outline),
-                            label: const Text('Adını değiştir')),
-                        TextButton.icon(
-                            onPressed: _mesgul ? null : () => _sil(p),
-                            icon: const Icon(Icons.delete_outline),
-                            label: const Text('Sil')),
-                      ]),
-                    ]),
-                  ),
-                ),
+              for (final p in l) _kart(p),
             ]),
           );
         },
       );
+
+  /// Paylaşım kartı: kapalıyken tek satır özet (ad, durum, yetki, menü sayısı, süre); açılınca ayrıntılar ve ayarlar.
+  Widget _kart(PaylasimKaydi p) {
+    final sure = p.suresiDoldu
+        ? 'süresi doldu'
+        : p.bitis.isEmpty
+            ? 'süresiz'
+            : '${_gun(p.bitis)} tarihine kadar';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ExpansionTile(
+        key: PageStorageKey('paylasim-${p.id}'),
+        tilePadding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        shape: const Border(),
+        title: Text(p.etiket, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        subtitle: Text(
+            '${p.duzenler ? 'Düzenleme' : 'Görüntüleme'} · ${p.menuler.length} menü · $sure',
+            style: TextStyle(fontSize: 12.5, color: p.suresiDoldu ? Renk.amber : Renk.soluk)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(p.acik ? 'Açık' : 'Kapalı',
+              style: TextStyle(fontWeight: FontWeight.w700, color: p.acik ? Renk.yesil : Renk.amber)),
+          Switch(value: p.acik, onChanged: _mesgul ? null : (x) => _yap(x ? 'paylasimAc' : 'paylasimKapat', id: p.id)),
+        ]),
+        children: [
+          Text(p.menuler.isEmpty ? 'Açık menü yok' : p.menuler.map((m) => paylasimMenuAdlari[m] ?? m).join(' · '),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Renk.ana)),
+          const SizedBox(height: 4),
+          Text(
+              'Açılış: ${p.olusturma}${p.degisiklik.isEmpty ? '' : ' · son değişiklik: ${p.degisiklik}'}\n'
+              '${p.sonErisim.isEmpty ? 'Erişim: henüz açılmadı' : 'Son erişim: ${p.sonErisim} · toplam ${p.erisimSayisi} kez'}',
+              style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'gor', label: Text('Görüntüleme'), icon: Icon(Icons.visibility_outlined)),
+              ButtonSegment(value: 'duzenle', label: Text('Düzenleme'), icon: Icon(Icons.edit_outlined)),
+            ],
+            selected: {p.yetki},
+            onSelectionChanged: _mesgul ? null : (x) => _yap('paylasimYetki', id: p.id, yetki: x.first),
+          ),
+          _MenuSecimi(
+            secili: p.menuler.toSet(),
+            degis: _mesgul
+                ? null
+                : (k, x) => _yap('paylasimMenu', id: p.id, menuler: [
+                      for (final m in paylasimMenuAdlari.keys)
+                        if (m == k ? x : p.menuler.contains(m)) m
+                    ]),
+          ),
+          if (p.menuler.contains('mali')) ...[
+            const SizedBox(height: 6),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Mali: özet')),
+                ButtonSegment(value: true, label: Text('Mali: fatura bazında')),
+              ],
+              selected: {p.maliDetay},
+              onSelectionChanged: _mesgul ? null : (x) => _yap('paylasimMali', id: p.id, maliDetay: x.first),
+            ),
+          ],
+          const SizedBox(height: 4),
+          Row(children: [
+            Expanded(
+              child: TextButton.icon(
+                  onPressed: !p.calisiyor || p.link.isEmpty
+                      ? null
+                      : () => Share.share(
+                          'Tarım ve Hayvancılık (${p.menuler.map((m) => paylasimMenuAdlari[m] ?? m).join(', ')}). '
+                          'Linki telefonda ya da bilgisayarda tarayıcıda, şirket Google hesabınızla (@panagro.com.tr) açın:\n${p.link}',
+                          subject: 'Tarım ve Hayvancılık paylaşımı'),
+                  icon: const Icon(Icons.send_outlined),
+                  label: const Text('Linki gönder')),
+            ),
+            IconButton(
+                tooltip: 'Linki kopyala',
+                onPressed: !p.calisiyor || p.link.isEmpty
+                    ? null
+                    : () {
+                        Clipboard.setData(ClipboardData(text: p.link));
+                        bildir(context, 'Link kopyalandı.');
+                      },
+                icon: const Icon(Icons.copy)),
+            PopupMenuButton<String>(
+              tooltip: 'Diğer işlemler',
+              enabled: !_mesgul,
+              onSelected: (x) => switch (x) {
+                'sure' => _sureDegistir(p),
+                'yenile' => _yenile(p),
+                'ad' => _adDegistir(p),
+                _ => _sil(p),
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'sure', child: ListTile(leading: Icon(Icons.timer_outlined), title: Text('Süreyi değiştir'))),
+                PopupMenuItem(value: 'yenile', child: ListTile(leading: Icon(Icons.autorenew), title: Text('Linki yenile'))),
+                PopupMenuItem(value: 'ad', child: ListTile(leading: Icon(Icons.drive_file_rename_outline), title: Text('Adını değiştir'))),
+                PopupMenuItem(value: 'sil', child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Sil'))),
+              ],
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
 }
 
-/// Kimin hangi bölümü gördüğünün özeti: menü başına paylaşımlar (yalnızca açık paylaşımlar erişebilir).
+/// Paylaşım kuralları: varsayılan kapalı, dokununca açılır.
+class _Kurallar extends StatelessWidget {
+  const _Kurallar();
+
+  @override
+  Widget build(BuildContext context) => const Card(
+        margin: EdgeInsets.only(bottom: 8),
+        child: ExpansionTile(
+          shape: Border(),
+          leading: Icon(Icons.info_outline, color: Renk.mavi),
+          title: Text('Paylaşım kuralları ve KVKK', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text('Yalnızca @panagro.com.tr hesabıyla açılır; düzenleme yalnızca Tarla Haritası\'nda',
+              style: TextStyle(fontSize: 12, color: Renk.soluk)),
+          childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 12),
+          children: [
+            Text(
+                '• Link tarayıcıda "Tarım ve Hayvancılık" panelini açar; veri tarayıcıda saklanmaz.\n'
+                '• İşareti kaldırılan menü ve verisi hemen kapanır. Süre dolunca link kapanır; "Linki yenile" eski linki geçersiz kılar.\n'
+                '• Düzenleme yalnızca Tarla Haritası\'nda geçerlidir; girişler paylaşım adıyla işaretlenir.\n'
+                '• Paylaşılmaz: Yönetim Özeti, Kritik Göstergeler, Yönetici Gelişimi, Bildirimler, Veri Denetimi, Soru Sor, Veteriner Kontrol Paneli, '
+                'Toplantı Notları ve Günlük.\n'
+                '• Mali Raporlar ve Ürün Takibi çiftlik bazında muhasebe ve maliyet toplamlarını içerir (ticari gizli bilgi).\n'
+                '• KVKK: personel sayıları, kişi adları, plaka, sürücü ve tedarikçi bilgisi gönderilmez. Paylaşım adına kişi adı değil '
+                'görev / birim yazın.',
+                style: TextStyle(fontSize: 13, height: 1.45)),
+          ],
+        ),
+      );
+}
+
+/// Kimin hangi bölümü gördüğünün özeti: yalnızca açık ve süresi dolmamış paylaşımlar, paylaşım başına tek satır.
 class _GorunumOzeti extends StatelessWidget {
   const _GorunumOzeti({required this.l});
   final List<PaylasimKaydi> l;
 
   @override
   Widget build(BuildContext context) {
-    String kim(PaylasimKaydi p, String m) => '${p.etiket} (${m == 'tarla' && p.duzenler ? 'düzenleme' : m == 'mali' ? (p.maliDetay ? 'detaylı' : 'özet') : 'görüntüleme'})';
+    final acik = [for (final p in l) if (p.calisiyor) p];
+    final kapali = [for (final p in l) if (!p.calisiyor) p.etiket];
+    String menu(PaylasimKaydi p, String m) =>
+        '${paylasimMenuAdlari[m] ?? m}${m == 'tarla' && p.duzenler ? ' (düzenleme)' : m == 'mali' ? (p.maliDetay ? ' (fatura bazında)' : ' (özet)') : ''}';
     return Card(
+      margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Kim hangi bölümü görüyor', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          const Text('Yalnızca açık ve süresi dolmamış paylaşımlar sayılır. Düzenleme yetkisi yalnızca Tarla Haritaları\'nda geçerlidir; '
-              'diğer menüler yalnızca görüntülenir.',
-              style: TextStyle(fontSize: 12, color: Renk.soluk)),
-          for (final g in paylasimMenuGruplari) ...[
-            const SizedBox(height: 12),
-            Text(g.$1.toUpperCase(),
-                style: const TextStyle(fontSize: 11.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: Renk.soluk)),
-            for (final k in g.$2) ...[
-              const SizedBox(height: 6),
-              Text(paylasimMenuAdlari[k]!, style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.ana)),
-              Builder(builder: (_) {
-                final x = [for (final p in l) if (p.calisiyor && p.menuler.contains(k)) kim(p, k)];
-                return Text(x.isEmpty ? 'Kimse görmüyor' : x.join(' · '),
-                    style: TextStyle(fontSize: 13.5, color: x.isEmpty ? Renk.soluk : Renk.yazi));
-              }),
-            ],
-          ],
-          if (l.any((p) => !p.calisiyor)) ...[
-            const SizedBox(height: 10),
-            Text('Kapalı / süresi dolmuş paylaşımlar: ${[for (final p in l) if (!p.calisiyor) p.etiket].join(' · ')}',
-                style: const TextStyle(fontSize: 12.5, color: Renk.amber)),
-          ],
+          Text('Kim neyi görüyor (${acik.length} açık paylaşım)', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          if (acik.isEmpty)
+            const Padding(padding: EdgeInsets.only(top: 4), child: Text('Şu anda açık paylaşım yok.', style: TextStyle(color: Renk.soluk))),
+          for (final p in acik)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '${p.etiket}: ', style: const TextStyle(fontWeight: FontWeight.w700, color: Renk.ana)),
+                TextSpan(text: p.menuler.map((m) => menu(p, m)).join(' · ')),
+              ]), style: const TextStyle(fontSize: 13.5)),
+            ),
+          if (kapali.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('Kapalı / süresi dolmuş: ${kapali.join(' · ')}', style: const TextStyle(fontSize: 12.5, color: Renk.amber)),
+            ),
         ]),
       ),
     );
@@ -314,8 +333,8 @@ const paylasimMenuAdlari = {
   'tarla': 'Tarla Haritası',
   'hayvan': 'Hayvancılık Faaliyetleri',
   'ciftlikRapor': 'Çiftlik Sonuçları',
-  'stokSuru': 'Stok ve Sürü',
-  'sureme': 'Sürü Sağlığı ve Üreme',
+  'stokSuru': 'Sürü Hareketleri ve Stok Sayımı',
+  'sureme': 'Üreme ve Uygulamalar',
   'hastalik': 'Hastalık Dağılımı',
   'esk': 'ESK – Et ve Süt Kurumu',
   'bakim': 'Bakım Onarım',
@@ -412,8 +431,7 @@ class _PaylasimEkleState extends State<_PaylasimEkle> {
             onSelectionChanged: (x) => setState(() => _yetki = x.first),
           ),
           const SizedBox(height: 10),
-          const Text('Görebileceği menüler (dokunarak açın / kapatın; yeşil ✓ = görüyor)',
-                          style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+          const Text('Görebileceği menüler (yeşil ✓ = görüyor)', style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
           _MenuSecimi(
               secili: _menuler, degis: (k, x) => setState(() => x ? _menuler.add(k) : _menuler.remove(k))),
           const SizedBox(height: 10),

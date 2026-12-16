@@ -45,7 +45,7 @@ class StokSuruEkran extends StatelessWidget {
             length: 2,
             child: Scaffold(
               appBar: AppBar(
-                title: const Text('Stok ve Sürü'),
+                title: const Text('Sürü Hareketleri ve Stok Sayımı'),
                 actions: const [KaynakTablolariButonu(menuler: ['stokSuru'], baslik: 'Stok ve Sürü – kaynak tabloları'), TabloGuncelleButonu()],
                 bottom: const TabBar(
                   labelColor: Colors.white,
