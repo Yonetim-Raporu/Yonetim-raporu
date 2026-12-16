@@ -199,3 +199,121 @@ function akGercekGiderOrt_(tablo, yil, ay) {
   if (l.length < 3) return null;
   return { deger: Math.round((l[0].g + l[1].g + l[2].g) / 3), aylar: l[2].ad + '–' + l[0].ad };
 }
+
+// ---- İşletme ay kapanışı: Fethiye (Şekersüt) ve Erentepe (Pangev) şube raporlarının aylık özeti → Bilgi Bankası › Veriler ----
+// Kaynak: Hayvan_Detay (şube raporlarının günlük kayıtları). Ayın her günü kayıtlıysa yazılır.
+// Sürü/süt satırları her ay, kesim/ölüm/üreme satırları yalnızca sıfırdan büyükse yazılır. Var olan satır (aynı yıl, ay, alan,
+// gösterge ve kaynağı şube raporu olan) farklıysa güncellenir, eski değer Not'a eklenir. Sürü hareketleri (çiftlikler arası
+// nakil, satış, satın alma) yorum gerektirdiği için Claude görevinde kalır.
+var AK_ISLETMELER_ = [
+  { isletme: 'Fethiye Şube', alan: 'Şekersüt', dosya: 'fethiye şube raporları' },
+  { isletme: 'Erentepe Şube', alan: 'Pangev', dosya: 'erentepe şube raporları' }
+];
+var AK_CIKIS_ = [
+  [/^kesilen inek$/, 'Kesim', 'Kesilen inek'], [/^kesilen d[uü]ve$/, 'Kesim', 'Kesilen düve'],
+  [/^kesilen (dana erkek|erkek dana)$/, 'Kesim', 'Kesilen erkek dana'], [/^kesilen di[sş]i dana$/, 'Kesim', 'Kesilen dişi dana'],
+  [/^kesilen ithal dana$/, 'Kesim', 'Kesilen ithal dana'],
+  [/^[öo]len inek$/, 'Sağlık', 'Ölen inek'], [/^[öo]len d[uü]ve$/, 'Sağlık', 'Ölen düve'], [/^[öo]len di[sş]i dana$/, 'Sağlık', 'Ölen dişi dana'],
+  [/^[öo]len erkek dana$/, 'Sağlık', 'Ölen erkek dana'], [/^[öo]len buza[gğ][ıi]$/, 'Sağlık', 'Ölen buzağı'],
+  [/^[öo]len ithal dana$/, 'Sağlık', 'Ölen ithal dana'],
+  [/^[öo]l[üu] do[gğ]um$/, 'Üreme', 'Ölü doğum'], [/^at[ıi]k buza[gğ][ıi]$/, 'Üreme', 'Abort (atık)']
+];
+
+function akIsletmeKapanis_() {
+  var bugun = new Date(), y = Number(Utilities.formatDate(bugun, TZ_, 'yyyy')), m = Number(Utilities.formatDate(bugun, TZ_, 'M'));
+  var detay = akDetayOku_(), sonuc = [];
+  for (var k = 2; k >= 1; k--) {
+    var ay = m - k, yil = y;
+    if (ay < 1) { ay += 12; yil--; }
+    AK_ISLETMELER_.forEach(function (i) {
+      try { sonuc.push(akIsletmeAy_(i, yil, ay, detay)); } catch (e) { sonuc.push(i.alan + ' ' + AK_AYLAR_[ay - 1] + ' ' + yil + ': hata – ' + e); }
+    });
+  }
+  return sonuc.join(' ');
+}
+
+/** Hayvan_Detay: 'işletme|yyyy-MM' → [[gün, bölüm, gösterge, değer], …] (bölüm ve gösterge küçük harf). */
+function akDetayOku_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DETAY_SAYFA_), o = {};
+  if (!sh || sh.getLastRow() < 2) return o;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
+    var t = r[0], gun, ym;
+    if (t instanceof Date) { gun = Number(Utilities.formatDate(t, TZ_, 'd')); ym = Utilities.formatDate(t, TZ_, 'yyyy-MM'); }
+    else {
+      var p = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(t).trim());
+      if (!p) return;
+      gun = Number(p[1]); ym = p[3] + '-' + ('0' + p[2]).slice(-2);
+    }
+    var v = typeof r[4] === 'number' ? r[4] : eskTrSayi_(r[4]);
+    if (v === null) return;
+    var kucukle = function (x) { return String(x || '').toLocaleLowerCase('tr-TR').replace(/\s+/g, ' ').trim(); };
+    (o[String(r[1]).trim() + '|' + ym] = o[String(r[1]).trim() + '|' + ym] || []).push([gun, kucukle(r[2]), kucukle(r[3]), v]);
+  });
+  return o;
+}
+
+/** Bir işletme-ayın özet satırları: [[konu, gösterge, değer, birim, not], …] ya da {eksik}. */
+function akIsletmeHesap_(kayitlar, yil, ay) {
+  var gunSay = new Date(yil, ay, 0).getDate(), gunler = {};
+  kayitlar.forEach(function (x) { gunler[x[0]] = true; });
+  var n = Object.keys(gunler).length;
+  if (n < gunSay) return { eksik: n + '/' + gunSay + ' gün kayıtlı; ay tamamlanınca yazılır.' };
+  var S = {};
+  kayitlar.forEach(function (x) { var k = x[1] + '|' + x[2]; S[k] = (S[k] || 0) + x[3]; });
+  function t(b, g) { return S[b + '|' + g] || 0; }
+  var sutB = (Object.keys(S).map(function (k) { return k.split('|')[0]; }).filter(function (b) { return /^s[uü]t \(/.test(b); })[0]) || '';
+  var kgB = (Object.keys(S).map(function (k) { return k.split('|')[0]; }).filter(function (b) { return b === 'kg' || b === 'lt'; })[0]) || '';
+  var inek = t('hayvan sayisi', 'sagılan hay.say.'), sagilan = t(sutB, 'sagilan');
+  if (!inek || !sagilan) return { eksik: 'sağılan inek veya süt kaydı bulunamadı.' };
+  var not = n + ' günlük veriden', l = [
+    ['Sürü', 'Toplam hayvan (aylık ort.)', Math.round(t('hayvan sayisi', 'toplam hayv.say.') / n), 'baş', not],
+    ['Süt', 'Sağılan inek (aylık ort.)', Math.round(inek / n), 'baş', not],
+    ['Süt', 'Aylık sağılan süt', Math.round(sagilan), 'kg', not],
+    ['Süt', 'Ortalama süt verimi', Math.round(sagilan / inek * 10) / 10, 'kg/gün/inek', not],
+    ['Süt', 'Antibiyotikli (sağılıp satılmayan) süt', Math.round(t(sutB, 'antibiyotik')), 'kg', not]
+  ];
+  var buz = t(kgB, 'buzag.ver.sut') + t(kgB, 'buzag.ver.süt');
+  if (buz) l.push(['Süt', 'Buzağıya verilen süt', Math.round(buz), 'kg', not]);
+  l.push(['Süt', 'Aylık satılan süt', Math.round(t(kgB, 'satilan sut (kg)') + t(kgB, 'satilan sut')), 'kg', not]);
+  var cikis = {};
+  Object.keys(S).forEach(function (k) {
+    var p = k.split('|');
+    if (!/[çc][ıi]kan/.test(p[0])) return;
+    for (var i = 0; i < AK_CIKIS_.length; i++) {
+      if (AK_CIKIS_[i][0].test(p[1])) { var a = AK_CIKIS_[i][1] + '|' + AK_CIKIS_[i][2]; cikis[a] = (cikis[a] || 0) + S[k]; break; }
+    }
+  });
+  AK_CIKIS_.forEach(function (c) {
+    var a = c[1] + '|' + c[2];
+    if (cikis[a]) { l.push([c[1], c[2], cikis[a], 'baş', not]); delete cikis[a]; }
+  });
+  var di = t('disiler', 'bugun dogan buzagi') + t('dişiler', 'bugun dogan buzagi'), er = t('erkekler', 'bugun dogan buzagi');
+  if (di + er) l.push(['Üreme', 'Doğan buzağı', di + er, 'baş', not + '; ' + di + ' dişi, ' + er + ' erkek']);
+  return { satirlar: l };
+}
+
+function akIsletmeAy_(isl, yil, ay, detay) {
+  var ad = isl.alan + ' ' + AK_AYLAR_[ay - 1] + ' ' + yil;
+  var h = akIsletmeHesap_(detay[isl.isletme + '|' + yil + '-' + ('0' + ay).slice(-2)] || [], yil, ay);
+  if (h.eksik) return ad + ': ' + h.eksik;
+  var sh = SpreadsheetApp.openById(BILGI_BANKASI_ID).getSheetByName('Veriler');
+  var tablo = sh.getDataRange().getValues(), ayAd = AK_AYLAR_[ay - 1], tarih = Utilities.formatDate(new Date(), TZ_, 'dd.MM.yyyy');
+  var kaynak = isl.dosya + ' ' + ayAd.toLocaleUpperCase('tr-TR') + ' ' + yil, eklenecek = [], guncel = 0;
+  h.satirlar.forEach(function (s) {
+    var satir = -1;
+    for (var i = 1; i < tablo.length; i++) {
+      var r = tablo[i];
+      if (String(r[0]).trim() === String(yil) && String(r[1]).trim() === ayAd && String(r[2]).trim() === isl.alan &&
+          String(r[4]).trim() === s[1] && /[şs]ube raporlar/i.test(String(r[7]))) { satir = i; break; }
+    }
+    if (satir < 0) { eklenecek.push([String(yil), ayAd, isl.alan, s[0], s[1], s[2], s[3], kaynak, s[4]]); return; }
+    var eski = typeof tablo[satir][5] === 'number' ? tablo[satir][5] : eskTrSayi_(tablo[satir][5]);
+    if (eski !== null && Math.abs(eski - s[2]) < (s[3] === 'kg/gün/inek' ? 0.05 : 0.5)) return;
+    sh.getRange(satir + 1, 6).setValue(s[2]);
+    sh.getRange(satir + 1, 9).setValue(String(tablo[satir][8] || '') + ' (eski: ' + (eski === null ? '–' : eski) + '; sunucu ' + tarih + ')');
+    guncel++;
+  });
+  if (eklenecek.length) sh.getRange(sh.getLastRow() + 1, 1, eklenecek.length, 9).setValues(eklenecek);
+  if (!eklenecek.length && !guncel) return ad + ': kaynakla aynı.';
+  return ad + ': ' + eklenecek.length + ' satır eklendi, ' + guncel + ' satır güncellendi.';
+}
