@@ -361,7 +361,10 @@ function seListe_(yeniden) {
   } catch (e) {}
   var gunluk = {};
   try { gunluk = seGunlukOzet_(); } catch (e) {}
-  var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, gunluk: gunluk, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
+  // Aylık canlı hayvan sayım tutanakları (SayimTutanagi.gs; yalnızca sayılar).
+  var sayim = {};
+  try { sayim = stOzet_(); } catch (e) { hatalar.push({ ad: 'Sayım tutanakları', hata: String(e).slice(0, 200) }); }
+  var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, gunluk: gunluk, sayim: sayim, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };
   kmJsonYaz_(SE_SONUC_, sonuc);
   return sonuc;

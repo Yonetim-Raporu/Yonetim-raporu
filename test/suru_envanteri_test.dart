@@ -1,5 +1,6 @@
 // Sentetik veri: gerçek dosya, küpe numarası ya da kişi bilgisi içermez.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 
 Map<String, dynamic> _d(String ciftlik, String tarih, Map<String, int> cins, {double deger = 0}) => {
@@ -53,5 +54,21 @@ void main() {
     expect(v.olum['Çiftlik A']!['2026-10']!.kesim, 2);
     expect(v.ciftlikler, contains('Çiftlik B'));
     expect(v.son('Çiftlik B'), isNull);
+  });
+
+  test('sayım tutanağı: yalnızca ay sonu sayımı hayvan varlığı olur (sentetik)', () {
+    final v = SuruEnvanteri.json({
+      'dokumler': [],
+      'sayim': {
+        'Şekersüt': {'2026-11': {'toplam': 100, 'gun': 30, 'inek': 60, 'düve': 40}, '2026-10': {'toplam': 90, 'gun': 15}},
+      },
+      'hatalar': [],
+    });
+    expect(v.sayim['Şekersüt']!['2026-11']!['inek'], 60);
+    final l = suruOlgulari(v).where((o) => o.bolum == Bolum.sayimTutanagi).toList();
+    expect(l.length, 1);
+    expect(l.single.gosterge, G.hayvan);
+    expect(l.single.deger, 100);
+    expect(l.single.ay, 11);
   });
 }

@@ -157,12 +157,20 @@ class OlumAyi {
 }
 
 class SuruEnvanteri {
-  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi, this.olum = const {}, this.vetDogum = const {}, this.gunluk = const {}});
+  SuruEnvanteri({required this.dokumler, required this.hatalar, required this.eksik, required this.dosyaSayisi, this.olum = const {}, this.vetDogum = const {}, this.gunluk = const {}, this.sayim = const {}});
 
   factory SuruEnvanteri.json(Map<String, dynamic> j) => SuruEnvanteri(
         gunluk: {
           if (j['gunluk'] is Map)
             for (final c in (j['gunluk'] as Map).entries)
+              if (c.value is Map)
+                '${c.key}': {
+                  for (final a in (c.value as Map).entries) '${a.key}': _sayilar(a.value),
+                },
+        },
+        sayim: {
+          if (j['sayim'] is Map)
+            for (final c in (j['sayim'] as Map).entries)
               if (c.value is Map)
                 '${c.key}': {
                   for (final a in (c.value as Map).entries) '${a.key}': _sayilar(a.value),
@@ -197,6 +205,9 @@ class SuruEnvanteri {
   /// Çiftlik günlük raporları (Hayvan_Detay): çiftlik → "yyyy-MM" → ilk / son (ay başı, ay sonu mevcut), doğum, giriş, nakilGelen,
   /// kesim, ölüm, satış, nakilGiden.
   final Map<String, Map<String, Map<String, double>>> gunluk;
+
+  /// Aylık canlı hayvan sayım tutanakları: çiftlik → "yyyy-MM" → toplam, gun (sayım günü), grupFarki (varsa) ve grup sayıları.
+  final Map<String, Map<String, Map<String, double>>> sayim;
 
   /// Çiftlik → "yyyy-MM" → veteriner doğum listesinde doğan buzağı sayısı (SAP doğum kaydıyla karşılaştırma).
   final Map<String, Map<String, double>> vetDogum;

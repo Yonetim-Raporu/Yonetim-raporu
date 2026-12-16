@@ -20,6 +20,7 @@ const kaynakSorumlusu = <Bolum, String>{
   Bolum.suruEnvanteri: 'SAP sürü kayıt sorumlusu',
   Bolum.gunlukRapor: 'Şube günlük rapor sorumlusu',
   Bolum.suruHareketleri: 'Sürü Hareketleri tablosu sorumlusu',
+  Bolum.sayimTutanagi: 'Sayım komisyonu (veteriner hekim ve zootekni)',
   Bolum.rasyonYem: 'Beslemeci (rasyon ve yem tüketim dosyası)',
   Bolum.ciftlikSonuclari: 'Muhasebe',
   Bolum.muhasebe: 'Muhasebe',

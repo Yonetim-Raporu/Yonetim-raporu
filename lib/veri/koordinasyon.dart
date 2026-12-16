@@ -36,7 +36,8 @@ enum Bolum {
   gunlukRapor('Günlük raporlar', 'Canlı Hayvan Güncel Özet ve şube günlük raporları'),
   saglikVeteriner('Sağlık ve Veteriner', 'SAĞLIK RAPORLARI hastalık arşivi'),
   makineBakim('Makine ve Bakım', 'Bakım Onarım Kayıtları (onaylı)'),
-  suruHareketleri('Sürü Hareketleri', 'SÜRÜ HAREKETLERİ tablosu (aylık doğum, kesim, ölüm)');
+  suruHareketleri('Sürü Hareketleri', 'SÜRÜ HAREKETLERİ tablosu (aylık doğum, kesim, ölüm)'),
+  sayimTutanagi('Sayım Tutanakları', 'Aylık canlı hayvan sayım tutanakları (ay sonu fiili sayım)');
 
   const Bolum(this.ad, this.kaynak);
   final String ad, kaynak;
@@ -375,6 +376,18 @@ List<Olgu> suruOlgulari(SuruEnvanteri s) {
         final not = 'SAP geçmiş envanter raporu ${tarihKisa(e.value.tarih!)}';
         l.add(Olgu(G.dogum, e.key, y, m, a.value['dogum'] ?? 0, Bolum.suruEnvanteri, not: not));
         l.add(Olgu(G.kesim, e.key, y, m, a.value['kesim'] ?? 0, Bolum.suruEnvanteri, not: not));
+      }
+    }
+  }
+  // Ay sonu fiili sayım (tutanak): yalnızca ayın son günü yapılan sayım ay sonu varlığı sayılır.
+  for (final cf in s.sayim.entries) {
+    final c = koordinasyonCiftligi(cf.key);
+    if (c == null) continue;
+    for (final a in cf.value.entries) {
+      final d = a.value, gun = (d['gun'] ?? 0).toInt();
+      if (ay(a.key) case (final y, final m)? when (d['toplam'] ?? 0) > 0 && gun == DateTime(y, m + 1, 0).day) {
+        l.add(Olgu(G.hayvan, c, y, m, d['toplam']!, Bolum.sayimTutanagi,
+            not: 'Sayım tutanağı ${gun.toString().padLeft(2, '0')}.${m.toString().padLeft(2, '0')}.$y'));
       }
     }
   }
