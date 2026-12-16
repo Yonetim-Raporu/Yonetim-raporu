@@ -69,15 +69,9 @@ Map<String, dynamic> _ornek() => {
         'okunamadi': <String>[],
       },
       'satislar': {
-        'faturalar': [
-          {'yil': '2030', 'grup': 'BUĞDAY', 'tarih': '2030-08-12', 'kalemler': [
-            {'ad': 'BUĞDAY', 'miktar': 29660, 'birim': 'KG', 'fiyat': 16.75},
-          ], 'tutar': 496805},
-        ],
         'tmoBugday': [
           {'tarih': '2030-08-12', 'kg': 29660, 'tutar': 496805},
         ],
-        'okunamadi': <String>[],
       },
       'motorin': {
         'tuketim': [
@@ -117,7 +111,15 @@ Map<String, dynamic> _ornek() => {
 void main() {
   setUp(() {
     Donem.secili.value = 2030;
-    UygulamaDosyalari.guncelle({'ortak_kaynaklar': jsonEncode(_ornek())});
+    UygulamaDosyalari.guncelle({
+      'ortak_kaynaklar': jsonEncode(_ornek()),
+      'satis_fatura': jsonEncode({
+        'aylar': [],
+        'urunler': [
+          {'urun': 'BUĞDAY', 'yil': 2030, 'ay': 8, 'miktar': 29660, 'tutar': 496805, 'fiyat': 16.75},
+        ],
+      }),
+    });
   });
   tearDown(() {
     Donem.secili.value = null;
@@ -180,6 +182,13 @@ void main() {
     await t.pumpAndSettle();
     // Son veri ayı Nisan: 721 sağmal, diğer aylar ~520.
     expect(find.textContaining('olası veri hatası'), findsOneWidget);
+  });
+
+  testWidgets('Satışlar: fatura ve TMO tablosu aynıysa kontrol farkı sıfırdır', (t) async {
+    await t.pumpWidget(const MaterialApp(home: SatislarEkran()));
+    await t.pumpAndSettle();
+    expect(find.text('BUĞDAY'), findsOneWidget);
+    expect(find.text('0 kg'), findsOneWidget);
   });
 
   testWidgets('veri yoksa açıklama gösterilir', (t) async {

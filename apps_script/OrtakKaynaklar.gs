@@ -2,14 +2,15 @@
 // Satışlar, Makine Parkı ve Yakıt, Süt ve Sürü Kontrol, Bütçe ve Hedef bölümlerinin verisi.
 //
 // Çıktı: uygulama veri klasöründe "ortak_kaynaklar.json" (uygulama "dosyalar.ortak_kaynaklar" olarak okur).
-// Tablolar her çalışmada baştan sona okunur (satır / sütun sınırı yok). PDF'ler (analiz raporları, satış faturaları)
+// Tablolar her çalışmada baştan sona okunur (satır / sütun sınırı yok). Analiz raporu PDF'leri
 // yazı tanımayla metne çevrilir; metin saklanmaz, yalnızca ayrıştırılan değerler "ortak_kaynaklar_ocr.json"da tutulur
 // ve dosya değişmedikçe yeniden okunmaz.
 //
 // KVKK: Aşağıdaki sütunlar hiç okunmaz: teslim eden / alan kişi adı, alım görevlileri, onaylayan, kulak küpe numarası,
 // SAP kullanıcı (yaratan), satıcı / firma adı, araç plakası, kartela ve irsaliye numarası, açıklama (serbest metin).
 // Plakalı araçların motorin kayıtları "Plakalı araçlar" altında toplanır. Müstahsil sayfaları ve Personel Listesi okunmaz.
-// Analiz raporlarındaki laboratuvar personeli adları, faturalardaki alıcı unvanı ve adresi alınmaz.
+// Analiz raporlarındaki laboratuvar personeli adları alınmaz.
+// Satış faturaları (süt ve diğer ürünler) SatisFatura.gs'de okunur; burada yalnızca TMO buğday tablosu kontrol için okunur.
 
 var OK_SONUC_ = 'ortak_kaynaklar.json';
 var OK_OCR_ = 'ortak_kaynaklar_ocr.json';
@@ -48,7 +49,7 @@ function okGuncelle_() {
   bolum('butce', okButce_);
   var ocr = okOcrOku_();
   bolum('analizler', function () { return okAnalizOzet_(ocr.kayit); });
-  bolum('satislar', function () { return okSatisOzet_(ocr.kayit); });
+  bolum('satislar', okTmoBugday_);
   o.ocrKalan = ocr.kalan;
   o.ocrHata = ocr.hata;
   kmJsonYaz_(OK_SONUC_, o);
@@ -470,7 +471,7 @@ function okButce_() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// PDF KAYNAKLARI (yazı tanıma): toprak ve su analiz raporları, ürün satış faturaları (süt hariç; süt SatisFatura.gs'de).
+// PDF KAYNAKLARI (yazı tanıma): toprak ve su analiz raporları.
 
 var OK_OCR_PARTI_ = 25;
 
@@ -495,23 +496,7 @@ function okPdfListesi_() {
       if (/TOPRAK/.test(n)) gez(k, 'toprak', []); else if (/SU/.test(n)) gez(k, 'su', []);
     }
   } catch (e) {}
-  // Satış faturaları: ÇİFTLİKLER SATIŞ › <yıl> › "… SATIŞI" (SÜT SATIŞI hariç). Yalnızca e-fatura (EF-) dosyaları.
-  try {
-    var kok = DriveApp.getFolderById(SF_YIL_KLASOR_).getParents();
-    if (kok.hasNext()) {
-      var yillar = kok.next().getFolders();
-      while (yillar.hasNext()) {
-        var y = yillar.next();
-        if (!/^\d{4}$/.test(y.getName().trim())) continue;
-        var s = y.getFolders();
-        while (s.hasNext()) {
-          var u = s.next(), un = okBuyuk_(u.getName());
-          if (/SATIŞI/.test(un) && !/SÜT/.test(un)) gez(u, 'satis', [y.getName().trim(), u.getName().trim()]);
-        }
-      }
-    }
-  } catch (e) {}
-  return l.filter(function (x) { return x.tur !== 'satis' || /^EF-/i.test(x.dosya.getName()); });
+  return l;
 }
 
 /** Yeni / değişen PDF'leri okur; kayıt: dosya kimliği → { g, tur, yol, v (ayrıştırılmış değerler) }. */
@@ -526,7 +511,7 @@ function okOcrOku_() {
     var o = { g: p.g, s: OK_SURUM_, tur: p.tur, yol: p.yol, ad: p.dosya.getName() };
     try {
       var m = sfMetin_(p.dosya);
-      o.v = p.tur === 'su' ? okSuAyristir_(m) : p.tur === 'toprak' ? okToprakAyristir_(m) : okFaturaAyristir_(m);
+      o.v = p.tur === 'su' ? okSuAyristir_(m) : okToprakAyristir_(m);
     } catch (e) { o.hata = String(e && e.message || e).slice(0, 200); hata++; }
     kayit[p.id] = o;
   });
@@ -586,15 +571,6 @@ function okToprakAyristir_(m) {
   }).filter(function (x) { return x.degerler.length; });
 }
 
-/** e-fatura: tarih, kalemler (ad, miktar, birim, birim fiyat), mal / hizmet toplamı. Alıcı bilgisi alınmaz. */
-function okFaturaAyristir_(m) {
-  var t = /Fatura Tarihi:?\s*(\d{2})\s*[-.\/]\s*(\d{2})\s*[-.\/]\s*(\d{4})/i.exec(m);
-  var kal = [], re = /\b\d{3,}\s+([A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ0-9 \/().,-]{1,40}?)\s+([\d.]+(?:,\d+)?)\s*(KG|TON|ADET|ADT|LT|LİTRE|AD|BALYA)\s+([\d.]+(?:,\d+)?)\s*TL/g, x;
-  while ((x = re.exec(m))) kal.push({ ad: x[1].trim(), miktar: okSayi_(x[2]), birim: x[3], fiyat: okSayi_(x[4]) });
-  var top = /Mal Hizmet Toplam Tutar[ıi]\s*([\d.]+,\d+)/i.exec(m);
-  return { tarih: t ? t[3] + '-' + t[2] + '-' + t[1] : '', kalemler: kal, tutar: top ? okSayi_(top[1]) : null };
-}
-
 function okAnalizOzet_(kayit) {
   var su = [], toprak = [], hata = [];
   Object.keys(kayit).forEach(function (id) {
@@ -608,23 +584,12 @@ function okAnalizOzet_(kayit) {
   return { su: su, toprak: toprak, okunamadi: hata };
 }
 
-function okSatisOzet_(kayit) {
-  var l = [], hata = [];
-  Object.keys(kayit).forEach(function (id) {
-    var k = kayit[id];
-    if (k.tur !== 'satis') return;
-    if (k.hata) { hata.push(k.ad + ': ' + k.hata); return; }
-    var grup = String(k.yol[1] || '').replace(/SATIŞI/i, '').trim();
-    l.push({ yil: k.yol[0], grup: grup, tarih: k.v.tarih, kalemler: k.v.kalemler, tutar: k.v.tutar });
-  });
-  l.sort(function (a, b) { return a.tarih < b.tarih ? -1 : 1; });
-  var tmo = [];
-  try {
-    var d = okTablo_(OK_TMO_ID_)['Özet'] || [];
-    for (var r = 1; r < d.length; r++) {
-      var tar = okTarih_(d[r][0]);
-      if (tar) tmo.push({ tarih: tar, kg: okSayi_(d[r][1]), tutar: okSayi_(d[r][2]) });
-    }
-  } catch (e) { hata.push('TMO buğday tablosu: ' + e); }
-  return { faturalar: l, tmoBugday: tmo, okunamadi: hata };
+/** TMO'ya satılan buğday tablosu (Özet sayfası): tarih, kg, tutar. Satış faturalarıyla karşılaştırma için. */
+function okTmoBugday_() {
+  var d = okTablo_(OK_TMO_ID_)['Özet'] || [], tmo = [];
+  for (var r = 1; r < d.length; r++) {
+    var tar = okTarih_(d[r][0]);
+    if (tar) tmo.push({ tarih: tar, kg: okSayi_(d[r][1]), tutar: okSayi_(d[r][2]) });
+  }
+  return { tmoBugday: tmo };
 }

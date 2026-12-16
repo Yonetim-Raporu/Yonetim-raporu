@@ -96,7 +96,7 @@ function sfSayi_(s) { return Number(String(s).replace(/\./g, '').replace(',', '.
 
 /** E-fatura metni → { no, tarih, ciftlik, irsaliye[], miktar, fiyat, tutar, fark, tip }. Alıcı bilgisi alınmaz. */
 function sfAyristir_(t) {
-  t = String(t).replace(/ /g, ' ');
+  t = String(t).replace(/\u00a0/g, ' ');
   var tm = /Fatura Tarihi:?\s*(\d{1,2})\s*[-.\/]\s*(\d{1,2})\s*[-.\/]\s*(\d{4})/i.exec(t);
   if (!tm) throw new Error('fatura tarihi bulunamadı');
   var tarih = tm[3] + '-' + ('0' + tm[2]).slice(-2) + '-' + ('0' + tm[1]).slice(-2);

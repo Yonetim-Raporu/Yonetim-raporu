@@ -260,7 +260,7 @@ var ZI_ISLER_ = [
     kur: [{ gun: 6 }],
     fn: function () { return sfGuncelle_(); } },
   { anahtar: 'ortak', ad: 'Ortak drive kaynakları', zaman: 'Her gün 06:30',
-    aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporları ile ürün satış faturalarını (süt hariç) yazı tanımayla okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
+    aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporlarını yazı tanımayla okur; TMO buğday tablosunu satış faturalarıyla karşılaştırma için okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
     kur: [{ gun: 6, dk: 30 }],
     fn: function () { return okGuncelle_(); } },
   { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
