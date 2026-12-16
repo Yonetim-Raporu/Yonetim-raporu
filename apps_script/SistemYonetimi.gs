@@ -34,6 +34,21 @@ var KA_KAYNAKLAR_ = [
   { anahtar: 'maliKlasor', ad: 'Mali Raporlar klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['MALI_KLASOR_ID'] },
   { anahtar: 'sapMaliyet', ad: 'SAP Çiftlik Maliyet Raporu klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['SM_KLASOR_'] },
   { anahtar: 'ciftlikRapor', ad: 'Çiftlikler Rapor klasörü', bolum: 'Mali', tur: 'klasor', degisken: ['CIFTLIK_RAPOR_KLASOR_'] },
+  { anahtar: 'kabaYem', ad: 'Kaba Yem Alımı ve Üretim İcmali', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_KABA_YEM_ID_'] },
+  { anahtar: 'kabaIhtiyac', ad: 'Çiftlikler Kaba Yem İhtiyaçları', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_KABA_IHTIYAC_ID_'] },
+  { anahtar: 'kesimAlim', ad: 'Hayvan Kesim ve Alım Raporları', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_KESIM_ALIM_ID_'], yapi: ['BESİ ÖZET', 'KESİM SONUÇ'] },
+  { anahtar: 'sapKesim', ad: 'SAP kesim dökümü (KESİM)', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_SAP_KESIM_ID_'] },
+  { anahtar: 'kesimFiyat', ad: 'Haftalık Kesim Fiyat Tablosu', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_KESIM_FIYAT_ID_'] },
+  { anahtar: 'tartimSk', ad: 'Şekersüt besi tartım', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_TARTIM_SK_ID_'] },
+  { anahtar: 'tartimAslim', ad: 'Aslım tartım', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_TARTIM_ASLIM_ID_'] },
+  { anahtar: 'sutUretim', ad: 'Günlük Üretilen Süt Bilgileri', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_SUT_ID_'] },
+  { anahtar: 'dogumOlum', ad: 'Doğum - Ölüm Oranları', bolum: 'Hayvancılık', tur: 'tablo', degisken: ['OK_ORAN_ID_'], yapi: ['GENEL ORANLAR'] },
+  { anahtar: 'tmoBugday', ad: "TMO'ya satılan buğdaylar", bolum: 'Mali', tur: 'tablo', degisken: ['OK_TMO_ID_'], yapi: ['Özet'] },
+  { anahtar: 'butce', ad: 'Bütçe dosyası', bolum: 'Mali', tur: 'tablo', degisken: ['OK_BUTCE_ID_'] },
+  { anahtar: 'motorin', ad: 'Motorin Kayıt Çiftlikler', bolum: 'Makine ve Bakım', tur: 'tablo', degisken: ['OK_MOTORIN_ID_'] },
+  { anahtar: 'duranVarlik', ad: 'Duran Varlık klasörü', bolum: 'Makine ve Bakım', tur: 'klasor', degisken: ['OK_DURAN_VARLIK_KLASOR_'] },
+  { anahtar: 'suAnaliz', ad: 'Su analizleri klasörü (ANALİZLER)', bolum: 'Ortak', tur: 'klasor', degisken: ['OK_SU_ANALIZ_KLASOR_'] },
+  { anahtar: 'tarimAnaliz', ad: 'Toprak ve su analizleri klasörü (Çiftlikler Tarım)', bolum: 'Ortak', tur: 'klasor', degisken: ['OK_TARIM_ANALIZ_KLASOR_'] },
   { anahtar: 'bakimTablo', ad: 'Bakım Onarım Kayıtları', bolum: 'Makine ve Bakım', tur: 'tablo', degisken: ['BAKIM_TABLO_ID'] },
   { anahtar: 'bilgiBankasi', ad: 'Bilgi Bankası', bolum: 'Arşiv', tur: 'tablo', degisken: ['BILGI_BANKASI_ID'], yapi: ['Veriler'] },
   { anahtar: 'gelenDosyalar', ad: 'Gelen Dosyalar klasörü', bolum: 'Genel', tur: 'klasor', degisken: ['GELEN_DOSYALAR_KLASOR_ID'] },
@@ -240,10 +255,14 @@ var ZI_ISLER_ = [
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
     fn: function () { var r = kmTara_(true); return (r && r.mesaj) || 'Tamamlandı.'; } },
-  { anahtar: 'satis', ad: 'Süt satış faturaları', zaman: 'Her gün 06:00',
-    aciklama: 'ÇİFTLİKLER SATIŞ › SÜT SATIŞI klasöründeki yeni e-fatura PDF\'lerini okur; Şekersüt ve Pan-Gev için aylık satılan süt, teslim ve fiyat farkı faturalarından aylık satış fiyatını çıkarır. Alıcı bilgisi kaydedilmez.',
+  { anahtar: 'satis', ad: 'Satış faturaları', zaman: 'Her gün 06:00',
+    aciklama: 'ÇİFTLİKLER SATIŞ klasöründeki yeni e-fatura PDF\'lerini okur: süt için Şekersüt ve Pan-Gev aylık satış miktarı ve fiyatı (teslim + fiyat farkı faturaları); buğday, yonca, patates, hurda vb. için ürün bazında aylık satış miktarı, tutarı ve ortalama fiyatı. Alıcı bilgisi kaydedilmez.',
     kur: [{ gun: 6 }],
     fn: function () { return sfGuncelle_(); } },
+  { anahtar: 'ortak', ad: 'Ortak drive kaynakları', zaman: 'Her gün 06:30',
+    aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporlarını yazı tanımayla okur; TMO buğday tablosunu satış faturalarıyla karşılaştırma için okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
+    kur: [{ gun: 6, dk: 30 }],
+    fn: function () { return okGuncelle_(); } },
   { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
     aciklama: 'Kapanan ayın ESK_Aylık satırını (maliyet tablosu, ölüm listesi, sap balyası, Esk çalışma) yazar; Şekersüt ve Pangev şube raporlarının aylık özetini (sürü, süt, kesim, ölüm, doğum) Bilgi Bankası\'na işler. Kaynak değiştikçe günceller; gerçekleşen (resmi) ESK satırlarına dokunmaz.',
     kur: [{ gun: 7 }],
@@ -277,6 +296,7 @@ function zi_mm60(e) { ziCalistir_('mm60', e); }
 function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 function zi_satis(e) { ziCalistir_('satis', e); }
+function zi_ortak(e) { ziCalistir_('ortak', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
 function ziCalistir_(anahtar, e, elle) {

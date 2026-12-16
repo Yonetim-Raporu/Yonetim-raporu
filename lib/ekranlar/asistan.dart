@@ -24,6 +24,7 @@ import 'kaynak_merkezi.dart';
 import 'kilit.dart';
 import 'koordinasyon.dart';
 import 'mali.dart';
+import 'ortak_kaynaklar.dart';
 import 'paylasim.dart';
 import 'sistem.dart';
 import 'rasyon.dart';
@@ -76,6 +77,8 @@ class AsistanEkran extends StatelessWidget {
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
+          MenuIkonu('Satışlar', Icons.sell_outlined, const Color(0xFF854F0B), () => ac(const SatislarEkran())),
+          if (sahip) MenuIkonu('Bütçe ve Hedef', Icons.flag_outlined, const Color(0xFF854F0B), () => ac(const ButceEkran())),
         ]),
         GrupKarti(baslik: 'Ziraat', ikon: Icons.grass_outlined, palet: GrupPaleti.cimen, ogeler: [
           MenuIkonu('Ürün Takibi', Icons.insights_outlined, const Color(0xFF3B6D11), () => ac(UretimKarlilikEkran(veri: veri))),
@@ -85,6 +88,9 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Çiftlik Sonuçları', Icons.query_stats_outlined, const Color(0xFF185FA5), () => ac(const CiftlikRaporEkran())),
           MenuIkonu('Stok ve Sürü', Icons.inventory_2_outlined, const Color(0xFF5F5E5A), () => ac(StokSuruEkran(veri: veri))),
           MenuIkonu('Rasyon ve Yem', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(const RasyonEkran())),
+          MenuIkonu('Kaba Yem Dengesi', Icons.agriculture_outlined, const Color(0xFF3B6D11), () => ac(const KabaYemEkran())),
+          MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(const BesiKesimEkran())),
+          MenuIkonu('Süt ve Sürü Kontrol', Icons.water_drop_outlined, const Color(0xFF185FA5), () => ac(const SutSuruKontrolEkran())),
           MenuIkonu('Sürü Envanteri', Icons.fact_check_outlined, const Color(0xFF0F6E56), () => ac(const SuruEnvanteriEkran())),
           MenuIkonu('Sağlık ve Beslenme', Icons.health_and_safety_outlined, const Color(0xFF7A2E8C), () => ac(const SaglikBeslenmeEkran())),
           MenuIkonu('Sürü Sağlığı ve Üreme', Icons.monitor_heart_outlined, const Color(0xFF3B6D11), () => ac(const SuremeEkran())),
@@ -93,6 +99,8 @@ class AsistanEkran extends StatelessWidget {
         ]),
         GrupKarti(baslik: 'Ortak', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
           MenuIkonu('Makine ve Bakım', Icons.agriculture, const Color(0xFF5F5E5A), () => ac(_MakineBakim(veri: veri))),
+          MenuIkonu('Toprak ve Su Analizleri', Icons.science_outlined, const Color(0xFF0C447C), () => ac(const AnalizlerEkran()),
+              rozet: () => suAnalizUyarilari().isEmpty ? null : '${suAnalizUyarilari().length}'),
         ]),
         GrupKarti(baslik: 'Arşiv ve notlar', ikon: Icons.folder_open_outlined, palet: GrupPaleti.mor, ogeler: [
           MenuIkonu('Geçmiş Yıllar', Icons.history_edu_outlined, const Color(0xFF2C7469), () => ac(GecmisEkran(veri: veri))),
@@ -240,6 +248,8 @@ class _MakineBakim extends StatelessWidget {
           MenuIkonu('Bakım Onarım', Icons.build_outlined, const Color(0xFFA8622B),
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BakimOnarimEkran(veri: veri))),
               rozet: () => veri.bakimOnarim.onayBekleyen.isEmpty ? null : '${veri.bakimOnarim.onayBekleyen.length}'),
+          MenuIkonu('Makine Parkı ve Yakıt', Icons.local_gas_station_outlined, const Color(0xFF5F5E5A),
+              () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MakineParkiEkran()))),
           MenuIkonu('Araç Masrafları', Icons.local_gas_station_outlined, const Color(0xFF5F5E5A),
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AracMasrafEkran(veri: veri)))),
         ]),

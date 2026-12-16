@@ -175,8 +175,9 @@ function kaynakDonustur_(f) {
   kl = it.hasNext() ? it.next() : DriveApp.getFolderById(UYGULAMA_VERI_KLASOR_).createFolder(DONUSTURULEN_KLASOR_ADI_);
   var ad = f.getName().replace(/\.(xlsx|xlsm|xls|csv)$/i, '') + ' (kopya)', yeni;
   try {
-    try { yeni = Drive.Files.copy({ name: ad, mimeType: MimeType.GOOGLE_SHEETS, parents: [kl.getId()] }, f.getId()); }
-    catch (e) { yeni = Drive.Files.copy({ title: ad, mimeType: MimeType.GOOGLE_SHEETS, parents: [{ id: kl.getId() }] }, f.getId(), { convert: true }); }
+    // supportsAllDrives: ortak drive'daki kaynak dosyalar da dönüştürülür (16.12.2026; yoksa "File not found" hatası).
+    try { yeni = Drive.Files.copy({ name: ad, mimeType: MimeType.GOOGLE_SHEETS, parents: [kl.getId()] }, f.getId(), { supportsAllDrives: true }); }
+    catch (e) { yeni = Drive.Files.copy({ title: ad, mimeType: MimeType.GOOGLE_SHEETS, parents: [{ id: kl.getId() }] }, f.getId(), { convert: true, supportsAllDrives: true }); }
   } catch (e3) { return { hata: 'dönüştürülemedi: ' + e3 }; }
   if (kayit) { try { DriveApp.getFileById(kayit.split('|')[1]).setTrashed(true); } catch (e4) {} }  // eski otomatik kopya (kaynak değil)
   pr.setProperty(anahtar, imza + '|' + yeni.id);
