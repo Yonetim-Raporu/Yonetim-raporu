@@ -14,6 +14,7 @@ import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/model.dart';
+import '../veri/ortak_kaynaklar.dart';
 import '../veri/tarla.dart';
 import 'bilesenler.dart';
 import 'gonder.dart';
@@ -2272,6 +2273,7 @@ class _Parseller extends StatelessWidget {
               onTap: () => _ac(context, '${c.ad} parselleri', 'Tarla Haritası ${s.sezon} – ${c.ad} parselleri',
                   (v) => ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 24), children: [
                         _ResmiParselKarti(c: c, v: v),
+                        _ToprakKarti(analizler: _toprak(c)),
                         for (final p in c.parseller) _ParselKarti(c: c, p: p, s: s, v: v, ilk: ilk),
                       ])),
             ),
@@ -2282,6 +2284,73 @@ class _Parseller extends StatelessWidget {
 
   void _ac(BuildContext context, String baslik, String konu, Widget Function(RaporVerisi) govde) =>
       tarlaSayfaAc(context, ilk, baslik, konu, govde);
+}
+
+/// Çiftliğin toprak analizleri (Ortak › Toprak ve Su Analizleri).
+List<ToprakAnalizi> _toprak(TarlaCiftlik c) =>
+    [for (final x in ToprakAnalizi.hepsi()) if (ciftlikAnahtari(x.ciftlik) == ciftlikAnahtari(c.ad)) x];
+
+/// Parsel adı toprak analizindeki parsel adıyla eşleşen analizler ("PARSEL 4" = "Parsel 4").
+List<ToprakAnalizi> _parselToprak(TarlaCiftlik c, TarlaParsel p) {
+  final k = ToprakAnalizi.parselAnahtari(p.ad);
+  return k.isEmpty ? const [] : [for (final x in _toprak(c)) if (ToprakAnalizi.parselAnahtari(x.parsel) == k) x];
+}
+
+String _isoGun(String t) {
+  final p = t.split('-');
+  return p.length == 3 ? '${p[2]}.${p[1]}.${p[0]}' : t;
+}
+
+/// Toprak analizleri kartı: çiftlik parsel listesinin başında (dikkat gerektiren değerler) ve parsel ayrıntısında (tüm değerler).
+class _ToprakKarti extends StatelessWidget {
+  const _ToprakKarti({required this.analizler, this.parselde = false});
+  final List<ToprakAnalizi> analizler;
+  final bool parselde;
+
+  @override
+  Widget build(BuildContext context) {
+    if (analizler.isEmpty) return const SizedBox.shrink();
+    Widget deger((String, double?, String, String) d) {
+      final u = d.$4.toUpperCase();
+      final az = RegExp(r'^(ÇOK AZ|AZ)$').hasMatch(u), fazla = RegExp(r'^(FAZLA|ÇOK FAZLA)$').hasMatch(u);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Text('${d.$1}: ${sayi(d.$2, ondalik: 2)} ${d.$3}${d.$4.isEmpty ? '' : ' · ${d.$4}'}',
+            style: TextStyle(fontSize: 12.5, color: az ? Renk.amber : fazla ? Renk.turuncu : null)),
+      );
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(parselde ? 'Toprak analizi' : 'Toprak analizleri (${analizler.length} parsel)',
+              style: const TextStyle(fontWeight: FontWeight.w800, color: Renk.ana)),
+          const Text('Kaynak: ortak drive toprak analiz raporları', style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+          for (final a in analizler) ...[
+            const SizedBox(height: 8),
+            Text('${a.parsel.isEmpty ? 'Parsel belirtilmemiş' : a.parsel} · analiz ${_isoGun(a.tarih)}',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+            if (parselde)
+              for (final d in a.degerler) deger(d)
+            else if (a.dikkat.isEmpty)
+              const Text('Yetersiz veya fazla değer yok.', style: TextStyle(fontSize: 12.5, color: Renk.soluk))
+            else
+              for (final d in a.dikkat) deger(d),
+          ],
+          if (!parselde)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                  'Burada yalnızca az / fazla değerlendirilen değerler yer alır. Tüm değerler, adı analizdeki parsel adıyla aynı olan '
+                  "parselin ayrıntısında ve Ortak › Toprak ve Su Analizleri'nde.",
+                  style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Tarımsal Faaliyet › PARSEL sekmesindeki resmî parseller.
@@ -2347,6 +2416,7 @@ class _ParselKarti extends StatelessWidget {
   Widget build(BuildContext context) {
     final kayitlar = parselKayitlari(c, p, v.tarim);
     final cks = parselCks(c, p, v.cks, s.sezon);
+    final toprak = _parselToprak(c, p);
     final icerik = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Container(width: 12, height: 12, color: urunRengi(p)),
@@ -2381,6 +2451,13 @@ class _ParselKarti extends StatelessWidget {
           ]),
         ),
       if (p.not.isNotEmpty) Text(p.not, style: const TextStyle(fontSize: 12.5, color: Renk.amber)),
+      if (ayrinti && toprak.isNotEmpty)
+        Padding(padding: const EdgeInsets.only(top: 8), child: _ToprakKarti(analizler: toprak, parselde: true)),
+      if (!ayrinti && toprak.isNotEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: 4),
+          child: Text('Toprak analizi var', style: TextStyle(fontSize: 12, color: Renk.ana, fontWeight: FontWeight.w700)),
+        ),
       if (kayitlar.isNotEmpty) ...[
         const SizedBox(height: 4),
         Text(ayrinti ? 'Tarım icmali kayıtları (${kayitlar.length}):' : 'Tarım icmali (son kayıtlar):',

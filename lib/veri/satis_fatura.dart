@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'ciftlik_rapor.dart';
 import 'dosyalar.dart';
+import 'uretim_karlilik.dart';
 
 /// Süt satış faturalarından (ÇİFTLİKLER SATIŞ › SÜT SATIŞI, e-fatura PDF) bir işletme-ayın özeti.
 /// Sunucu üretir (SatisFatura.gs); alıcı bilgisi içermez.
@@ -110,6 +111,24 @@ class SutSatisFaturalari {
       for (final a in adlar)
         a: (m[a]!..sort((x, y) => (y.yil * 12 + y.ay).compareTo(x.yil * 12 + x.ay))).take(n).toList(),
     };
+  }
+}
+
+/// Bir ürünün bir yıldaki fatura toplamı (Ürün Takibi'nde kesinleşmiş satış olarak gösterilir).
+class UrunFaturaYili {
+  const UrunFaturaYili(this.miktar, this.tutar, this.ilkAy, this.sonAy);
+  final double miktar, tutar;
+  final int ilkAy, sonAy;
+  double? get fiyat => miktar > 0 ? tutar / miktar : null;
+}
+
+extension UrunFaturaYiliBul on SutSatisFaturalari {
+  /// [urun] Ürün Takibi'ndeki ad (ör. "Buğday"); faturadaki ad aynı kuralla eşleştirilir.
+  UrunFaturaYili? urunYili(String urun, int yil) {
+    final l = [for (final u in urunler) if (u.yil == yil && TarimsalUretim.urunAdi(u.urun) == urun) u];
+    if (l.isEmpty) return null;
+    final aylar = l.map((u) => u.ay).toList()..sort();
+    return UrunFaturaYili(l.fold(0, (a, u) => a + u.miktar), l.fold(0, (a, u) => a + u.tutar), aylar.first, aylar.last);
   }
 }
 

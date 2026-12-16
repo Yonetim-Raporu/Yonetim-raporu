@@ -5,6 +5,8 @@ import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/hasat_durumu.dart';
 import '../veri/model.dart';
+import '../veri/ortak_kaynaklar.dart';
+import '../veri/satis_fatura.dart';
 import '../veri/urun_takip.dart';
 import 'kaynak_kapsami.dart';
 import 'bilesenler.dart';
@@ -94,18 +96,27 @@ class _Urunler extends StatelessWidget {
   final RaporVerisi v;
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) {
+    final y = sezonYili(v.tarimsalUretim.yilBasligi);
+    final fy = y ?? DateTime.now().year;
+    final sf = SutSatisFaturalari.yukle();
+    final ok = OrtakKaynaklar.yukle();
+    return ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         children: [
           _GenelToplam(t: t, v: v),
           for (final (u, parcalar) in t.urunler)
-            _UrunKarti(d: u, parcalar: parcalar, hasatBitti: () {
-              final y = sezonYili(v.tarimsalUretim.yilBasligi);
-              return y != null && hasatTamam(v.hasatDurumu, y, u.urun);
-            }()),
+            _UrunKarti(
+                d: u,
+                parcalar: parcalar,
+                hasatBitti: y != null && hasatTamam(v.hasatDurumu, y, u.urun),
+                fatura: sf?.urunYili(u.urun, fy),
+                tmo: u.urun == 'Buğday' ? tmoBugday(fy, ok) : null,
+                faturaYili: fy),
           _Kaynak(v: v),
         ],
       );
+  }
 }
 
 class _Ciftlikler extends StatelessWidget {
@@ -194,9 +205,16 @@ String _basHarf(String s) {
 }
 
 class _UrunKarti extends StatelessWidget {
-  const _UrunKarti({required this.d, required this.parcalar, this.hasatBitti = false});
+  const _UrunKarti({required this.d, required this.parcalar, this.hasatBitti = false, this.fatura, this.tmo, required this.faturaYili});
   final UrunDurumu d;
   final List<UrunDurumu> parcalar;
+
+  /// Satış faturalarından (ÇİFTLİKLER SATIŞ e-faturaları) ürünün yıllık toplamı; faturada çiftlik yazmaz.
+  final UrunFaturaYili? fatura;
+
+  /// Buğday: TMO teslim tablosu (kg, tutar) – kontrol kaynağı.
+  final (double, double)? tmo;
+  final int faturaYili;
 
   /// Hasat durumu "tamamlandı" olarak işaretlenmiş mi (sağ üstteki Hasat durumu düğmesi).
   final bool hasatBitti;
@@ -286,10 +304,48 @@ class _UrunKarti extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
             ),
         ],
+        if (fatura != null || tmo != null) ...[
+          const SizedBox(height: 8),
+          _Baslik('Satış faturaları ($faturaYili)'),
+          if (fatura == null)
+            const _Satir('Faturalanan miktar', 'Fatura bulunamadı', renk: Renk.turuncu)
+          else ...[
+            _Satir('Faturalanan miktar', '${_ton(fatura!.miktar)} · ${_ayAdi(fatura!.ilkAy)}'
+                '${fatura!.sonAy != fatura!.ilkAy ? ' – ${_ayAdi(fatura!.sonAy)}' : ''}'),
+            _Satir('Fatura tutarı', _tl(fatura!.tutar), kalin: true),
+            if (fatura!.fiyat != null)
+              _Satir(
+                  'Ortalama satış fiyatı',
+                  '${sayi(fatura!.fiyat, ondalik: 2)} ₺/kg'
+                      '${d.planFiyat > 0 ? ' (plan ${sayi(d.planFiyat, ondalik: 2)} ₺/kg, '
+                          '${fatura!.fiyat! >= d.planFiyat ? '+' : '−'}%${sayi((fatura!.fiyat! / d.planFiyat - 1).abs() * 100, ondalik: 1)})' : ''}',
+                  renk: d.planFiyat > 0 && fatura!.fiyat! < d.planFiyat ? Renk.turuncu : null),
+            if (d.planVerim > 0)
+              _Satir('Planlanan tonajın faturalanan kısmı', '%${sayi(fatura!.miktar / d.planVerim * 100, ondalik: 1)}'),
+            if (d.teslimatVar)
+              _Satir('Teslimat kaydı − fatura', _ton(d.net - fatura!.miktar),
+                  renk: d.net > 0 && (d.net - fatura!.miktar).abs() / d.net > 0.01 ? Renk.turuncu : null),
+          ],
+          if (tmo != null) ...[
+            _Satir('TMO teslim tablosu', '${_ton(tmo!.$1)} · ${_tl(tmo!.$2)}'),
+            if ((tmo!.$1 - (fatura?.miktar ?? 0)).abs() > 1)
+              _Satir('Faturası Drive\'da bulunmayan teslim', _ton(tmo!.$1 - (fatura?.miktar ?? 0)), renk: Renk.turuncu),
+          ],
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+                'Kaynak: ÇİFTLİKLER SATIŞ e-faturaları (kesinleşmiş satış; faturada çiftlik yazmadığı için ürün toplamı). '
+                'Satış geliri hesabı değişmez; fatura kontrol değeri olarak gösterilir.',
+                style: TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+          ),
+        ],
       ]),
     );
   }
 }
+
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+String _ayAdi(int a) => a >= 1 && a <= 12 ? _aylar[a - 1] : '$a';
 
 class _Teslimatlar extends StatelessWidget {
   const _Teslimatlar({required this.t, required this.v});
