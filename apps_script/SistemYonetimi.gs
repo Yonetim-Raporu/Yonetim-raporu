@@ -196,9 +196,9 @@ var ZI_ISLER_ = [
       ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
       return m + ' Hazır veri 1 dakika içinde yazılır.';
     } },
-  { anahtar: 'ozet', ad: 'Canlı hayvan özet takibi', zaman: 'Dakikada bir (07:00–21:00)', eski: 'ozetTakip',
-    aciklama: 'Günün canlı hayvan özeti girildiğinde rapor tablosuna hemen aktarır.',
-    kur: [{ dakika: 1 }],
+  { anahtar: 'ozet', ad: 'Canlı hayvan özet takibi', zaman: '5 dakikada bir (07:00–21:00)', eski: 'ozetTakip',
+    aciklama: 'Günün canlı hayvan özeti girildiğinde en geç 5 dakika içinde rapor tablosuna aktarır.',
+    kur: [{ dakika: 5 }],
     fn: function (elle) {
       var s = ziSaat_();
       if (!elle && (s < 7 || s >= 21)) return null;
@@ -354,6 +354,15 @@ function ziEskiTemizle_() {
     ZI_ISLER_.forEach(function (is) { if (ziGunluk_(is)) pr.setProperty('ZI_TASINDI_' + is.anahtar, '1'); });
     ziSaatlikKur_();
     pr.setProperty('ZI_SAATLIK', '1');
+  }
+  // 16.12.2026: canlı hayvan özet takibi dakikada bir yerine 5 dakikada bir çalışır (her çalışma 10–40 sn sürüyor, uygulamayı yavaşlatıyordu).
+  if (pr.getProperty('ZI_OZET_5DK') !== '1') {
+    var ozt = ScriptApp.getProjectTriggers().filter(function (x) { return x.getHandlerFunction() === 'zi_ozet'; });
+    if (ozt.length) {
+      ozt.forEach(function (x) { ScriptApp.deleteTrigger(x); });
+      ScriptApp.newTrigger('zi_ozet').timeBased().everyMinutes(5).create();
+    }
+    pr.setProperty('ZI_OZET_5DK', '1');
   }
   // Çalışmış tek seferlik geçmiş yazımı tetikleyicisi kalmışsa kaldırılır.
   if (pr.getProperty('DETAY_BICIM') === '2') {

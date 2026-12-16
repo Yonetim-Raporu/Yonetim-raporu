@@ -272,7 +272,8 @@ function kmOtoDahil_() {
     hatali: (devam.hatali || 0) + hatali, kalan: kalan, devam: kalan > 0 }));
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'kmOtoDahil_'; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
-  if (kalan > 0) kmOtoKur_(1);
+  // Mesai saatlerinde (07:00–21:00) kalan dosyalar 20 dakika arayla alınır; uygulamanın veri isteklerini yavaşlatmaz. Gece aralıksız sürer.
+  if (kalan > 0) { var sa = Number(Utilities.formatDate(new Date(), TZ_, 'H')); kmOtoKur_(sa >= 7 && sa < 21 ? 20 : 1); }
 }
 function kmOto_(acik) {
   var pr = PropertiesService.getScriptProperties();
