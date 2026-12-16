@@ -44,9 +44,10 @@ class BirlesikPanelServisi {
 
   static bool _arkaPlanBasladi = false;
 
-  /// Ana menü açıldığında değişiklik kontrolü (en fazla 6 saatte bir, ana ekranı bekletmeden).
+  /// Ana menü açıldığında değişiklik kontrolü (en fazla 6 saatte bir, ana ekranı bekletmeden). Yalnızca yayın
+  /// sürümünde çalışır (testlerde ve geliştirmede arka plan yüklemesi yapılmaz).
   static Future<void> arkaPlanKontrol() async {
-    if (_arkaPlanBasladi) return;
+    if (_arkaPlanBasladi || !kReleaseMode) return;
     _arkaPlanBasladi = true;
     await PanelDegisiklikServisi.ben.yukle();
     try {
