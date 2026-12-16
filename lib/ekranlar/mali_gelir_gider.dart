@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../servis/donem.dart';
+import '../servis/veri_servisi.dart';
 import '../bicim.dart';
 import '../tema.dart';
 import '../veri/model.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl, kzRenk;
 import 'gonder.dart';
+import 'ortak_kaynaklar.dart' show SatislarEkran;
 
 const _ayAdi = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 const _ayKisa = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
@@ -148,6 +150,15 @@ class _GelirGiderSekmesiState extends State<GelirGiderSekmesi> {
           'Kaynak: “${widget.sekme == GgSekme.gelir ? g.kaynakGelir : widget.sekme == GgSekme.gider ? g.kaynakGider : '${g.kaynakGelir}” ve “${g.kaynakGider}'}” '
           '(Drive › Mali Raporlar). Tutarlar KDV hariçtir; tarih fatura (belge) tarihidir. KVKK: satıcı ve müşteri adları, belge numaraları aktarılmaz.',
           style: const TextStyle(fontSize: 12, color: Renk.soluk, fontStyle: FontStyle.italic)),
+      if (widget.sekme == GgSekme.gelir && VeriDeposu.ben.paylasim == null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SatislarEkran())),
+            icon: const Icon(Icons.sell_outlined, size: 18),
+            label: const Text('Ürün satış faturaları (Satışlar)'),
+          ),
+        ),
     ]);
   }
 

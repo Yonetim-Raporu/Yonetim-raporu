@@ -61,18 +61,11 @@ class AsistanEkran extends StatelessWidget {
             MenuIkonu('Bildirimler', Icons.notifications_none, const Color(0xFF185FA5), () => ac(BildirimlerEkran(veri: veri)),
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
           if (sahip)
-            MenuIkonu('Kaynak Merkezi', Icons.folder_special_outlined, const Color(0xFF0C447C), () => ac(const KaynakMerkeziEkran())),
-          if (sahip)
-            MenuIkonu('Koordinasyon Merkezi', Icons.hub_outlined, const Color(0xFF2C7469), () => ac(const KoordinasyonEkran())),
-          MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
-          if (sahip)
-            MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => ac(VeriKalitesiEkran(veri: veri)),
+            MenuIkonu('Veri Denetimi', Icons.hub_outlined, const Color(0xFF2C7469), () => ac(_VeriDenetimi(veri: veri)),
                 rozet: () => eskiKaynak > 0 ? '$eskiKaynak' : null),
+          MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
-          if (sahip)
-            MenuIkonu('Zamanlanmış İşler', Icons.schedule_outlined, const Color(0xFF185FA5), () => ac(const ZamanliIslerEkran())),
-          if (sahip)
-            MenuIkonu('Kaynak Ayarları', Icons.tune_outlined, const Color(0xFF5F5E5A), () => ac(const KaynakAyarlariEkran())),
+          if (sahip) MenuIkonu('Sistem Yönetimi', Icons.tune_outlined, const Color(0xFF185FA5), () => ac(const _SistemYonetimi())),
         ]),
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
@@ -231,6 +224,45 @@ class _AltMenu extends StatelessWidget {
 }
 
 void _git(BuildContext context, Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
+
+/// Veri Denetimi: bölümler arası çapraz analiz ve mutabakat (Koordinasyon Merkezi) ile kaynak güncelliği (Veri Kalitesi).
+class _VeriDenetimi extends StatelessWidget {
+  const _VeriDenetimi({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) {
+    final eski = veri.kaynakTarihleri.where((k) => k.eski).length;
+    return _AltMenu(
+      baslik: 'Veri Denetimi',
+      ikon: Icons.hub_outlined,
+      aciklama: 'Koordinasyon Merkezi göstergeleri resmi kaynaklarla karşılaştırır; Veri Kalitesi kaynak dosyaların güncelliğini, '
+          'eksik ayları ve açık konuları gösterir. Bölümler arası çelişkiler her iki ekranda aynı listedir.',
+      ogeler: [
+        MenuIkonu('Koordinasyon Merkezi', Icons.hub_outlined, const Color(0xFF2C7469), () => _git(context, const KoordinasyonEkran())),
+        MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => _git(context, VeriKalitesiEkran(veri: veri)),
+            rozet: () => eski > 0 ? '$eski' : null),
+      ],
+    );
+  }
+}
+
+/// Sistem Yönetimi: Drive kaynakları ve sunucu işleri (yalnızca uygulama sahibine özel).
+class _SistemYonetimi extends StatelessWidget {
+  const _SistemYonetimi();
+
+  @override
+  Widget build(BuildContext context) => _AltMenu(
+        baslik: 'Sistem Yönetimi',
+        ikon: Icons.tune_outlined,
+        aciklama: 'Kaynak dosyaların uygulamadaki durumu, sabit kaynak bağlantıları ve sunucudaki zamanlanmış işler.',
+        ogeler: [
+          MenuIkonu('Kaynak Merkezi', Icons.folder_special_outlined, const Color(0xFF0C447C), () => _git(context, const KaynakMerkeziEkran())),
+          MenuIkonu('Kaynak Ayarları', Icons.tune_outlined, const Color(0xFF5F5E5A), () => _git(context, const KaynakAyarlariEkran())),
+          MenuIkonu('Zamanlanmış İşler', Icons.schedule_outlined, const Color(0xFF185FA5), () => _git(context, const ZamanliIslerEkran())),
+        ],
+      );
+}
 
 /// Sürü Envanteri: resmi hayvan varlığı (SAP) ve kontrol kaynakları.
 class _SuruEnvanteriGrubu extends StatelessWidget {
