@@ -71,4 +71,18 @@ void main() {
     expect(l.single.deger, 100);
     expect(l.single.ay, 11);
   });
+
+  test('ay sonu varlığı: sonraki tam dökümün geri hesabı geçmiş envanter raporuna tercih edilir (sentetik)', () {
+    final v = SuruEnvanteri.json({
+      'dokumler': [
+        {'ad': 'a', 'ciftlik': 'Şekersüt', 'tarih': '2026-11-30', 'toplam': 1830},
+        {'ad': 'b', 'ciftlik': 'Şekersüt', 'tarih': '2026-12-15', 'toplam': 1830, 'aySonu': {'tarih': '2026-11-30', 'toplam': 1844}},
+      ],
+      'hatalar': [],
+    });
+    final l = suruOlgulari(v).where((o) => o.gosterge == G.hayvan && o.bolum == Bolum.suruEnvanteri).toList();
+    expect(l.length, 1);
+    expect(l.single.deger, 1844);
+    expect(l.single.ay, 11);
+  });
 }

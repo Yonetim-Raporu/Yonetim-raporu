@@ -37,6 +37,8 @@ class SuruDokumu {
     this.aylik = const {},
     this.gecmis = false,
     this.tarihsizCikis = 0,
+    this.aySonuTarih,
+    this.aySonuToplam,
   });
 
   factory SuruDokumu.json(Map<String, dynamic> j) => SuruDokumu(
@@ -74,10 +76,17 @@ class SuruDokumu {
         },
         gecmis: j['gecmis'] == true,
         tarihsizCikis: (j['tarihsizCikis'] as num?)?.toInt() ?? 0,
+        aySonuTarih: j['aySonu'] is Map ? DateTime.tryParse('${(j['aySonu'] as Map)['tarih'] ?? ''}') : null,
+        aySonuToplam: j['aySonu'] is Map ? ((j['aySonu'] as Map)['toplam'] as num?)?.toInt() : null,
       );
 
   final String ad, ciftlik;
   final DateTime? tarih;
+
+  /// Dökümden önceki son ay sonunun, dökümdeki giriş / çıkış tarihlerinden geri hesaplanan mevcudu (16.12.2026).
+  /// SAP "geçmiş envanter" raporu ay sonundan sonra çıkan hayvanları içermediği için ay sonu varlığında bu değer esas alınır.
+  final DateTime? aySonuTarih;
+  final int? aySonuToplam;
   final int toplam, duranVarlik, girisAy, dogumAy, cikis;
   final Map<String, double> cins, irk, cinsiyet, durum, mensei, rasyon, yas, degerCins, cikisCins, olum;
   final Map<String, Map<String, double>> cinsYas;
