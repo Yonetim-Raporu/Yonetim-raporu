@@ -15,6 +15,7 @@ import '../veri/hasat_durumu.dart' show sezonYili;
 import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
 import '../veri/sapma_neden.dart';
+import '../veri/satis_fatura.dart';
 import '../veri/model.dart';
 import '../veri/urun_karlilik.dart';
 import '../veri/urun_takip.dart';
@@ -108,6 +109,7 @@ class _Icerik extends StatelessWidget {
               for (final s in alarmlar) _SapmaKarti(s: s),
             ]),
           ),
+        _SutFiyatPaneli(r: r),
         for (final kol in const [Kol.hayvancilik, Kol.ziraat, Kol.esk])
           if (karne.any((k) => k.kol == kol))
             Panel(
@@ -412,4 +414,68 @@ class _Satir extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// Süt satış faturalarından aylık satış fiyatı (muhasebe raporu gelmeden güncel fiyat). Muhasebe ayı varsa karşılaştırılır,
+/// yoksa son kesin aydaki süt maliyetiyle karşılaştırılır.
+class _SutFiyatPaneli extends StatelessWidget {
+  const _SutFiyatPaneli({required this.r});
+  final CiftlikRaporu? r;
+
+  @override
+  Widget build(BuildContext context) {
+    final sf = SutSatisFaturalari.yukle();
+    if (sf == null || sf.aylar.isEmpty) return const SizedBox.shrink();
+    String tl(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs(), ondalik: 2)} ₺';
+    final satirlar = <Widget>[];
+    for (final e in kSutFaturaUrun.entries) {
+      final aylar = sf.sonAylar(e.key);
+      if (aylar.isEmpty) continue;
+      final birim = [for (final b in r?.birimAylar(e.value) ?? const <BirimAy>[]) if (!b.tutarsiz && b.miktar > 0) b]
+        ..sort((a, b) => (a.yil * 12 + a.ayNo).compareTo(b.yil * 12 + b.ayNo));
+      satirlar.add(Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 2),
+          child: Text(e.key, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Renk.yesil))));
+      for (final a in aylar) {
+        final f = a.fiyat!;
+        final muh = birim.where((b) => b.yil == a.yil && b.ayNo == a.ay).firstOrNull;
+        final once = birim.where((b) => b.yil * 12 + b.ayNo < a.yil * 12 + a.ay).lastOrNull;
+        String? alt;
+        Color? renk;
+        if (muh != null && muh.fiyat != null) {
+          final d = f - muh.fiyat!;
+          alt = 'Muhasebe: ${tl(muh.fiyat!)}/L${d.abs() > f * 0.01 ? ' (fark ${tl(d)}/L; fiyat farkı faturası muhasebeye işlenmemiş olabilir)' : ''}';
+          if (d.abs() > f * 0.01) renk = Renk.kirmizi;
+        } else if (once != null) {
+          final lm = once.toplam / once.miktar, d = f - lm;
+          alt = 'Son kesin süt maliyeti (${raporAylari[once.ayNo - 1]} ${once.yil}): ${tl(lm)}/L → litre başına ${tl(d)}';
+          renk = d >= 0 ? Renk.yesil : Renk.kirmizi;
+        }
+        satirlar.add(Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${raporAylari[a.ay - 1]} ${a.yil}: ${tl(f)}/L'
+                '${a.farkFiyat > 0 && a.bazFiyat != null ? ' (${tl(a.bazFiyat!)} + ${tl(a.farkFiyat)} fiyat farkı)' : ''}',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            Text('${sayi(a.litre)} L · ${a.kesin ? 'ayın tüm teslim faturaları mevcut' : 'tahmini – teslim faturaları ${a.gun}/${a.gunSayisi} gün'}',
+                style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+            if (alt != null) Text(alt, style: TextStyle(fontSize: 12.5, color: renk)),
+          ]),
+        ));
+      }
+    }
+    if (satirlar.isEmpty) return const SizedBox.shrink();
+    return Panel(
+      baslik: 'Süt satış fiyatı – satış faturaları',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Kaynak: ÇİFTLİKLER SATIŞ › SÜT SATIŞI e-faturaları (teslim + fiyat farkı faturaları)',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        ...satirlar,
+        if (sf.okunamadi > 0)
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('${sf.okunamadi} fatura okunamadı.', style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
+      ]),
+    );
+  }
 }
