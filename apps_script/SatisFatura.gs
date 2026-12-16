@@ -14,7 +14,7 @@ var SF_YIL_KLASOR_ = '1HUbmo58hdTfMsP8zU130pDcEFmC6W2I2';   // ÇİFTLİKLER SAT
 var SF_KAYIT_ = 'satis_fatura_kayit.json';                    // dosya kimliği → ayrıştırılmış fatura (metin yok)
 var SF_SONUC_ = 'satis_fatura.json';                          // uygulamanın okuduğu aylık özet
 var SF_PARTI_ = 40;                                           // bir çalışmada en çok okunacak yeni PDF
-var SF_SURUM_ = 3;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
+var SF_SURUM_ = 4;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
 
 /** Zamanlanmış iş: yeni / değişen PDF'leri okur, aylık özeti yazar. Okunacak dosya kalırsa 1 dakika sonra devam eder. */
 function sfGuncelle_() {
@@ -96,12 +96,12 @@ function sfAyristir_(t) {
   var irs = [], re = /İrsaliye Tarihi\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{4})/gi, m;
   while ((m = re.exec(t))) irs.push(m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2));
   // Kalemler: "<miktar>LT ... <fiyat>TL % ..." (bir faturada birden çok kalem olabilir)
-  var kalem = [], rk = /([\d.]+(?:,\d+)?)\s*LT\b[\s\S]{0,40}?([\d.]+,\d{2})\s*TL\s*%/gi;
+  var kalem = [], rk = /([\d.]+(?:,\d+)?)\s*LT(?![A-Za-z])[\s\S]{0,40}?([\d.]+,\d{2})\s*TL\s*%/gi;
   while ((m = rk.exec(t))) kalem.push([sfSayi_(m[1]), sfSayi_(m[2])]);
   var ara0 = /Ara Toplam\s*(?:TL\s*)?([\d.]+,\d{2})/i.exec(t);
   if (!kalem.length && ara0) {
     // Yazı tanıma sütunları farklı sıraya dizdiyse: litre toplamı ve ara toplam yeterli (fiyat = tutar / litre).
-    var rl = /([\d.]+,\d)\s*L\s*T\b/gi, lt = 0;
+    var rl = /([\d.]+,\d)\s*L\s*T(?![A-Za-z])/gi, lt = 0;
     while ((m = rl.exec(t))) lt += sfSayi_(m[1]);
     if (lt) { var at = sfSayi_(ara0[1]); kalem.push([lt, at / lt]); }
   }
