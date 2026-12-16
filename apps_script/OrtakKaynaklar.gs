@@ -394,7 +394,8 @@ var OK_DV_ALAN_ = {
   yer: /ÜRETİM YERİ|MASRAF YERİ|LOKASYON|BULUNDUĞU YER|İŞLETME|ÇİFTLİK/
 };
 // SAP iş alanı → çiftlik (diğer iş alanları – fabrika, lojistik, bölge müdürlükleri – Tarım ve Hayvancılık kapsamı dışında).
-var OK_DV_IS_ALANI_ = { '1604': 'Taşağıl', '1605': 'Aslım', '1611': 'Tarımsal Faaliyet', '1613': 'Şekersüt', '1614': 'Pan-Gev' };
+// Pan-Gev listesi ayrı şirket koduyla (2300) gelir: 2302 Erentepe çiftliği; 2301 Karapınar bulgur fabrikası kapsam dışıdır.
+var OK_DV_IS_ALANI_ = { '1604': 'Taşağıl', '1605': 'Aslım', '1611': 'Tarımsal Faaliyet', '1613': 'Şekersüt', '1614': 'Pan-Gev', '2302': 'Pan-Gev' };
 // Tek Düzen Hesap Planı duran varlık hesapları (sınıf kodu ilk üç hane).
 var OK_DV_HESAP_ = { '250': 'Arazi ve arsalar', '251': 'Yeraltı ve yerüstü düzenleri', '252': 'Binalar', '253': 'Tesis, makine ve cihazlar',
   '254': 'Taşıtlar', '255': 'Demirbaşlar', '256': 'Diğer maddi duran varlıklar', '258': 'Yapılmakta olan yatırımlar', '260': 'Haklar',
