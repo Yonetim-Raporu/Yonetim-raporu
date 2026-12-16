@@ -68,7 +68,7 @@ class _SuremeEkranState extends State<SuremeEkran> {
       length: sekmeler.length,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Sürü Sağlığı ve Üreme'),
+          title: const Text('Üreme ve Uygulamalar'),
           bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final s in sekmeler) Tab(text: s)]),
         ),
         body: a.bosMu

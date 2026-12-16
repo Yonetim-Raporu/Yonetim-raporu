@@ -16,21 +16,36 @@ import 'gonder.dart';
 /// Kaba yem türleri (sayım ton olarak özetlenir).
 const _kabaYem = [('Silaj', ['SILAJ', 'SİLAJ']), ('Yonca balyası', ['YONCA']), ('Sap balyası', ['SAP BALYA'])];
 
-/// Asistan › Stok ve Sürü: sürü hareketleri (çiftlik × ay) ve en yeni stok sayımı.
+/// Tek bölüm açılışı: Sürü Envanteri › Sürü Hareketleri ya da Yem ve Rasyon › Stok Sayımı.
+enum StokSuruBolum { suru, stok }
+
+/// Stok ve Sürü: sürü hareketleri (çiftlik × ay) ve en yeni stok sayımı. [bolum] verilirse yalnızca o bölüm açılır.
 class StokSuruEkran extends StatelessWidget {
-  const StokSuruEkran({super.key, required this.veri});
+  const StokSuruEkran({super.key, required this.veri, this.bolum});
   final RaporVerisi veri;
+  final StokSuruBolum? bolum;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: VeriDeposu.ben,
         builder: (context, _) {
           final v = VeriDeposu.ben.veri ?? veri;
+          if (bolum != null) {
+            final suru = bolum == StokSuruBolum.suru;
+            final ad = suru ? 'Sürü Hareketleri' : 'Stok Sayımı';
+            return Scaffold(
+              appBar: AppBar(
+                title: Text(ad),
+                actions: const [KaynakTablolariButonu(menuler: ['stokSuru'], baslik: 'Stok ve Sürü – kaynak tabloları'), TabloGuncelleButonu()],
+              ),
+              body: GonderAlani(konu: ad, child: suru ? _Suru(s: v.suruHareketleri) : _Stok(s: v.stokSayimi)),
+            );
+          }
           return DefaultTabController(
             length: 2,
             child: Scaffold(
               appBar: AppBar(
-                title: const Text('Stok ve Sürü'),
+                title: const Text('Sürü Hareketleri ve Stok Sayımı'),
                 actions: const [KaynakTablolariButonu(menuler: ['stokSuru'], baslik: 'Stok ve Sürü – kaynak tabloları'), TabloGuncelleButonu()],
                 bottom: const TabBar(
                   labelColor: Colors.white,
