@@ -5,7 +5,8 @@
 // yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
-var SE_SURUM_ = 4;  // 4: 11 - Sürü Envanteri klasörü, çiftlik envanter ve ölüm raporları  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
+var SE_SURUM_ = 5;  // 5: XLSX dökümünde tarih hücreleri gün.ay.yıl okunur (ABD biçimi) ve yeni ölüm raporu başlıkları
+// 4: 11 - Sürü Envanteri klasörü, çiftlik envanter ve ölüm raporları  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
 var SE_SURUM_ESKI_ = 2;  // hesap kuralı değişince önbellek yenilenir
 // Kararla kapsam dışı bırakılan dökümler (dosya kimliği → neden). Drive'daki dosyaya dokunulmaz.
 var SE_HARIC_ = {
@@ -73,7 +74,12 @@ function seTablo_(f) {
     if (dn.hata) return { hata: dn.hata };
     var sh = SpreadsheetApp.openById(dn.id).getSheets()[0], r = sh.getLastRow(), c = sh.getLastColumn();
     if (!r || !c) return { hata: 'boş' };
-    d = sh.getRange(1, 1, r, c).getDisplayValues();
+    var rg = sh.getRange(1, 1, r, c), ham = rg.getValues();
+    d = rg.getDisplayValues();
+    // XLSX dökümünden gelen tarihler "a/g/yyyy" (ABD) biçiminde görünür; tarih hücreleri gün.ay.yıl olarak yazılır.
+    for (var i = 0; i < r; i++) for (var j = 0; j < c; j++) {
+      if (ham[i][j] instanceof Date) d[i][j] = Utilities.formatDate(ham[i][j], 'Europe/Istanbul', 'dd.MM.yyyy');
+    }
   }
   return SE_TABLO_ONB_[id] = { d: d };
 }
@@ -283,13 +289,16 @@ function seOlumOzetle_(f) {
   var d = tb.d, bas = -1;
   for (var i = 0; i < Math.min(20, d.length) && bas < 0; i++) {
     var hh = d[i].map(function (x) { return kmKucuk_(x).trim(); });
-    if (hh.some(function (x) { return /^ölüm sebebi$/.test(x); }) && hh.some(function (x) { return /^[çc][ıi]k[ıi][şs] t/.test(x); })) bas = i;
+    if (hh.some(function (x) { return /^ölüm sebebi$/.test(x); }) && hh.some(function (x) { return /^([çc]iftlik )?[çc][ıi]k[ıi][şs] t/.test(x); })) bas = i;
   }
   if (bas < 0) return { hata: 'ölüm raporu başlığı bulunamadı' };
   var h = d[bas].map(function (x) { return kmKucuk_(x).trim(); });
   function j(re) { for (var k = 0; k < h.length; k++) if (re.test(h[k])) return k; return -1; }
-  var c = { kod: j(/^öl\.\s*seb/), neden: j(/^ölüm sebebi$/), tip: j(/^ölüm seb\.?$/), durum: j(/^durum$/), cins: j(/^cins tn/),
-    yas: j(/^yaş/), sigorta: j(/^tarsim t/), cikis: j(/^[çc][ıi]k[ıi][şs] t/), uy: j(/^üy$|^üretim y/), maliyet: j(/^mlyt/) };
+  var c = { kod: j(/^öl\.\s*seb/), neden: j(/^ölüm sebebi$/), tip: j(/^ölüm seb\.?$/), durum: j(/^durum$/), cins: j(/^cins t/),
+    yas: j(/^(hayvan )?yaş/), sigorta: j(/^tarsim t/), cikis: j(/^([çc]iftlik )?[çc][ıi]k[ıi][şs] t/), uy: j(/^üy$|^üretim y/), maliyet: j(/^mlyt|^maliyet t/) };
+  // XLSX dökümü: üç "Ölüm Sebebi" sütunu sırasıyla hareket tanımı (kesim / ölüm), sebep kodu ve sebep adıdır.
+  var oS = []; h.forEach(function (x, k) { if (x === 'ölüm sebebi') oS.push(k); });
+  if (c.kod < 0 && oS.length === 3) { c.tip = oS[0]; c.kod = oS[1]; c.neden = oS[2]; }
   function v(r, k) { return k >= 0 ? String(r[k] || '').trim() : ''; }
   var o = { ciftlik: '', aylar: {}, nedenAd: {}, satir: 0 }, uy = {};
   for (var r = bas + 1; r < d.length; r++) {
