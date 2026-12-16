@@ -28,7 +28,7 @@ function kvkkSutunMu_(dosyaAdi, baslik) {
   return KVKK_DOSYA_SUTUN_.some(function (k) { return k[0].test(dosyaAdi || '') && k[1].test(baslik); });
 }
 var KVKK_SAYFA_ = trDesen_(/personel|organizasyon|şoför|sürücü|kişiler|kisiler|kişi olay|mesaj|iletişim|telefon|ekipler|görevlendirme|roller|cihazlar|bildirimler|^mutabakat$|veteriner_bildirim/i);
-var KVKK_SUTUN_ = trDesen_(/tedarikçi|tedarikci|cari|müşteri|musteri|alıcı|alici|satıcı|unvan|ünvan|firma adı|kullanıcı|kullanici|ad[ıi]?\s*[-\/]?\s*soyad|^ad[ıi]?$|^soyad|isim|personel|çalışan|şoför|sürücü|operatör|operator|^tc\b|t\.c\.|kimlik|telefon|^tel\b|gsm|cep no|iban|plaka|adres|e-?posta|mail|imza|bildiren|onaylayan|teslim alan|teslim eden|kişi/i);
+var KVKK_SUTUN_ = trDesen_(/tedarikçi|tedarikci|cari|müşteri|musteri|alıcı|alici|satıcı|unvan|ünvan|firma adı|kullanıcı|kullanici|ad[ıi]?\s*[-\/]?\s*soyad|^ad[ıi]?$|^soyad|isim|personel|çalışan|şoför|sürücü|operatör|operator|^tc\b|t\.c\.|kimlik|telefon|^tel\b|gsm|cep no|iban|plaka|adres|e-?posta|mail|imza|bildiren|onaylayan|teslim alan|teslim eden|yaratan|değiştiren|degistiren|kişi/i);
 
 // KVKK – ücret / personel satırları: kişi bazında ücret bilgisi uygulamaya gitmez. Satır metninde ücret, maaş, kıdem
 // gibi ifadeler geçen satırlar ile ">> PERSONEL GİDERLERİ" başlığı altındaki satırların tutarları maskelenir
