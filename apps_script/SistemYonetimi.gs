@@ -240,16 +240,16 @@ var ZI_ISLER_ = [
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
     fn: function () { var r = kmTara_(true); return (r && r.mesaj) || 'Tamamlandı.'; } },
-  { anahtar: 'kapanis', ad: 'ESK ay kapanışı', zaman: 'Her gün 07:00',
-    aciklama: 'Kapanan ayın ESK_Aylık satırını maliyet tablosu, ölüm listesi, sap balyası tüketimi ve Esk çalışma dosyasından yazar; tahmini satırları kaynak değiştikçe günceller. Gerçekleşen (resmi) satırlara dokunmaz.',
+  { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
+    aciklama: 'Kapanan ayın ESK_Aylık satırını (maliyet tablosu, ölüm listesi, sap balyası, Esk çalışma) yazar; Şekersüt ve Pangev şube raporlarının aylık özetini (sürü, süt, kesim, ölüm, doğum) Bilgi Bankası\'na işler. Kaynak değiştikçe günceller; gerçekleşen (resmi) ESK satırlarına dokunmaz.',
     kur: [{ gun: 7 }],
-    fn: function () { return akEskKapanis_(); } }
+    fn: function () { return akEskKapanis_() + ' ' + akIsletmeKapanis_(); } }
 ];
 
 // Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
 var ZI_CLAUDE_ = [
   { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 06:53 (gerektiğinde elle)',
-    ne: 'Drive\'daki yeni ve değişen belgeleri (PDF faturalar, faaliyet raporları, ilk kez gelen dosyalar) inceleyip ESK_Bilgi, Bilgi Bankası kapanan ay özetleri ve Dersler sayfasına işler; ESK_Aylık satırını faturayla teyit eder.',
+    ne: 'Drive\'daki yeni ve değişen belgeleri (PDF faturalar, faaliyet raporları, ilk kez gelen dosyalar) inceleyip ESK_Bilgi, Bilgi Bankası\'ndaki diğer kapanan ay özetleri (Aslım, sürü hareketleri, stok sayımı) ve Dersler sayfasına işler; ESK_Aylık satırını faturayla teyit eder.',
     durum: 'Farklı yapıdaki belgelerin yorumlanmasını gerektirdiğinden Claude\'a bağlıdır. ESK_Aylık ay kapanışı uygulama sunucusundadır ("ESK ay kapanışı" işi). Elle çalıştırmak için Claude\'a "Drive eşitlemeyi şimdi çalıştır" yazılması yeterlidir.' }
 ];
 
