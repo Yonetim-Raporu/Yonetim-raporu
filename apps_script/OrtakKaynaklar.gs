@@ -382,15 +382,27 @@ function okDuranVarlik_() {
   return dosyalar;
 }
 
+// 16.12.2026: SAP duran varlık listesi (Aktfl.trh., Küm.SA değeri, Küm.amrt, Dft.dğr., İş Alanı) ve muhasebe sabit kıymet listesi
+// (İsmi, Muh.Kodu, Alış Bedeli, Devr.birik.amort, Kalan değer) başlıkları da tanınır.
 var OK_DV_ALAN_ = {
-  tanim: /DURAN VARLIK TANIM|VARLIK ADI|TANIM|AÇIKLAMA|MALZEME ADI|CİNSİ/,
-  sinif: /SINIF|GRUP|HESAP ADI/,
-  tarih: /AKTİF|EDİNİM TARİHİ|ALIŞ TARİHİ|KAYIT TARİHİ|ALIM TARİHİ/,
-  maliyet: /EDİNİM DEĞERİ|MALİYET|AHD|ALIŞ BEDELİ|TUTAR/,
-  birikmis: /BİRİKMİŞ|AMORTİSMAN/,
-  net: /DEFTER DEĞERİ|NET DEĞER|KALAN DEĞER/,
+  tanim: /DURAN VARLIK TANIM|VARLIK ADI|TANIM|AÇIKLAMA|MALZEME ADI|^İSMİ$|CİNSİ/,
+  sinif: /SINIF|GRUP|HESAP ADI|MUH\.? ?KODU/,
+  tarih: /AKTİF|AKTFL|EDİNİM TARİHİ|ALIŞ TARİHİ|KAYIT TARİHİ|ALIM TARİHİ/,
+  maliyet: /EDİNİM DEĞERİ|MALİYET|AHD|ALIŞ BEDELİ|SA DEĞER|TUTAR/,
+  birikmis: /BİRİKMİŞ|AMORTİSMAN|BİRİK|AMRT/,
+  net: /DEFTER DEĞERİ|DFT\.? ?DĞR|NET DEĞER|KALAN DEĞER/,
   yer: /ÜRETİM YERİ|MASRAF YERİ|LOKASYON|BULUNDUĞU YER|İŞLETME|ÇİFTLİK/
 };
+// SAP iş alanı → çiftlik (diğer iş alanları – fabrika, lojistik, bölge müdürlükleri – Tarım ve Hayvancılık kapsamı dışında).
+var OK_DV_IS_ALANI_ = { '1604': 'Taşağıl', '1605': 'Aslım', '1611': 'Tarımsal Faaliyet', '1613': 'Şekersüt', '1614': 'Pan-Gev' };
+// Tek Düzen Hesap Planı duran varlık hesapları (sınıf kodu ilk üç hane).
+var OK_DV_HESAP_ = { '250': 'Arazi ve arsalar', '251': 'Yeraltı ve yerüstü düzenleri', '252': 'Binalar', '253': 'Tesis, makine ve cihazlar',
+  '254': 'Taşıtlar', '255': 'Demirbaşlar', '256': 'Diğer maddi duran varlıklar', '258': 'Yapılmakta olan yatırımlar', '260': 'Haklar',
+  '264': 'Özel maliyetler', '267': 'Diğer maddi olmayan duran varlıklar' };
+function okDvSinif_(v) {
+  var t = String(v || '').trim(), k = t.replace(/\D/g, '').replace(/^0+/, '').slice(0, 3);
+  return k.length === 3 && OK_DV_HESAP_[k] ? k + ' ' + OK_DV_HESAP_[k] : t || 'Belirtilmemiş';
+}
 var OK_MAKINE_ = /TRAKTÖR|BİÇERDÖVER|RÖMORK|PULLUK|KAMYON|MANİTOU|MANITOU|YÜKLEYİCİ|KEPÇE|FORKLİFT|MİKSER|PİVOT|POMPA|EKİM MAKİNE|MİBZER|İLAÇLAMA|PÜLVERİZATÖR|BALYA|SİLAJ|RAKIM|DİSKARO|KAZAYAĞI|TIRMIK|ROTAVATÖR|GÜBRE SERPME|JENERATÖR|SAĞIM|TANK/;
 
 function okDuranVarlikAyristir_(t) {
@@ -402,25 +414,31 @@ function okDuranVarlikAyristir_(t) {
       Object.keys(OK_DV_ALAN_).forEach(function (k) { if (okSutun_(d[r], OK_DV_ALAN_[k]) >= 0) isabet++; });
       if (isabet > en) { en = isabet; bs = r; }
     }
+    if (d.slice(0, 20).some(function (x) { return okSutun_(x, /TOPLAM STOK/) >= 0; })) { o.sayfalar.push({ ad: ad, durum: 'stok listesi; duran varlık listesi değil' }); return; }
     if (en < 3) { o.sayfalar.push({ ad: ad, durum: 'başlık satırı bulunamadı' }); return; }
     var c = {};
-    Object.keys(OK_DV_ALAN_).forEach(function (k) { c[k] = okSutun_(d[bs], OK_DV_ALAN_[k], k === 'maliyet' ? /BİRİKMİŞ|AMORTİSMAN|NET/ : null); });
+    Object.keys(OK_DV_ALAN_).forEach(function (k) {
+      c[k] = okSutun_(d[bs], OK_DV_ALAN_[k], k === 'maliyet' ? /BİRİKMİŞ|AMORTİSMAN|NET/ : k === 'tanim' ? /DÖVİZ/ : null);
+    });
+    var isA = okSutun_(d[bs], /^İŞ ALANI$/), haric = 0;
     var say = 0;
     for (var r2 = bs + 1; r2 < d.length; r2++) {
       var tanim = c.tanim >= 0 ? kvkkHucre_(String(d[r2][c.tanim] || '').trim()) : '';
       if (!tanim) continue;
+      var yerKod = isA >= 0 ? String(d[r2][isA] || '').trim() : '';
+      if (isA >= 0 && !OK_DV_IS_ALANI_[yerKod]) { haric++; continue; }
       say++;
-      var sinif = c.sinif >= 0 ? String(d[r2][c.sinif] || '').trim() || 'Belirtilmemiş' : 'Belirtilmemiş';
+      var sinif = c.sinif >= 0 ? okDvSinif_(d[r2][c.sinif]) : 'Belirtilmemiş';
       var mal = c.maliyet >= 0 ? okSayi_(d[r2][c.maliyet]) : null, net = c.net >= 0 ? okSayi_(d[r2][c.net]) : null;
       var s = sn[sinif] || (sn[sinif] = { sinif: sinif, adet: 0, maliyet: 0, net: 0 });
       s.adet++; s.maliyet += mal || 0; s.net += net || 0;
       if (OK_MAKINE_.test(okBuyuk_(tanim))) {
         o.makineler.push({ tanim: tanim, sinif: sinif, tarih: c.tarih >= 0 ? okTarih_(d[r2][c.tarih]) || String(d[r2][c.tarih] || '').trim() : '',
-          maliyet: mal, net: net, yer: c.yer >= 0 ? kvkkHucre_(String(d[r2][c.yer] || '').trim()) : '' });
+          maliyet: mal, net: net, yer: isA >= 0 ? OK_DV_IS_ALANI_[yerKod] : c.yer >= 0 ? kvkkHucre_(String(d[r2][c.yer] || '').trim()) : '' });
       }
     }
     o.satirSayisi += say;
-    o.sayfalar.push({ ad: ad, durum: say + ' kayıt' });
+    o.sayfalar.push({ ad: ad, durum: say + ' kayıt' + (haric ? ' (' + haric + ' kayıt çiftlik dışı iş alanı, alınmadı)' : '') });
   });
   o.siniflar = Object.keys(sn).map(function (k) { return sn[k]; }).sort(function (a, b) { return b.adet - a.adet; });
   return o;
