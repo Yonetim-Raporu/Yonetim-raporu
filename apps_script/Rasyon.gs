@@ -534,17 +534,9 @@ function rsAyDetay_(ciftlik, yil, ay, tur) {
   return a ? { ok: true, ay: a } : { ok: false, hata: 'Bu ay için rasyon bulunamadı; listeyi yenileyin.' };
 }
 
-/** Her sabah 05:00 rasyon, 05:15 sürü envanteri özetleri hazırlanır (ekran açılışta dosya okumaz). */
-function rsGunlukKur_() {
-  var t = ScriptApp.getProjectTriggers().map(function (x) { return x.getHandlerFunction(); });
-  // Rasyon ve yem tüketimi dosyaları günde üç kez okunur (05:00, 12:00, 17:00); yalnızca değişen dosyalar yeniden okunur.
-  var rsSay = t.filter(function (h) { return h === 'rsGunluk_'; }).length;
-  if (rsSay !== 3) {
-    ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'rsGunluk_') ScriptApp.deleteTrigger(x); });
-    [5, 12, 17].forEach(function (h) { ScriptApp.newTrigger('rsGunluk_').timeBased().everyDays(1).atHour(h).nearMinute(0).create(); });
-  }
-  if (t.indexOf('seGunluk_') < 0) ScriptApp.newTrigger('seGunluk_').timeBased().everyDays(1).atHour(5).nearMinute(15).create();
-}
+/** Rasyon (05:00, 12:00, 17:00) ve sürü envanteri (05:15) işleri Zamanlanmış İşler'den (SistemYonetimi.gs) çalışır.
+ *  Eski sürümde burada kurulan rsGunluk_ / seGunluk_ tetikleyicileri tetikleyici sınırını (20) aşırıyordu; artık kurulmaz. */
+function rsGunlukKur_() {}
 function rsGunluk_() { var r = rsListe_(false); if (r.eksik) rsArkaBaslat_(false); }
 function seGunluk_() { seListe_(false); }
 
