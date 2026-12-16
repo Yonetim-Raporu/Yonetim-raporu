@@ -240,6 +240,10 @@ var ZI_ISLER_ = [
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
     fn: function () { var r = kmTara_(true); return (r && r.mesaj) || 'Tamamlandı.'; } },
+  { anahtar: 'satis', ad: 'Süt satış faturaları', zaman: 'Her gün 06:00',
+    aciklama: 'ÇİFTLİKLER SATIŞ › SÜT SATIŞI klasöründeki yeni e-fatura PDF\'lerini okur; Şekersüt ve Pan-Gev için aylık satılan süt, teslim ve fiyat farkı faturalarından aylık satış fiyatını çıkarır. Alıcı bilgisi kaydedilmez.',
+    kur: [{ gun: 6 }],
+    fn: function () { return sfGuncelle_(); } },
   { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
     aciklama: 'Kapanan ayın ESK_Aylık satırını (maliyet tablosu, ölüm listesi, sap balyası, Esk çalışma) yazar; Şekersüt ve Pangev şube raporlarının aylık özetini (sürü, süt, kesim, ölüm, doğum) Bilgi Bankası\'na işler. Kaynak değiştikçe günceller; gerçekleşen (resmi) ESK satırlarına dokunmaz.',
     kur: [{ gun: 7 }],
@@ -272,6 +276,7 @@ function zi_surum(e) { ziCalistir_('surum', e); }
 function zi_mm60(e) { ziCalistir_('mm60', e); }
 function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
+function zi_satis(e) { ziCalistir_('satis', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
 function ziCalistir_(anahtar, e, elle) {
