@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# Art arda iki birleştirmede derlemeler sırayla çalışır; böylece en son sürüm her zaman en son koddan derlenir.
+concurrency:
+  group: apk-derle
+  cancel-in-progress: false
+
 env:
   # İmza anahtarının şifresi: Settings → Secrets and variables → Actions
   YONETIM_KEYSTORE_PASSWORD: ${{ secrets.YONETIM_KEYSTORE_PASSWORD }}

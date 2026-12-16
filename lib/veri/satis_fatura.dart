@@ -74,9 +74,19 @@ class SutSatisFaturalari {
   final List<UrunSatisAy> urunler;
   final int okunamadiUrun;
 
+  static String? _sonMetin;
+  static SutSatisFaturalari? _son;
+
+  /// Dosya değişmedikçe önceki çözümleme kullanılır.
   static SutSatisFaturalari? yukle() {
     final m = UygulamaDosyalari.metin('satis_fatura');
     if (m == null) return null;
+    if (identical(m, _sonMetin)) return _son;
+    _sonMetin = m;
+    return _son = _coz(m);
+  }
+
+  static SutSatisFaturalari? _coz(String m) {
     try {
       final j = jsonDecode(m) as Map<String, dynamic>;
       return SutSatisFaturalari([

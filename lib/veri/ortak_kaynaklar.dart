@@ -8,15 +8,24 @@ class OrtakKaynaklar {
   OrtakKaynaklar._(this._j);
   final Map<String, dynamic> _j;
 
+  /// Son çözümlenen metin ve sonucu: dosya değişmedikçe büyük JSON her ekran çiziminde yeniden çözümlenmez.
+  static String? _sonMetin;
+  static OrtakKaynaklar? _son;
+
   static OrtakKaynaklar? yukle() {
     final m = UygulamaDosyalari.metin('ortak_kaynaklar');
     if (m == null) return null;
+    if (identical(m, _sonMetin)) return _son;
+    OrtakKaynaklar? o;
     try {
       final j = jsonDecode(m);
-      return j is Map<String, dynamic> ? OrtakKaynaklar._(j) : null;
+      o = j is Map<String, dynamic> ? OrtakKaynaklar._(j) : null;
     } catch (_) {
-      return null;
+      o = null;
     }
+    _sonMetin = m;
+    _son = o;
+    return o;
   }
 
   /// Sunucunun son okuma zamanı ("2026-12-16T06:30").
@@ -51,10 +60,15 @@ class ToprakAnalizi {
   /// (ad, değer, birim, değerlendirme)
   final List<(String, double?, String, String)> degerler;
 
+  static OrtakKaynaklar? _kaynak;
+  static List<ToprakAnalizi> _liste = const [];
+
   static List<ToprakAnalizi> hepsi([OrtakKaynaklar? k]) {
     final v = k ?? OrtakKaynaklar.yukle();
     if (v == null) return const [];
-    return [
+    if (identical(v, _kaynak)) return _liste;
+    _kaynak = v;
+    return _liste = [
       for (final x in haritalar(v.bolum('analizler')['toprak']))
         ToprakAnalizi(
           tarih: metinAl(x['tarih']),
