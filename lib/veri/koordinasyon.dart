@@ -331,19 +331,24 @@ List<Olgu> suruOlgulari(SuruEnvanteri s) {
     if (o == null || o.tarih!.isBefore(t)) son[k] = d;
   }
   // Sonraki tam dökümden geri hesaplanan ay sonu mevcudu varsa o esas alınır (en yeni döküm).
-  final geri = <String, SuruDokumu>{};
+  final geri = <String, (SuruDokumu, ({DateTime tarih, int toplam, int nakil}))>{};
   for (final d in s.dokumler) {
-    final t = d.aySonuTarih, c = koordinasyonCiftligi(d.ciftlik);
-    if (t == null || c == null || d.tarih == null || (d.aySonuToplam ?? 0) <= 0) continue;
-    final k = '$c|${t.year}|${t.month}';
-    final o = geri[k];
-    if (o == null || o.tarih!.isBefore(d.tarih!)) geri[k] = d;
+    final c = koordinasyonCiftligi(d.ciftlik);
+    if (c == null || d.tarih == null) continue;
+    for (final a in d.aySonu) {
+      if (a.toplam <= 0) continue;
+      final k = '$c|${a.tarih.year}|${a.tarih.month}';
+      final o = geri[k];
+      if (o == null || o.$1.tarih!.isBefore(d.tarih!)) geri[k] = (d, a);
+    }
   }
   for (final k in {...son.keys, ...geri.keys}) {
     final p = k.split('|'), g = geri[k], d = son[k];
     if (g != null) {
-      l.add(Olgu(G.hayvan, p[0], int.parse(p[1]), int.parse(p[2]), g.aySonuToplam!.toDouble(), Bolum.suruEnvanteri,
-          not: 'SAP dökümü ${tarihKisa(g.tarih!)} – giriş / çıkış tarihlerinden ${tarihKisa(g.aySonuTarih!)} mevcudu'));
+      final (gd, a) = g;
+      l.add(Olgu(G.hayvan, p[0], int.parse(p[1]), int.parse(p[2]), a.toplam.toDouble(), Bolum.suruEnvanteri,
+          not: 'SAP dökümü ${tarihKisa(gd.tarih!)} – giriş / çıkış tarihlerinden ${tarihKisa(a.tarih)} mevcudu'
+              '${a.nakil != 0 ? ' (çiftlikler arası nakil düzeltmesi ${a.nakil > 0 ? '−' : '+'}${a.nakil.abs()})' : ''}'));
     } else {
       l.add(Olgu(G.hayvan, p[0], int.parse(p[1]), int.parse(p[2]), d!.toplam.toDouble(), Bolum.suruEnvanteri,
           not: 'SAP dökümü ${tarihKisa(d.tarih!)}'));

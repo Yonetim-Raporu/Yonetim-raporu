@@ -5,7 +5,8 @@
 // yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
-var SE_SURUM_ = 6;  // 6: tam dökümden önceki ay sonunun geri hesabı (aySonu)
+var SE_SURUM_ = 7;  // 7: son üç ay sonunun geri hesabı, çiftlikler arası nakil düzeltmesiyle
+// 6: tam dökümden önceki ay sonunun geri hesabı (aySonu)
 // 5: XLSX dökümünde tarih hücreleri gün.ay.yıl okunur (ABD biçimi) ve yeni ölüm raporu başlıkları
 // 4: 11 - Sürü Envanteri klasörü, çiftlik envanter ve ölüm raporları  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
 var SE_SURUM_ESKI_ = 2;  // hesap kuralı değişince önbellek yenilenir
@@ -201,7 +202,10 @@ function seOzetle_(f) {
   // Ay sonu geri hesabı (16.12.2026): SAP "geçmiş envanter" raporu alındığı günkü sürüden süzülür ve ay sonundan sonra çıkan
   // hayvanları içermez. Tam dökümdeki giriş / çıkış tarihlerinden, dökümden önceki son ay sonunun mevcudu hesaplanır.
   // "… geçmiş envanter raporu" dökümleri çıkan hayvanları içermediği için geri hesapta kullanılmaz.
-  var ayS = !gecmis && tarih && s.cikis >= 0 && !/ge[çc]mi[şs]/.test(kmKucuk_(f.getName())) ? new Date(tarih.getFullYear(), tarih.getMonth(), 0) : null, aySonuN = 0;
+  // Dökümden önceki son üç ay sonu hesaplanır; çiftlikler arası nakil düzeltmesi seListe_'de şube günlük raporlarından yapılır.
+  var aySl = !gecmis && tarih && s.cikis >= 0 && !/ge[çc]mi[şs]/.test(kmKucuk_(f.getName()))
+    ? [1, 2, 3].map(function (k) { return new Date(tarih.getFullYear(), tarih.getMonth() - k + 1, 0); }) : [];
+  var aySonuN = aySl.map(function () { return 0; });
   var o = { toplam: 0, cins: {}, irk: {}, cinsiyet: {}, durum: {}, mensei: {}, rasyon: {}, yas: {}, cinsYas: {}, capraz: {}, cinsRasyon: {},
     deger: 0, degerCins: {}, maliyet: {}, duranVarlik: 0, girisAy: 0, girisKg: 0, dogumAy: 0, cikis: 0, cikisCins: {}, olum: {}, satisKg: 0, uretimYeri: {} };
   function v(satir, j) { return j >= 0 ? String(satir[j] || '').trim() : ''; }
@@ -211,9 +215,11 @@ function seOzetle_(f) {
     cins = cins.toLocaleUpperCase('tr-TR');
     seEkle_(o.uretimYeri, v(satir, s.uretimYeri) || '—');
     var cik = seTarih_(v(satir, s.cikis)), dk = v(satir, s.durum).toLocaleUpperCase('tr-TR');
-    if (ayS) {
+    if (aySl.length) {
       var gb = seTarih_(v(satir, s.giris)) || seTarih_(v(satir, s.dogum));
-      if (!(gb && gb > ayS) && !(cik && cik <= ayS) && !(!cik && (dk === 'KS' || dk === 'OL' || dk === 'IM'))) aySonuN++;
+      aySl.forEach(function (ayS, k) {
+        if (!(gb && gb > ayS) && !(cik && cik <= ayS) && !(!cik && (dk === 'KS' || dk === 'OL' || dk === 'IM'))) aySonuN[k]++;
+      });
     }
     if (gecmis) {
       // Aylık hareket: doğan (DG) doğum tarihinde, diğerleri giriş tarihinde girer; kesim / ölüm / imha çıkış tarihinde çıkar.
@@ -255,7 +261,7 @@ function seOzetle_(f) {
   o.ciftlik = seCiftlik_(kod, f.getName());
   o.tarih = seGun_(tarih);
   if (gecmis) { o.gecmis = true; o.aylik = aylik; o.tur2 = 'envanter'; }
-  if (ayS) o.aySonu = { tarih: seGun_(ayS), toplam: aySonuN };
+  if (aySl.length) o.aySonu = aySl.map(function (ayS, k) { return { tarih: seGun_(ayS), toplam: aySonuN[k] }; });
   delete o.uretimYeri;
   o.deger = Math.round(o.deger * 100) / 100;
   Object.keys(o.degerCins).forEach(function (k) { o.degerCins[k] = Math.round(o.degerCins[k] * 100) / 100; });
@@ -383,12 +389,16 @@ function seListe_(yeniden) {
   // Aylık canlı hayvan sayım tutanakları (SayimTutanagi.gs; yalnızca sayılar).
   var sayim = {};
   try { sayim = stOzet_(); } catch (e) { hatalar.push({ ad: 'Sayım tutanakları', hata: String(e).slice(0, 200) }); }
-  // Ay sonu geri hesabı, aradaki günlerde çiftlikler arası nakil varsa kullanılmaz (nakille gelen hayvanın giriş tarihi eski çiftliğindeki
-  // giriş tarihidir; geri hesap onu ay sonunda da mevcut sayardı).
+  // Ay sonu geri hesabında çiftlikler arası nakil düzeltmesi: nakille gelen hayvan alan çiftliğin dökümünde eski giriş tarihiyle görünür,
+  // gönderen çiftliğin dökümünde hiç görünmez. Ay sonundan döküm ayına kadarki nakiller (şube günlük raporları) geri alınır.
   l.forEach(function (x) {
-    if (!x.aySonu) return;
-    var g = (gunluk[x.ciftlik] || {})[String(x.tarih).slice(0, 7)] || {};
-    if (g.nakilGelen || g.nakilGiden) { x.aySonuNot = 'Ay sonu geri hesabı yapılmadı: aynı ay içinde çiftlikler arası nakil var'; delete x.aySonu; }
+    (x.aySonu || []).forEach(function (a) {
+      var g = gunluk[x.ciftlik] || {}, net = 0;
+      Object.keys(g).forEach(function (ay) {
+        if (ay > a.tarih.slice(0, 7) && ay <= String(x.tarih).slice(0, 7)) net += (g[ay].nakilGelen || 0) - (g[ay].nakilGiden || 0);
+      });
+      if (net) { a.toplam -= net; a.nakil = net; }
+    });
   });
   var sonuc = { ok: true, dokumler: l, olum: olum, vetDogum: vet, gunluk: gunluk, sayim: sayim, nedenAd: nedenAd, nedenGrup: SE_NEDEN_GRUP_, hatalar: hatalar, eksik: eksik, dosyaSayisi: dosyalar.length,
     zaman: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy HH:mm') };

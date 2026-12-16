@@ -37,8 +37,7 @@ class SuruDokumu {
     this.aylik = const {},
     this.gecmis = false,
     this.tarihsizCikis = 0,
-    this.aySonuTarih,
-    this.aySonuToplam,
+    this.aySonu = const [],
   });
 
   factory SuruDokumu.json(Map<String, dynamic> j) => SuruDokumu(
@@ -76,17 +75,20 @@ class SuruDokumu {
         },
         gecmis: j['gecmis'] == true,
         tarihsizCikis: (j['tarihsizCikis'] as num?)?.toInt() ?? 0,
-        aySonuTarih: j['aySonu'] is Map ? DateTime.tryParse('${(j['aySonu'] as Map)['tarih'] ?? ''}') : null,
-        aySonuToplam: j['aySonu'] is Map ? ((j['aySonu'] as Map)['toplam'] as num?)?.toInt() : null,
+        aySonu: [
+          for (final a in (j['aySonu'] is List ? j['aySonu'] as List : const []))
+            if (a is Map && DateTime.tryParse('${a['tarih'] ?? ''}') != null && a['toplam'] is num)
+              (tarih: DateTime.parse('${a['tarih']}'), toplam: (a['toplam'] as num).toInt(), nakil: (a['nakil'] as num?)?.toInt() ?? 0),
+        ],
       );
 
   final String ad, ciftlik;
   final DateTime? tarih;
 
-  /// Dökümden önceki son ay sonunun, dökümdeki giriş / çıkış tarihlerinden geri hesaplanan mevcudu (16.12.2026).
+  /// Dökümden önceki son ay sonlarının, dökümdeki giriş / çıkış tarihlerinden geri hesaplanan mevcudu (16.12.2026); nakil:
+  /// şube günlük raporlarına göre aradaki çiftlikler arası net nakil (düzeltme olarak düşülmüştür).
   /// SAP "geçmiş envanter" raporu ay sonundan sonra çıkan hayvanları içermediği için ay sonu varlığında bu değer esas alınır.
-  final DateTime? aySonuTarih;
-  final int? aySonuToplam;
+  final List<({DateTime tarih, int toplam, int nakil})> aySonu;
   final int toplam, duranVarlik, girisAy, dogumAy, cikis;
   final Map<String, double> cins, irk, cinsiyet, durum, mensei, rasyon, yas, degerCins, cikisCins, olum;
   final Map<String, Map<String, double>> cinsYas;

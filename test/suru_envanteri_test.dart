@@ -76,13 +76,14 @@ void main() {
     final v = SuruEnvanteri.json({
       'dokumler': [
         {'ad': 'a', 'ciftlik': 'Şekersüt', 'tarih': '2026-11-30', 'toplam': 1830},
-        {'ad': 'b', 'ciftlik': 'Şekersüt', 'tarih': '2026-12-15', 'toplam': 1830, 'aySonu': {'tarih': '2026-11-30', 'toplam': 1844}},
+        {'ad': 'b', 'ciftlik': 'Şekersüt', 'tarih': '2026-12-15', 'toplam': 1830, 'aySonu': [{'tarih': '2026-11-30', 'toplam': 1844}, {'tarih': '2026-10-31', 'toplam': 1796, 'nakil': 46}]},
       ],
       'hatalar': [],
     });
     final l = suruOlgulari(v).where((o) => o.gosterge == G.hayvan && o.bolum == Bolum.suruEnvanteri).toList();
-    expect(l.length, 1);
-    expect(l.single.deger, 1844);
-    expect(l.single.ay, 11);
+    expect(l.length, 2);
+    expect(l.firstWhere((o) => o.ay == 11).deger, 1844);
+    expect(l.firstWhere((o) => o.ay == 10).deger, 1796);
+    expect(l.firstWhere((o) => o.ay == 10).not, contains('nakil'));
   });
 }
