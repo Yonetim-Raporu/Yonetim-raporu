@@ -14,7 +14,7 @@ var SF_YIL_KLASOR_ = '1HUbmo58hdTfMsP8zU130pDcEFmC6W2I2';   // ÇİFTLİKLER SAT
 var SF_KAYIT_ = 'satis_fatura_kayit.json';                    // dosya kimliği → ayrıştırılmış fatura (metin yok)
 var SF_SONUC_ = 'satis_fatura.json';                          // uygulamanın okuduğu aylık özet
 var SF_PARTI_ = 40;                                           // bir çalışmada en çok okunacak yeni PDF
-var SF_SURUM_ = 2;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
+var SF_SURUM_ = 3;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
 
 /** Zamanlanmış iş: yeni / değişen PDF'leri okur, aylık özeti yazar. Okunacak dosya kalırsa 1 dakika sonra devam eder. */
 function sfGuncelle_() {
