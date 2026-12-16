@@ -392,7 +392,7 @@ function okDuranVarlik_() {
 var OK_DV_ALAN_ = {
   tanim: /DURAN VARLIK TANIM|VARLIK ADI|TANIM|AÇIKLAMA|MALZEME ADI|^İSMİ$|CİNSİ/,
   sinif: /SINIF|GRUP|HESAP ADI|MUH\.? ?KODU/,
-  tarih: /AKTİF|AKTFL|EDİNİM TARİHİ|ALIŞ TARİHİ|KAYIT TARİHİ|ALIM TARİHİ/,
+  tarih: /AKTİFLEŞTİRME TARİHİ|AKTFL|EDİNİM TARİHİ|ALIŞ TARİHİ|KAYIT TARİHİ|ALIM TARİHİ|^TARİH$/,
   maliyet: /EDİNİM DEĞERİ|MALİYET|AHD|ALIŞ BEDELİ|SA DEĞER|TUTAR/,
   birikmis: /BİRİKMİŞ|AMORTİSMAN|BİRİK|AMRT/,
   net: /DEFTER DEĞERİ|DFT\.? ?DĞR|NET DEĞER|KALAN DEĞER/,
@@ -427,6 +427,12 @@ function okDuranVarlikAyristir_(t) {
       c[k] = okSutun_(d[bs], OK_DV_ALAN_[k], k === 'maliyet' ? /BİRİKMİŞ|AMORTİSMAN|NET/ : k === 'tanim' ? /DÖVİZ/ : null);
     });
     var isA = okSutun_(d[bs], /^İŞ ALANI$/), haric = 0;
+    // SAP dökümünde tarihler metin olarak ABD biçiminde (A/G/YYYY) gelebilir: sütunda ikinci kısmı 12'den büyük bir değer varsa sütun A/G kabul edilir.
+    var abd = c.tarih >= 0 && d.slice(bs + 1).some(function (x) { var m = /^\d{1,2}\/(\d{1,2})\/\d{4}$/.exec(String(x[c.tarih] || '').trim()); return m && +m[1] > 12; });
+    var tarihOku = function (v) {
+      var t = String(v || '').trim(), m = abd && /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+      return okTarih_(m ? m[2] + '.' + m[1] + '.' + m[3] : t) || t;
+    };
     var say = 0;
     for (var r2 = bs + 1; r2 < d.length; r2++) {
       var tanim = c.tanim >= 0 ? kvkkHucre_(String(d[r2][c.tanim] || '').trim()) : '';
@@ -439,7 +445,7 @@ function okDuranVarlikAyristir_(t) {
       var s = sn[sinif] || (sn[sinif] = { sinif: sinif, adet: 0, maliyet: 0, net: 0 });
       s.adet++; s.maliyet += mal || 0; s.net += net || 0;
       if (OK_MAKINE_.test(okBuyuk_(tanim))) {
-        o.makineler.push({ tanim: tanim, sinif: sinif, tarih: c.tarih >= 0 ? okTarih_(d[r2][c.tarih]) || String(d[r2][c.tarih] || '').trim() : '',
+        o.makineler.push({ tanim: tanim, sinif: sinif, tarih: c.tarih >= 0 ? tarihOku(d[r2][c.tarih]) : '',
           maliyet: mal, net: net, yer: isA >= 0 ? OK_DV_IS_ALANI_[yerKod] : c.yer >= 0 ? kvkkHucre_(String(d[r2][c.yer] || '').trim()) : '' });
       }
     }
