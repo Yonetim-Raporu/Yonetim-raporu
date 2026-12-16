@@ -231,13 +231,101 @@ function maliKaynakDegerleri_(id) {
   return SpreadsheetApp.openById(dn.id).getSheets()[0].getDataRange().getValues();
 }
 
+// ---- Aylık SAP dökümleri (16.12.2026) ----------------------------------------------------------------------------
+// Ana tablolarda henüz bulunmayan ay için Mali Raporlar klasöründeki aylık dökümler eklenir:
+//  • gelir: adında "gelir" ve ay-yıl geçen dosya (ör. "satış raporu gelir kasım 2026"); sütunlar ana gelir tablosuyla aynıdır.
+//  • gider: adında "gider … Fatura Detayları" ve ay-yıl geçen satıcı kalemleri dökümü (KDV dahil tutar). KDV hariç tutar, ana gider
+//    tablosunda aynı vergi koduna sahip faturaların brüt / net oranıyla hesaplanır; oranı bilinmeyen kodlarda KDV dahil tutar kullanılır.
+// Ana tablo o ayı içerdiğinde aylık döküm atlanır (mükerrer sayılmaz). KVKK: vergi numarası ve satıcı numarası okunmaz.
+function maliAyDosyalari_(tur) {
+  var re = tur === 'gelir' ? /gelir/i : /gider.*fatura detay/i, l = [];
+  var it = DriveApp.getFolderById(MALI_KLASOR_ID).getFiles();
+  while (it.hasNext()) {
+    var f = it.next(), ad = f.getName().toLocaleLowerCase('tr');
+    if (!re.test(ad) || f.getId() === MALI_GELIR_ID_ || f.getId() === MALI_GIDER_ID_ || /\(kopya\)/.test(ad)) continue;
+    for (var a = 0; a < 12; a++) {
+      var m = new RegExp(MALI_AY_[a].toLocaleLowerCase('tr') + '\\s*(\\d{4})').exec(ad);
+      if (m) { l.push({ f: f, yil: +m[1], ay: a + 1 }); break; }
+    }
+  }
+  return l;
+}
+
+/** Ana gider tablosundan vergi kodu → brüt / net oranı (en sık görülen oran; en az 3 fatura). */
+function maliKdvOranlari_(gider) {
+  var b = gider[0].map(maliS_), ib = b.indexOf('Fatura brüt tutarı'), inet = b.indexOf('Tutar'), ik = b.indexOf('KDV'), say = {};
+  if (ib < 0 || inet < 0 || ik < 0) return {};
+  for (var i = 1; i < gider.length; i++) {
+    var br = maliSayi_(gider[i][ib]), n = maliSayi_(gider[i][inet]), k = maliS_(gider[i][ik]);
+    if (!k || !br || !n) continue;
+    var o = (Math.round(br / n * 100) / 100).toFixed(2);
+    (say[k] = say[k] || {})[o] = (say[k][o] || 0) + 1;
+  }
+  var sonuc = {};
+  Object.keys(say).forEach(function (k) {
+    var en = maliEnCok_(say[k]);
+    if (say[k][en] >= 3) sonuc[k] = +en;
+  });
+  return sonuc;
+}
+
+/** Ana tabloya (ilk satır başlık) o ayı içermiyorsa aylık dökümü ekler; notlar'a kaynak bilgisi yazar. */
+function maliAyEkle_(ana, tur, notlar) {
+  var dosyalar = maliAyDosyalari_(tur);
+  if (!dosyalar.length || !ana || !ana.length) return ana;
+  var bas = ana[0].map(maliS_), it = bas.indexOf(tur === 'gelir' ? 'Faturalama tarihi' : 'Kayıt tarihi');
+  if (it < 0 && tur === 'gider') it = bas.indexOf('Belge tarihi');
+  var var_ = {};
+  for (var i = 1; i < ana.length; i++) { var t = maliTarih_(ana[i][it]); if (t) var_[t.getFullYear() * 100 + t.getMonth() + 1] = true; }
+  var oran = tur === 'gider' ? maliKdvOranlari_(ana) : {}, ek = [];
+  dosyalar.forEach(function (d) {
+    var ad = MALI_AY_[d.ay - 1] + ' ' + d.yil;
+    if (var_[d.yil * 100 + d.ay]) { notlar.push([ad + ' ' + tur + ' dökümü', 'atlandı', d.f.getName() + ': ana tablo bu ayı içerdiği için kullanılmadı.']); return; }
+    var v;
+    try { v = maliKaynakDegerleri_(d.f.getId()); } catch (e) { notlar.push([ad + ' ' + tur + ' dökümü', 'okunamadı', d.f.getName() + ': ' + e]); return; }
+    var vb = v[0].map(maliS_), n = 0, top = 0, topBrut = 0, oransiz = 0, oransizTutar = 0;
+    function k(ad2) { return vb.indexOf(ad2); }
+    for (var r = 1; r < v.length; r++) {
+      var x = v[r], satir = bas.map(function () { return ''; });
+      if (tur === 'gelir') {
+        if (!maliS_(x[k('Satış organizasyonu')]) || !maliTarih_(x[k('Faturalama tarihi')])) continue;
+        bas.forEach(function (h, j) { var q = k(h); if (q >= 0) satir[j] = x[q]; });
+        top += maliSayi_(x[k('Matrah')]) || 0;
+      } else {
+        var tar = maliTarih_(x[k('Belge tarihi')]), firma = maliS_(x[k('Satıcı Adı')]);
+        if (!tar || !firma) continue;
+        var brut = -(maliSayi_(x[k('UP cinsinden tutar')]) || 0), kod = maliS_(x[k('Vergi göstergesi')]), o = oran[kod];
+        if (!o) { oransiz++; oransizTutar += brut; }
+        var net = Math.round(brut / (o || 1) * 100) / 100;
+        var esle = { 'Satıcı adı': firma, 'Fatura belgesi no.': x[k('Belge numarası')], 'Referans': x[k('Referans')], 'Belge tarihi': tar,
+          'Kayıt tarihi': x[k('Kayıt tarihi')], 'Fatura brüt tutarı': brut, 'KDV tutarı': Math.round((brut - net) * 100) / 100, 'Tutar': net, 'KDV': kod,
+          'Kısa metin': x[k('Metin')], 'Üretim yeri': maliS_(x[k('İş alanı')]) };
+        bas.forEach(function (h, j) { if (h in esle) satir[j] = esle[h]; });
+        top += net; topBrut += brut;
+      }
+      ek.push(satir); n++;
+    }
+    notlar.push([ad + ' ' + tur + ' dökümü', n + ' kalem',
+      d.f.getName() + ': ' + n + ' kalem, KDV hariç ' + maliMn_(top) + (tur === 'gider' ? ', KDV dahil ' + maliMn_(topBrut) +
+      '. KDV hariç tutar, ana gider tablosundaki aynı vergi kodlu faturaların oranıyla hesaplandı' +
+      (oransiz ? '; oranı bilinmeyen ' + oransiz + ' kalemde (' + maliMn_(oransizTutar) + ') KDV dahil tutar kullanıldı' : '') + '.'
+      : '. Bu dökümde KDV dahil tutar yok; Gelir › "KDV dahil" kartı bu ay için eksik görünür, KDV hariç tutarlar tamdır.'),
+      d.f.getName(), 'https://drive.google.com/file/d/' + d.f.getId() + '/view']);
+  });
+  return ek.length ? ana.concat(ek) : ana;
+}
+
 /** mali_veri.json'u üretir ve Mali Raporlar klasöründeki dosyanın üzerine yazar. */
 function maliUret_() {
   // Yeni yıl dosyası ("Fatura Listesi 2027" …) varsa o yılın faturaları yalnızca oradan alınır.
   var gider = ysFaturaEkle_(maliKaynakDegerleri_(MALI_GIDER_ID_), 'Gider Faturaları', 'Belge tarihi');
   var gelir = ysFaturaEkle_(maliKaynakDegerleri_(MALI_GELIR_ID_), 'Gelir Faturaları', 'Faturalama tarihi');
+  var ayNot = [];
+  gider = maliAyEkle_(gider, 'gider', ayNot);
+  gelir = maliAyEkle_(gelir, 'gelir', ayNot);
   var o = maliUretCekirdek_(gider, gelir, 'https://drive.google.com/file/d/' + MALI_GIDER_ID_ + '/view',
     'https://drive.google.com/file/d/' + MALI_GELIR_ID_ + '/view', Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd'));
+  ayNot.forEach(function (x) { o.kontrol.push(['Bilgi', x[0], x[1], x[2], x[3] || '', x[4] || '', '', '', '', []]); });
   if (!o.fatura.length || !o.gelirGider.gider.length) return { hata: 'Fatura listesi okunamadı; mevcut dosya korunuyor.' };
   var f = maliDosyasi_(), metin = JSON.stringify(o);
   if (f) f.setContent(metin); else DriveApp.getFolderById(MALI_KLASOR_ID).createFile('mali_veri.json', metin, 'application/json');
@@ -263,5 +351,7 @@ function maliHazirla() {
 
 /** Kaynak dosyaların (ana gider, ana gelir ve fatura yıl dosyaları) değişiklik imzası. */
 function maliImza_() {
-  return [MALI_GIDER_ID_, MALI_GELIR_ID_].map(function (id) { return DriveApp.getFileById(id).getLastUpdated().getTime(); }).join('|') + '|' + ysFaturaImza_();
+  var ay = maliAyDosyalari_('gelir').concat(maliAyDosyalari_('gider')).map(function (d) { return d.f.getId() + ':' + d.f.getLastUpdated().getTime(); });
+  return [MALI_GIDER_ID_, MALI_GELIR_ID_].map(function (id) { return DriveApp.getFileById(id).getLastUpdated().getTime(); }).join('|') + '|' + ysFaturaImza_() +
+    '|' + ay.join('|');
 }
