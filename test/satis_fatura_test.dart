@@ -26,4 +26,25 @@ void main() {
     expect(s.okunamadi, 1);
     UygulamaDosyalari.temizle();
   });
+
+  test('süt dışı ürün satışları ürün bazında, en yeni aylar önce', () {
+    UygulamaDosyalari.guncelle({
+      'satis_fatura': jsonEncode({
+        'aylar': [],
+        'urunler': [
+          {'urun': 'HURDA', 'yil': 2026, 'ay': 10, 'miktar': 66750, 'tutar': 941175, 'fiyat': 14.1},
+          {'urun': 'BUĞDAY', 'yil': 2026, 'ay': 7, 'miktar': 1000, 'tutar': 16000, 'fiyat': 16},
+          {'urun': 'BUĞDAY', 'yil': 2026, 'ay': 8, 'miktar': 29660, 'tutar': 496805, 'fiyat': 16.75},
+        ],
+        'okunamadiUrun': 2,
+      }),
+    });
+    final s = SutSatisFaturalari.yukle()!;
+    final u = s.sonUrunAylari();
+    expect(u.keys.toList(), ['BUĞDAY', 'HURDA']);
+    expect(u['BUĞDAY']!.first.ay, 8);
+    expect(u['BUĞDAY']!.first.fiyat, 16.75);
+    expect(s.okunamadiUrun, 2);
+    UygulamaDosyalari.temizle();
+  });
 }
