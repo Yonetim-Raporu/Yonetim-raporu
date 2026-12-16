@@ -44,10 +44,34 @@ class SutSatisAy {
   }
 }
 
+/// Süt dışı bir ürünün (buğday, yonca, patates, hurda …) bir aylık satışı; faturada tarla / işletme yazmadığı için ürün bazında.
+class UrunSatisAy {
+  const UrunSatisAy({required this.urun, required this.yil, required this.ay, required this.miktar, required this.tutar, required this.fiyat});
+  final String urun;
+  final int yil, ay;
+
+  /// kg
+  final double miktar, tutar;
+
+  /// ₺/kg
+  final double? fiyat;
+
+  factory UrunSatisAy.json(Map<String, dynamic> j) => UrunSatisAy(
+        urun: '${j['urun']}',
+        yil: (j['yil'] as num).toInt(),
+        ay: (j['ay'] as num).toInt(),
+        miktar: (j['miktar'] as num?)?.toDouble() ?? 0,
+        tutar: (j['tutar'] as num?)?.toDouble() ?? 0,
+        fiyat: (j['fiyat'] as num?)?.toDouble(),
+      );
+}
+
 class SutSatisFaturalari {
-  const SutSatisFaturalari(this.aylar, {this.okunamadi = 0});
+  const SutSatisFaturalari(this.aylar, {this.okunamadi = 0, this.urunler = const [], this.okunamadiUrun = 0});
   final List<SutSatisAy> aylar;
   final int okunamadi;
+  final List<UrunSatisAy> urunler;
+  final int okunamadiUrun;
 
   static SutSatisFaturalari? yukle() {
     final m = UygulamaDosyalari.metin('satis_fatura');
@@ -57,7 +81,13 @@ class SutSatisFaturalari {
       return SutSatisFaturalari([
         for (final x in (j['aylar'] as List? ?? const []))
           if (x is Map<String, dynamic> && x['fiyat'] is num) SutSatisAy.json(x),
-      ], okunamadi: (j['okunamadi'] as num?)?.toInt() ?? 0);
+      ],
+          okunamadi: (j['okunamadi'] as num?)?.toInt() ?? 0,
+          urunler: [
+            for (final x in (j['urunler'] as List? ?? const []))
+              if (x is Map<String, dynamic>) UrunSatisAy.json(x),
+          ],
+          okunamadiUrun: (j['okunamadiUrun'] as num?)?.toInt() ?? 0);
     } catch (_) {
       return null;
     }
@@ -67,6 +97,19 @@ class SutSatisFaturalari {
   List<SutSatisAy> sonAylar(String ciftlik, {int n = 3}) {
     final l = [for (final a in aylar) if (a.ciftlik == ciftlik) a]..sort((a, b) => (b.yil * 12 + b.ay).compareTo(a.yil * 12 + a.ay));
     return l.take(n).toList();
+  }
+
+  /// Ürün adları (alfabetik) ve her ürünün en yeni [n] ayı (yeniden eskiye).
+  Map<String, List<UrunSatisAy>> sonUrunAylari({int n = 3}) {
+    final m = <String, List<UrunSatisAy>>{};
+    for (final u in urunler) {
+      (m[u.urun] ??= []).add(u);
+    }
+    final adlar = m.keys.toList()..sort();
+    return {
+      for (final a in adlar)
+        a: (m[a]!..sort((x, y) => (y.yil * 12 + y.ay).compareTo(x.yil * 12 + x.ay))).take(n).toList(),
+    };
   }
 }
 

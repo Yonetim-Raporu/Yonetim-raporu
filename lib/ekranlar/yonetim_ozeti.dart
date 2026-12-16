@@ -112,6 +112,7 @@ class _Icerik extends StatelessWidget {
             ]),
           ),
         _SutFiyatPaneli(r: r),
+        const _UrunSatisPaneli(),
         for (final kol in const [Kol.hayvancilik, Kol.ziraat, Kol.esk])
           if (karne.any((k) => k.kol == kol))
             Panel(
@@ -477,6 +478,43 @@ class _SutFiyatPaneli extends StatelessWidget {
           Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('${sf.okunamadi} fatura okunamadı.', style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
+      ]),
+    );
+  }
+}
+
+/// Süt dışı ürün satışları (buğday, yonca, patates, hurda …) – satış faturalarından ürün bazında son 3 ay.
+class _UrunSatisPaneli extends StatelessWidget {
+  const _UrunSatisPaneli();
+
+  @override
+  Widget build(BuildContext context) {
+    final sf = SutSatisFaturalari.yukle();
+    final urunler = sf?.sonUrunAylari() ?? const {};
+    if (urunler.isEmpty) return const SizedBox.shrink();
+    String ad(String u) => u.isEmpty ? u : u[0] + u.substring(1).toLowerCase();
+    return Panel(
+      baslik: 'Ürün satışları – satış faturaları',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('Kaynak: ÇİFTLİKLER SATIŞ e-faturaları (fatura tarihine göre; faturada tarla / işletme bilgisi yer almadığından ürün bazında)',
+            style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        for (final e in urunler.entries) ...[
+          Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 2),
+              child: Text(ad(e.key), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5, color: Renk.yesil))),
+          for (final a in e.value)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                  '${raporAylari[a.ay - 1]} ${a.yil}: ${sayi(a.miktar)} kg · ${sayi(a.tutar)} ₺'
+                  '${a.fiyat != null ? ' · ort. ${sayi(a.fiyat!, ondalik: 2)} ₺/kg' : ''}',
+                  style: const TextStyle(fontSize: 13.5)),
+            ),
+        ],
+        if (sf!.okunamadiUrun > 0)
+          Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('${sf.okunamadiUrun} fatura okunamadı.', style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
       ]),
     );
   }
