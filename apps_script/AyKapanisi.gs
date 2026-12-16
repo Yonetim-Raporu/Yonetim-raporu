@@ -19,6 +19,19 @@ var AK_AYLAR_ = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz
 var AK_KALEMLER_ = ['Gelen hayvan', 'Bakılan hayvan-gün', 'Ort. baş/gün', 'Panagro kesim', 'Dış kesim', 'Ölen',
   'Bakım geliri', 'Kira geliri', 'Sap balyası satışı', 'Sap maliyeti', 'İşletme gideri', 'Kâr/Zarar'];
 
+/** Ay hücresi: sayfa "Ekim 2026" metnini tarihe çevirmiş olabilir (16.12.2026: eşleşmediği için satır her çalışmada yeniden ekleniyordu). */
+function akAyAdi_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return AK_AYLAR_[v.getMonth()] + ' ' + v.getFullYear();
+  return String(v == null ? '' : v).trim();
+}
+
+/** Mali Raporlar gelir verisinden ayın ESK hayvan bakım hizmeti faturası: {hg, tutar} ya da null (fatura teyidi). */
+function akEskFatura_(yil, ay) {
+  var m = maliVeri_(), l = m && m.gelirGider && m.gelirGider.gelir || [], hg = 0, t = 0, n = 0;
+  l.forEach(function (r) { if (r[0] === yil && r[1] === ay && r[3] === 'ESK hayvan bakım hizmeti') { hg += r[6] || 0; t += r[7] || 0; n++; } });
+  return n ? { hg: Math.round(hg), tutar: Math.round(t) } : null;
+}
+
 /** Zamanlanmış iş: önceki iki ayı kapatır. */
 function akEskKapanis_() {
   var bugun = new Date(), y = Number(Utilities.formatDate(bugun, TZ_, 'yyyy')), m = Number(Utilities.formatDate(bugun, TZ_, 'M'));
@@ -37,7 +50,7 @@ function akEskAy_(yil, ay) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.eskAylik);
   if (!sh) return ad + ': ESK_Aylık sayfası yok.';
   var tablo = sh.getDataRange().getValues(), satir = -1;
-  for (var i = 1; i < tablo.length; i++) if (String(tablo[i][0]).trim() === ad) { satir = i; break; }
+  for (var i = 1; i < tablo.length; i++) if (akAyAdi_(tablo[i][0]) === ad) { satir = i; break; }
   var durum = satir >= 0 ? String(tablo[satir][13]).trim() : '';
   if (durum === 'Gerçek') return ad + ': gerçekleşen satır, dokunulmadı.';
 
@@ -48,7 +61,7 @@ function akEskAy_(yil, ay) {
   if (satir < 0) {
     // Önceki ayın satırının altına eklenir (sayfa sırası korunur); bulunamazsa sona.
     var onceki = AK_AYLAR_[(ay + 10) % 12] + ' ' + (ay === 1 ? yil - 1 : yil), yer = -1;
-    for (var j = 1; j < tablo.length; j++) if (String(tablo[j][0]).trim() === onceki) yer = j;
+    for (var j = 1; j < tablo.length; j++) if (akAyAdi_(tablo[j][0]) === onceki) yer = j;
     var yeni = [[ad].concat(h.degerler).concat(['Tahmini', 'Sunucu ay kapanışı (' + tarih + '). ' + h.not])];
     if (yer < 0) sh.appendRow(yeni[0]);
     else { sh.insertRowAfter(yer + 1); sh.getRange(yer + 2, 1, 1, 15).setValues(yeni); }
@@ -62,7 +75,15 @@ function akEskAy_(yil, ay) {
     sh.getRange(satir + 1, j + 2).setValue(v);
     degisen.push(AK_KALEMLER_[j] + ' ' + (e === null ? '–' : e) + ' → ' + v);
   });
-  if (!degisen.length) return ad + ': kaynaklarla aynı, değişiklik yok.';
+  if (!degisen.length) {
+    // Fatura teyidi değerler değişmese de bir kez Not'a eklenir.
+    var teyit = (h.not.match(/(bakım faturayla teyitli[^;.]*|FATURA FARKI[^;.]*)/) || [])[0];
+    if (teyit && String(eski[14] || '').indexOf(teyit) < 0) {
+      sh.getRange(satir + 1, 15).setValue(String(eski[14] || '') + ' | Sunucu ' + tarih + ': ' + teyit + '.');
+      return ad + ': kaynaklarla aynı; ' + teyit + '.';
+    }
+    return ad + ': kaynaklarla aynı, değişiklik yok.';
+  }
   if (durum !== 'Tahmini') sh.getRange(satir + 1, 14).setValue('Tahmini');
   sh.getRange(satir + 1, 15).setValue(String(eski[14] || '') + ' | Sunucu ' + tarih + ': ' + degisen.join(', ') + '. ' + h.not);
   return ad + ': ' + degisen.length + ' kalem güncellendi.';
@@ -100,6 +121,10 @@ function akEskHesap_(yil, ay, tablo) {
     if (ort) { gider = ort.deger; notlar.push('gider ' + ort.aylar + ' gerçekleşen ortalaması (tahmini)'); }
   }
   var kz = bakim !== '' && kira !== '' && gider !== '' ? bakim + kira - gider : '';
+  var fat = akEskFatura_(yil, ay);
+  if (!fat) notlar.push('bakım faturası Mali Raporlar\'da yok (fatura teyidi bekliyor)');
+  else if (bakim !== '' && Math.abs(fat.tutar - bakim) < 1 && Math.abs(fat.hg - m.hayvanGun) < 1) notlar.push('bakım faturayla teyitli (' + fat.hg + ' hayvan-gün, ' + fat.tutar + ' TL)');
+  else notlar.push('FATURA FARKI: fatura ' + fat.hg + ' hayvan-gün / ' + fat.tutar + ' TL, hesap ' + m.hayvanGun + ' / ' + bakim + ' TL');
 
   return {
     degerler: [m.gelen, m.hayvanGun, Math.round(m.hayvanGun / gunSay), m.panagro, m.sehir, olen, bakim, kira, sapSatis, sapMal, gider, kz],
@@ -190,7 +215,7 @@ function akEskBilgi_() {
 function akGercekGiderOrt_(tablo, yil, ay) {
   var hedef = yil * 12 + ay, l = [];
   tablo.slice(1).forEach(function (r) {
-    var p = String(r[0]).trim().split(/\s+/), a = AK_AYLAR_.indexOf(p[0]) + 1, y = Number(p[1]), g = eskTrSayi_(r[11]);
+    var p = akAyAdi_(r[0]).split(/\s+/), a = AK_AYLAR_.indexOf(p[0]) + 1, y = Number(p[1]), g = eskTrSayi_(r[11]);
     if (!a || !y || String(r[13]).trim() !== 'Gerçek' || g === null || y * 12 + a >= hedef) return;
     l.push({ s: y * 12 + a, g: g, ad: AK_AYLAR_[a - 1].slice(0, 3) });
   });
