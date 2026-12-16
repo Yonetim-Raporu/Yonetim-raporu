@@ -98,7 +98,18 @@ function sfAyristir_(t) {
   // Kalemler: "<miktar>LT ... <fiyat>TL % ..." (bir faturada birden çok kalem olabilir)
   var kalem = [], rk = /([\d.]+(?:,\d+)?)\s*LT\b[\s\S]{0,40}?([\d.]+,\d{2})\s*TL\s*%/gi;
   while ((m = rk.exec(t))) kalem.push([sfSayi_(m[1]), sfSayi_(m[2])]);
-  if (!kalem.length) throw new Error('miktar / fiyat bulunamadı');
+  var ara0 = /Ara Toplam\s*(?:TL\s*)?([\d.]+,\d{2})/i.exec(t);
+  if (!kalem.length && ara0) {
+    // Yazı tanıma sütunları farklı sıraya dizdiyse: litre toplamı ve ara toplam yeterli (fiyat = tutar / litre).
+    var rl = /([\d.]+,\d)\s*L\s*T\b/gi, lt = 0;
+    while ((m = rl.exec(t))) lt += sfSayi_(m[1]);
+    if (lt) { var at = sfSayi_(ara0[1]); kalem.push([lt, at / lt]); }
+  }
+  if (!kalem.length) {
+    // Tanı için yalnızca ürün satırı (mal kodu 400669 sonrası) yazılır; alıcı bilgisi içermez.
+    var i = t.indexOf('400669');
+    throw new Error('miktar / fiyat bulunamadı' + (i >= 0 ? ' [' + t.substr(i, 90).replace(/\s+/g, ' ') + ']' : ''));
+  }
   var miktar = 0, tutarK = 0;
   kalem.forEach(function (k) { miktar += k[0]; tutarK += k[0] * k[1]; });
   var ara = /Ara Toplam\s*([\d.]+,\d{2})\s*TL/i.exec(t), tutar = ara ? sfSayi_(ara[1]) : Math.round(tutarK * 100) / 100;
