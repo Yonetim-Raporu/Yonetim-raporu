@@ -1,6 +1,7 @@
 // SayimTutanagi.gs — aylık canlı hayvan sayım tutanakları (Google Dokümanı, adı "SAYIM TUTANAK …").
 // Yalnızca özet tutanaktaki "… canlı hayvan sayımı toplam inek sayısı N adet baş, … Toplam gg.aa.yyyy tarihinde N adet baş
 // hayvan …" cümlesi okunur. Grup tutanakları (küpe listeleri) bu cümleyi içermediği için atlanır.
+// 16.12.2026: metin Drive dışa aktarımıyla alınır (DocumentApp ek izin istiyor); hatalı belge bir sonraki okumada yeniden denenir.
 // KVKK: belge metni saklanmaz; imzalayan personelin adları ve küpe numaraları alınmaz. Yalnızca tarih, çiftlik,
 // grup adı ve baş sayıları kaydedilir. Dosyalara hiçbir şey yazılmaz.
 
@@ -28,6 +29,14 @@ function stDosyalar_() {
     tok = r.nextPageToken;
   } while (tok && ++n < 20);
   return l;
+}
+
+/** Belgenin düz metni (Drive dışa aktarımı; projede zaten verilmiş Drive izniyle, ek Dokümanlar izni gerekmez). */
+function stMetin_(id) {
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '/export?mimeType=text%2Fplain&supportsAllDrives=true',
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Belge metni alınamadı (HTTP ' + r.getResponseCode() + ')');
+  return r.getContentText('UTF-8');
 }
 
 /** Tutanak metninden özet; özet cümlesi yoksa null. */
@@ -58,9 +67,9 @@ function stOzet_() {
   stDosyalar_().forEach(function (x) {
     var id = x[0], imza;
     try { imza = String(DriveApp.getFileById(id).getLastUpdated().getTime()); } catch (e) { return; }
-    if (eski[id] && eski[id].imza === imza) { yeni[id] = eski[id]; return; }
+    if (eski[id] && eski[id].imza === imza && !eski[id].hata) { yeni[id] = eski[id]; return; }
     var o;
-    try { o = stCoz_(DocumentApp.openById(id).getBody().getText()) || { ozetDegil: true }; }
+    try { o = stCoz_(stMetin_(id)) || { ozetDegil: true }; }
     catch (e) { o = { hata: String(e && e.message || e).slice(0, 200) }; }
     o.imza = imza; o.ad = x[1];
     yeni[id] = o;
