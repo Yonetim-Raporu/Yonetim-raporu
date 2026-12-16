@@ -14,6 +14,7 @@ var SF_YIL_KLASOR_ = '1HUbmo58hdTfMsP8zU130pDcEFmC6W2I2';   // ÇİFTLİKLER SAT
 var SF_KAYIT_ = 'satis_fatura_kayit.json';                    // dosya kimliği → ayrıştırılmış fatura (metin yok)
 var SF_SONUC_ = 'satis_fatura.json';                          // uygulamanın okuduğu aylık özet
 var SF_PARTI_ = 40;                                           // bir çalışmada en çok okunacak yeni PDF
+var SF_SURUM_ = 2;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
 
 /** Zamanlanmış iş: yeni / değişen PDF'leri okur, aylık özeti yazar. Okunacak dosya kalırsa 1 dakika sonra devam eder. */
 function sfGuncelle_() {
@@ -21,11 +22,11 @@ function sfGuncelle_() {
   var kayit = kmJsonOku_(SF_KAYIT_, {}), dosyalar = sfPdfler_(), yeni = 0, hata = 0, kalan = 0, bas = Date.now();
   dosyalar.forEach(function (d) {
     var k = kayit[d.id];
-    if (k && k.g === d.g) return;
+    if (k && k.g === d.g && (!k.hata || k.s === SF_SURUM_)) return;
     if (yeni >= SF_PARTI_ || Date.now() - bas > 4 * 60 * 1000) { kalan++; return; }
     yeni++;
     try { kayit[d.id] = { g: d.g, f: sfAyristir_(sfMetin_(d.dosya)) }; }
-    catch (e) { kayit[d.id] = { g: d.g, hata: String(e && e.message || e).slice(0, 200) }; hata++; }
+    catch (e) { kayit[d.id] = { g: d.g, s: SF_SURUM_, hata: String(e && e.message || e).slice(0, 200) }; hata++; }
   });
   var mevcut = {};
   dosyalar.forEach(function (d) { mevcut[d.id] = 1; });
@@ -66,8 +67,12 @@ function sfGez_(k, l) {
 function sfMetin_(f) {
   var gecici = null, kl = kmIcerikKlasoru_().getId(), ad = 'satış faturası (metin – geçici)';
   try {
-    try { gecici = Drive.Files.copy({ name: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [kl] }, f.getId(), { ocrLanguage: 'tr' }); }
-    catch (e) { gecici = Drive.Files.copy({ title: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [{ id: kl }] }, f.getId(), { ocr: true, ocrLanguage: 'tr', convert: true }); }
+    // Faturalar ortak drive'da: supportsAllDrives olmadan API "File not found" döner.
+    try { gecici = Drive.Files.copy({ name: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [kl] }, f.getId(), { ocrLanguage: 'tr', supportsAllDrives: true }); }
+    catch (e) {
+      gecici = Drive.Files.copy({ title: ad, mimeType: MimeType.GOOGLE_DOCS, parents: [{ id: kl }] }, f.getId(),
+        { ocr: true, ocrLanguage: 'tr', convert: true, supportsAllDrives: true, supportsTeamDrives: true });
+    }
     var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + gecici.id + '/export?mimeType=text%2Fplain',
       { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) throw new Error('metne çevrilemedi (HTTP ' + r.getResponseCode() + ')');
