@@ -63,12 +63,17 @@ function okDevam_() { okGuncelle_(); }
 // ---------------------------------------------------------------------------------------------------------------
 // Ortak yardımcılar
 
-/** {sayfa adı: görünen değerler} — dosyanın bütün sayfaları. */
+/** {sayfa adı: görünen değerler} — dosyanın bütün sayfaları.
+ *  Dönüştürülmüş xlsx kopyalarında tarihler ABD biçiminde (A/G/YYYY) görünür; bu hücreler gerçek tarih değerinden gg.aa.yyyy yazılır. */
 function okTablo_(id) {
   var o = {};
   SpreadsheetApp.openById(id).getSheets().forEach(function (sh) {
     var r = sh.getLastRow(), c = sh.getLastColumn();
-    o[sh.getName()] = r && c ? sh.getRange(1, 1, r, c).getDisplayValues() : [];
+    if (!r || !c) { o[sh.getName()] = []; return; }
+    var rg = sh.getRange(1, 1, r, c), g = rg.getDisplayValues(), h = rg.getValues();
+    for (var i = 0; i < g.length; i++) for (var j = 0; j < g[i].length; j++)
+      if (h[i][j] instanceof Date && g[i][j].indexOf('/') >= 0) g[i][j] = Utilities.formatDate(h[i][j], TZ_, 'dd.MM.yyyy');
+    o[sh.getName()] = g;
   });
   return o;
 }
