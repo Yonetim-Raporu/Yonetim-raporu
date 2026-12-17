@@ -48,6 +48,7 @@ class PanelDegeri {
     this.tolerans = 0.01,
     this.ondalik = 0,
     this.bilgi = false,
+    this.altKume = false,
   });
 
   final PanelAlani alan;
@@ -55,6 +56,10 @@ class PanelDegeri {
   /// Bilgi satırı: kaynakların farklı olması beklenir (ör. maliyet bazlı ve piyasa bazlı değerleme); tutarsızlık
   /// aranmaz, fark yalnızca gösterilir.
   final bool bilgi;
+
+  /// Alt küme değeri: satırdaki diğer kaynakların bir parçasıdır (ör. rasyona tabi hayvanlar, toplam hayvan
+  /// varlığının bir kısmıdır). Diğerlerinden az olması beklenir; yalnızca fazla olması tutarsızlıktır.
+  final bool altKume;
   final String gosterge, birim, ciftlik, kalem, kaynak, not;
   final int yil, ay;
   final double deger, tolerans;
@@ -100,7 +105,17 @@ class PanelSatiri {
   }
 
   bool get karsilastirilir => degerler.length >= 2;
-  bool get tutarsiz => karsilastirilir && !bilgi && (tolerans == 0 ? enBuyuk != enKucuk : farkOrani > tolerans);
+  bool get tutarsiz {
+    if (!karsilastirilir || bilgi) return false;
+    final alt = degerler.where((d) => d.altKume).toList();
+    if (alt.isNotEmpty) {
+      final digerleri = degerler.where((d) => !d.altKume).map((d) => d.deger).toList();
+      if (digerleri.isEmpty) return false;
+      final ust = digerleri.reduce((a, b) => a > b ? a : b);
+      return alt.any((d) => d.deger > ust * (1 + tolerans));
+    }
+    return tolerans == 0 ? enBuyuk != enKucuk : farkOrani > tolerans;
+  }
 
   /// Bilinen olası farklılık nedeni (kararı kullanıcıya bırakan açıklama).
   String get olasiNeden => panelOlasiNeden(gosterge, kalem, [for (final d in degerler) d.kaynak]);
@@ -116,6 +131,10 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
   if (gosterge == 'Toplam gelir') {
     return 'Gelir tablosu 602-Diğer gelirleri (destek, sigorta vb.) ve grup içi satışları da içerir; Mali Raporlar '
         'yalnızca kesilen satış faturalarını. Fatura ile muhasebe kaydı farklı aylara düşmüş olabilir.';
+  }
+  if (gosterge == rasyonaTabiHayvan) {
+    return 'Rasyon yalnızca rasyonla beslenen grupları sayar; sütle beslenen buzağılar, revirdeki ve ayrı grubu olmayan '
+        'hayvanlar hayvan varlığında yer alır. Rasyon sayısının hayvan varlığını aşması rasyon dosyasının güncel olmadığını gösterir.';
   }
   if (gosterge == 'Ekim alanı' && kaynaklar.contains('ÇKS beyanı')) {
     return 'ÇKS beyanı tapu parseli bazındadır; işletme dosyaları fiilen ekilen alanı gösterir.';
@@ -137,7 +156,7 @@ class BirlesikPanel {
         final o = l[i];
         l[i] = PanelDegeri(alan: o.alan, gosterge: o.gosterge, birim: o.birim, ciftlik: o.ciftlik, yil: o.yil, ay: o.ay,
             kaynak: o.kaynak, deger: o.deger + d.deger, kalem: o.kalem, not: o.not, tolerans: o.tolerans, ondalik: o.ondalik,
-            bilgi: o.bilgi);
+            bilgi: o.bilgi, altKume: o.altKume);
       }
     }
     satirlar = [for (final l in g.values) PanelSatiri(l)]
@@ -258,9 +277,41 @@ double? _tonaj(Object? x) {
 /// Ortak Veri Merkezi'nin (hayvancılık) olguları. Tutar (₺) göstergeleri Mali alanına alınır. Maliyet Takip
 /// tablosundaki hayvan sayısı ay ortalaması olduğundan ay sonu varlığıyla değil, Sürü Hareketleri'nin ay
 /// ortalamasıyla karşılaştırılır.
+const rasyonaTabiHayvan = 'Rasyona tabi hayvan';
+
 List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m) {
   final l = <PanelDegeri>[];
+  // Rasyon dosyasındaki hayvan sayısı toplam varlığın alt kümesidir: ayrı göstergede, ay sonu varlıkla yan yana.
+  final rasyon = [for (final o in m.olgular) if (o.gosterge == G.hayvan && o.bolum == Bolum.rasyonYem) o];
+  double? rasyonDegeri(String c, int y, int a) {
+    for (final o in rasyon) {
+      if (o.ciftlik == c && o.yil == y && o.ay == a) return o.deger;
+    }
+    return null;
+  }
+
+  for (final o in rasyon) {
+    // Son üç ay aynı toplam: dosyadaki grup sayıları güncellenmemiş olabilir.
+    var ayni = true;
+    for (var k = 1; k <= 2; k++) {
+      final t = DateTime(o.yil, o.ay - k);
+      if (rasyonDegeri(o.ciftlik, t.year, t.month) != o.deger) ayni = false;
+    }
+    l.add(PanelDegeri(
+        alan: PanelAlani.hayvancilik,
+        gosterge: rasyonaTabiHayvan,
+        birim: 'baş',
+        ciftlik: o.ciftlik,
+        yil: o.yil,
+        ay: o.ay,
+        kaynak: o.bolum.ad,
+        deger: o.deger,
+        not: ayni ? '${o.not} · Son üç ayda aynı: rasyon dosyası güncellenmemiş olabilir' : o.not,
+        tolerans: 0.03,
+        altKume: true));
+  }
   for (final o in m.olgular) {
+    if (o.gosterge == G.hayvan && o.bolum == Bolum.rasyonYem) continue;
     final g = gostergeTanimi(o.gosterge);
     final ortalama = o.gosterge == G.hayvan && o.bolum == Bolum.maliyetTakip;
     l.add(PanelDegeri(
@@ -275,6 +326,19 @@ List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m) {
         not: o.not,
         tolerans: ortalama ? 0.01 : g.tolerans,
         ondalik: g.ondalik));
+    if (o.gosterge == G.hayvan && !ortalama && rasyonDegeri(o.ciftlik, o.yil, o.ay) != null) {
+      l.add(PanelDegeri(
+          alan: PanelAlani.hayvancilik,
+          gosterge: rasyonaTabiHayvan,
+          birim: 'baş',
+          ciftlik: o.ciftlik,
+          yil: o.yil,
+          ay: o.ay,
+          kaynak: o.bolum.ad,
+          deger: o.deger,
+          not: 'Toplam hayvan varlığı (ay sonu)',
+          tolerans: 0.03));
+    }
   }
   return l;
 }

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/servis/birlesik_panel_servisi.dart';
 import 'package:yonetim_raporu/veri/birlesik_panel.dart';
 import 'package:yonetim_raporu/veri/denge.dart';
+import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/mb51_ozet.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
@@ -302,5 +303,21 @@ void main() {
     final subat = p.satirlar.firstWhere((x) => x.ciftlik == 'Tarımsal Alan' && x.ay == 2);
     expect(subat.tutarsiz, isTrue);
     expect(subat.olasiNeden, contains('602'));
+  });
+
+  test('Rasyona tabi hayvan: alt küme, yalnızca varlığı aşarsa tutarsız', () {
+    final m = OrtakVeriMerkezi([
+      for (final a in [10, 11, 12]) Olgu(G.hayvan, 'Pan-Gev', 2026, a, 439, Bolum.rasyonYem),
+      Olgu(G.hayvan, 'Pan-Gev', 2026, 12, 251, Bolum.suruEnvanteri),
+      Olgu(G.hayvan, 'Şekersüt', 2026, 12, 1624, Bolum.rasyonYem),
+      Olgu(G.hayvan, 'Şekersüt', 2026, 12, 1842, Bolum.suruEnvanteri),
+    ]);
+    final p = BirlesikPanel(merkezDegerleri(m));
+    PanelSatiri bul(String g, String c) => p.satirlar.firstWhere((s) => s.gosterge == g && s.ciftlik == c && s.ay == 12);
+    expect(bul(rasyonaTabiHayvan, 'Şekersüt').tutarsiz, isFalse);
+    expect(bul(rasyonaTabiHayvan, 'Pan-Gev').tutarsiz, isTrue);
+    expect(bul(rasyonaTabiHayvan, 'Pan-Gev').degerler.firstWhere((d) => d.altKume).not, contains('güncellenmemiş'));
+    // Hayvan varlığı satırında artık rasyon kaynağı yok.
+    expect(bul('Hayvan varlığı (ay sonu)', 'Şekersüt').karsilastirilir, isFalse);
   });
 }
