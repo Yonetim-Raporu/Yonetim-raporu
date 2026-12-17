@@ -561,7 +561,11 @@ List<PanelDegeri> tarimDegerleri({
       final y = yilBul['$c|$u'] ?? tfYil;
       if (y == null) continue;
       const k = 'Kaba Yem İcmali (ÖZET)';
-      if (sayiAl(x['dekar']) case final v? when v > 0) l.add(d(alan, 'da', c, u, y, k, v, '', 0.01));
+      // ÖZET sayfasındaki dekarlar güncellenmiyor (17.12.2026 kullanıcı tespiti): yalnızca bilgi, karşılaştırmaya girmez.
+      if (sayiAl(x['dekar']) case final v? when v > 0) {
+        l.add(PanelDegeri(alan: PanelAlani.tarim, gosterge: alan, birim: 'da', ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v,
+            tolerans: 0.01, karsilastirmaDisi: true, not: 'ÖZET sayfası dekarı güncel değil (bilgi; karşılaştırmaya girmez)'));
+      }
       if (_tonaj(x['tonaj']) case final v? when v > 0) l.add(d(uretim, 'kg', c, u, y, k, v, '', 0.01));
     }
   }
