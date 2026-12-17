@@ -29,6 +29,9 @@ PanelDegeri _d(String kaynak, double v,
         bilgi: bilgi);
 
 void main() {
+  // Testlerdeki 2026 ayları kapanmış sayılır; açık ay kuralı ayrı testte.
+  setUp(() => panelBugun = () => DateTime(2027, 1, 15));
+
   test('Aynı veri farklı kaynaklarda yan yana toplanır, esas alınmadan fark işaretlenir', () {
     final p = BirlesikPanel([
       _d('SAP ölüm/çıkış raporu', 3),
@@ -388,5 +391,22 @@ void main() {
     final pg = bul(rasyonaTabiSagmalHaric, 'Pan-Gev');
     expect(pg.degerler.map((d) => d.deger).toSet(), {108.0, 154.0}); // Düve 90 + Buzağı 64
     expect(pg.tutarsiz, isTrue);
+  });
+
+  test('Açık ay: kapanmamış aydaki fark tutarsızlık sayılmaz', () {
+    panelBugun = () => DateTime(2026, 12, 17);
+    expect(panelAcikAy(2026, 12), isTrue);
+    expect(panelAcikAy(2026, 11), isFalse);
+    expect(panelAcikAy(2026, 0), isFalse);
+    final m = OrtakVeriMerkezi([
+      Olgu(G.olum, 'Şekersüt', 2026, 12, 0, Bolum.suruEnvanteri),
+      Olgu(G.olum, 'Şekersüt', 2026, 12, 2, Bolum.gunlukRapor),
+      Olgu(G.olum, 'Şekersüt', 2026, 11, 0, Bolum.suruEnvanteri),
+      Olgu(G.olum, 'Şekersüt', 2026, 11, 2, Bolum.gunlukRapor),
+    ]);
+    final p = BirlesikPanel(merkezDegerleri(m));
+    expect(p.satirlar.firstWhere((s) => s.ay == 12).tutarsiz, isFalse);
+    expect(p.satirlar.firstWhere((s) => s.ay == 12).acikAy, isTrue);
+    expect(p.satirlar.firstWhere((s) => s.ay == 11).tutarsiz, isTrue);
   });
 }
