@@ -49,6 +49,7 @@ class PanelDegeri {
     this.ondalik = 0,
     this.bilgi = false,
     this.altKume = false,
+    this.karsilastirmaDisi = false,
   });
 
   final PanelAlani alan;
@@ -60,6 +61,9 @@ class PanelDegeri {
   /// Alt küme değeri: satırdaki diğer kaynakların bir parçasıdır (ör. rasyona tabi hayvanlar, toplam hayvan
   /// varlığının bir kısmıdır). Diğerlerinden az olması beklenir; yalnızca fazla olması tutarsızlıktır.
   final bool altKume;
+
+  /// Yalnızca bilgi için gösterilen kaynak (ör. ÇKS beyanı, 17.12.2026 kararı): tutarsızlık hesabına girmez.
+  final bool karsilastirmaDisi;
   final String gosterge, birim, ciftlik, kalem, kaynak, not;
   final int yil, ay;
   final double deger, tolerans;
@@ -95,8 +99,10 @@ class PanelSatiri {
   String get donem => panelDonemi(yil, ay);
   int get siraNo => yil * 13 + ay;
 
-  double get enBuyuk => degerler.map((d) => d.deger).reduce((a, b) => a > b ? a : b);
-  double get enKucuk => degerler.map((d) => d.deger).reduce((a, b) => a < b ? a : b);
+  /// Karşılaştırmaya giren değerler (karşılaştırma dışı kaynaklar hariç).
+  List<PanelDegeri> get _kiyas => [for (final d in degerler) if (!d.karsilastirmaDisi) d];
+  double get enBuyuk => (_kiyas.isEmpty ? degerler : _kiyas).map((d) => d.deger).reduce((a, b) => a > b ? a : b);
+  double get enKucuk => (_kiyas.isEmpty ? degerler : _kiyas).map((d) => d.deger).reduce((a, b) => a < b ? a : b);
 
   /// En büyük ile en küçük arasındaki fark, en büyüğe oranla.
   double get farkOrani {
@@ -104,12 +110,12 @@ class PanelSatiri {
     return b == 0 ? 0 : (enBuyuk - enKucuk) / b;
   }
 
-  bool get karsilastirilir => degerler.length >= 2;
+  bool get karsilastirilir => _kiyas.length >= 2;
   bool get tutarsiz {
     if (!karsilastirilir || bilgi) return false;
-    final alt = degerler.where((d) => d.altKume).toList();
+    final alt = _kiyas.where((d) => d.altKume).toList();
     if (alt.isNotEmpty) {
-      final digerleri = degerler.where((d) => !d.altKume).map((d) => d.deger).toList();
+      final digerleri = _kiyas.where((d) => !d.altKume).map((d) => d.deger).toList();
       if (digerleri.isEmpty) return false;
       final ust = digerleri.reduce((a, b) => a > b ? a : b);
       return alt.any((d) => d.deger > ust * (1 + tolerans));
@@ -137,7 +143,7 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
         'hayvanlar hayvan varlığında yer alır. Rasyon sayısının hayvan varlığını aşması rasyon dosyasının güncel olmadığını gösterir.';
   }
   if (gosterge == 'Ekim alanı' && kaynaklar.contains('ÇKS beyanı')) {
-    return 'ÇKS beyanı tapu parseli bazındadır; işletme dosyaları fiilen ekilen alanı gösterir.';
+    return 'ÇKS beyanı yalnızca bilgi için gösterilir, tutarsızlık hesabına girmez (tapu parseli bazındadır; işletme dosyaları fiilen ekilen alanı gösterir).';
   }
   return '';
 }
@@ -156,7 +162,7 @@ class BirlesikPanel {
         final o = l[i];
         l[i] = PanelDegeri(alan: o.alan, gosterge: o.gosterge, birim: o.birim, ciftlik: o.ciftlik, yil: o.yil, ay: o.ay,
             kaynak: o.kaynak, deger: o.deger + d.deger, kalem: o.kalem, not: o.not, tolerans: o.tolerans, ondalik: o.ondalik,
-            bilgi: o.bilgi, altKume: o.altKume);
+            bilgi: o.bilgi, altKume: o.altKume, karsilastirmaDisi: o.karsilastirmaDisi);
       }
     }
     satirlar = [for (final l in g.values) PanelSatiri(l)]
@@ -503,7 +509,9 @@ List<PanelDegeri> tarimDegerleri({
   for (final p in cks) {
     final y = int.tryParse(p.sezon.split('-').last), c = panelCiftligi(p.ciftlik), u = panelUrunu(p.urun);
     if (y == null || c == null || u == null || (p.alan ?? 0) <= 0) continue;
-    l.add(d(alan, 'da', c, u, y, 'ÇKS beyanı', p.alan!, 'ÇKS ${p.sezon}', 0.01));
+    final x = d(alan, 'da', c, u, y, 'ÇKS beyanı', p.alan!, 'ÇKS ${p.sezon} (bilgi; karşılaştırmaya girmez)', 0.01);
+    l.add(PanelDegeri(alan: x.alan, gosterge: x.gosterge, birim: x.birim, ciftlik: x.ciftlik, yil: x.yil, ay: x.ay, kaynak: x.kaynak,
+        deger: x.deger, kalem: x.kalem, not: x.not, tolerans: x.tolerans, ondalik: x.ondalik, karsilastirmaDisi: true));
   }
   return l;
 }

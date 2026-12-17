@@ -113,7 +113,7 @@ void main() {
     expect(panelCiftligi('ŞEKER SÜT '), 'Şekersüt');
   });
 
-  test('Tarım: Tarımsal Faaliyet ile ÇKS ekim alanı yan yana; farklıysa tutarsız', () {
+  test('Tarım: ÇKS ekim alanı yalnızca bilgi, tutarsızlığa girmez', () {
     final tf = TarimsalUretim.json({
       'dosya': '2026-2027 Tarımsal Faaliyet',
       'urunBasligi': '2026 YILI ÇİFTLİKLER TARIMSAL ÜRETİMİ',
@@ -132,7 +132,9 @@ void main() {
     final arpa = p.satirlar.firstWhere((s) => s.gosterge == 'Ekim alanı' && s.kalem == 'Arpa');
     expect(arpa.yil, 2026);
     expect(arpa.ay, 0);
-    expect(arpa.tutarsiz, isTrue);
+    expect(arpa.tutarsiz, isFalse);
+    expect(arpa.karsilastirilir, isFalse);
+    expect(arpa.degerler.length, 2);
     expect(arpa.olasiNeden, contains('ÇKS'));
     final bugday = p.satirlar.firstWhere((s) => s.gosterge == 'Ekim alanı' && s.kalem == 'Buğday');
     expect(bugday.tutarsiz, isFalse);
