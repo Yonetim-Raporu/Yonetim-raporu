@@ -427,7 +427,7 @@ List<PanelDegeri> faaliyetDegerleri(FaaliyetRaporu? f) {
 List<PanelDegeri> sutKontrolSagilanDegerleri(OrtakKaynaklar? o) {
   final l = <PanelDegeri>[];
   final sk = o?.bolum('sutKontrol');
-  if (sk is! Map) return l;
+  if (sk == null || sk.isEmpty) return l;
   final yil = int.tryParse(RegExp(r'(20\d{2})').firstMatch('${sk['sayfa'] ?? ''}')?.group(1) ?? '');
   if (yil == null) return l;
   final g = gostergeTanimi(G.sagmal);
