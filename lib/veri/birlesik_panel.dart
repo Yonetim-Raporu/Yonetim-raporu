@@ -21,6 +21,7 @@ import 'model.dart' show CksParsel;
 import 'ortak_kaynaklar.dart';
 import 'rasyon.dart' show RsOzet;
 import 'rasyon_sap.dart';
+import 'faaliyet_raporu.dart';
 import 'satis_fatura.dart';
 import 'senaryo.dart';
 import 'stok_suru.dart' show SuruHareketleri;
@@ -303,34 +304,22 @@ const rasyonaTabiHayvan = 'Rasyona tabi hayvan';
 /// [sapAylari]: SAP rasyon tüketim raporu olan "çiftlik|yıl|ay" anahtarları (o aylarda da ay sonu varlık yanına konur).
 List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m, {Set<String> sapAylari = const {}}) {
   final l = <PanelDegeri>[];
-  // Rasyon dosyasındaki hayvan sayısı toplam varlığın alt kümesidir: ayrı göstergede, ay sonu varlıkla yan yana.
-  final rasyon = [for (final o in m.olgular) if (o.gosterge == G.hayvan && o.bolum == Bolum.rasyonYem) o];
-  double? rasyonDegeri(String c, int y, int a) {
-    for (final o in rasyon) {
-      if (o.ciftlik == c && o.yil == y && o.ay == a) return o.deger;
-    }
-    return null;
-  }
-
-  for (final o in rasyon) {
-    // Son üç ay aynı toplam: dosyadaki grup sayıları güncellenmemiş olabilir.
-    var ayni = true;
-    for (var k = 1; k <= 2; k++) {
-      final t = DateTime(o.yil, o.ay - k);
-      if (rasyonDegeri(o.ciftlik, t.year, t.month) != o.deger) ayni = false;
-    }
+  // Rasyon dosyası her ay kopyalanan plan/reçetedir (17.12.2026 kararı): hayvan sayısı yalnızca bilgi olarak, ay
+  // ortalaması satırında gösterilir; gerçek grup sayıları YEM TÜKETİMİ dosyasından gelir (yemTuketimiDegerleri).
+  for (final o in m.olgular) {
+    if (o.gosterge != G.hayvan || o.bolum != Bolum.rasyonYem) continue;
     l.add(PanelDegeri(
         alan: PanelAlani.hayvancilik,
-        gosterge: rasyonaTabiHayvan,
+        gosterge: hayvanOrtalamasi,
         birim: 'baş',
         ciftlik: o.ciftlik,
         yil: o.yil,
         ay: o.ay,
-        kaynak: o.bolum.ad,
+        kaynak: 'Rasyon dosyası (plan)',
         deger: o.deger,
-        not: ayni ? '${o.not} · Son üç ayda aynı: rasyon dosyası güncellenmemiş olabilir' : o.not,
+        not: 'Aylık rasyon planı; hayvan sayısı karşılaştırmaya girmez',
         tolerans: 0.03,
-        altKume: true));
+        karsilastirmaDisi: true));
   }
   for (final o in m.olgular) {
     if (o.gosterge == G.hayvan && o.bolum == Bolum.rasyonYem) continue;
@@ -338,7 +327,7 @@ List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m, {Set<String> sapAylari = c
     final ortalama = o.gosterge == G.hayvan && o.bolum == Bolum.maliyetTakip;
     l.add(PanelDegeri(
         alan: g.birim == '₺' ? PanelAlani.mali : PanelAlani.hayvancilik,
-        gosterge: ortalama ? 'Hayvan sayısı (ay ortalaması)' : g.ad,
+        gosterge: ortalama ? hayvanOrtalamasi : g.ad,
         birim: g.birim,
         ciftlik: o.ciftlik,
         yil: o.yil,
@@ -346,9 +335,9 @@ List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m, {Set<String> sapAylari = c
         kaynak: o.bolum.ad,
         deger: o.deger,
         not: o.not,
-        tolerans: ortalama ? 0.01 : g.tolerans,
+        tolerans: ortalama ? 0.03 : g.tolerans,
         ondalik: g.ondalik));
-    if (o.gosterge == G.hayvan && !ortalama && (rasyonDegeri(o.ciftlik, o.yil, o.ay) != null || sapAylari.contains('${o.ciftlik}|${o.yil}|${o.ay}'))) {
+    if (o.gosterge == G.hayvan && !ortalama && sapAylari.contains('${o.ciftlik}|${o.yil}|${o.ay}')) {
       l.add(PanelDegeri(
           alan: PanelAlani.hayvancilik,
           gosterge: rasyonaTabiHayvan,
@@ -374,7 +363,7 @@ List<PanelDegeri> suruOrtalamaDegerleri(SuruHareketleri sh) => [
               if (sh.deger(ck, y, a, 'TÜM SÜRÜ') case final v? when v > 0)
                 PanelDegeri(
                     alan: PanelAlani.hayvancilik,
-                    gosterge: 'Hayvan sayısı (ay ortalaması)',
+                    gosterge: hayvanOrtalamasi,
                     birim: 'baş',
                     ciftlik: c,
                     yil: y,
@@ -382,10 +371,80 @@ List<PanelDegeri> suruOrtalamaDegerleri(SuruHareketleri sh) => [
                     kaynak: Bolum.suruHareketleri.ad,
                     deger: v,
                     not: 'SÜRÜ HAREKETLERİ tablosu (aylık ortalama)',
-                    tolerans: 0.01),
+                    tolerans: 0.03),
     ];
 
 const rasyonaTabiSagmalHaric = 'Rasyona tabi hayvan (sağmal hariç)';
+const hayvanOrtalamasi = 'Hayvan sayısı (ay ortalaması)';
+const yemTuketimiKaynagi = 'Yem tüketimi dosyası';
+const faaliyetKaynagi = 'Faaliyet raporu';
+
+/// YEM TÜKETİMİ dosyası (17.12.2026 kararı): "rasyona göre tüketim" tablosundaki grup sayıları ayın ortalamasıdır ve
+/// rasyona tabi hayvanın kaynağıdır. Toplam ay ortalaması satırına, sağmal gruplar sağmal ortalaması satırına girer.
+List<PanelDegeri> yemTuketimiDegerleri(List<RsOzet> tuketimler) {
+  final l = <PanelDegeri>[];
+  for (final t in tuketimler) {
+    final c = koordinasyonCiftligi(t.ciftlik);
+    if (c == null) continue;
+    if (t.hayvan > 0) {
+      l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: hayvanOrtalamasi, birim: 'baş', ciftlik: c, yil: t.yil, ay: t.ay,
+          kaynak: yemTuketimiKaynagi, deger: t.hayvan, tolerans: 0.03, not: 'Rasyona göre tüketim tablosu (grupların ay ortalaması)'));
+    }
+    if (t.sagmalBas > 0) {
+      final g = gostergeTanimi(G.sagmal);
+      l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g.ad, birim: g.birim, ciftlik: c, yil: t.yil, ay: t.ay,
+          kaynak: yemTuketimiKaynagi, deger: t.sagmalBas, tolerans: 0.05, not: 'Sağmal (laktasyondaki) gruplar'));
+    }
+  }
+  return l;
+}
+
+/// Aylık faaliyet raporu (17.12.2026 kararı): sağılan ortalama hayvan, doğum, ölüm ve kesim (normal + zorunlu +
+/// inek-düve) çiftlik bazında kontrol kaynağıdır.
+List<PanelDegeri> faaliyetDegerleri(FaaliyetRaporu? f) {
+  final l = <PanelDegeri>[];
+  for (final a in f?.aylar ?? const <FaaliyetAyi>[]) {
+    for (final e in a.ciftlikler.entries) {
+      final c = koordinasyonCiftligi(e.key) ?? e.key, v = e.value;
+      void ekle(String anahtar, double? deger, String not) {
+        if (deger == null) return;
+        final g = gostergeTanimi(anahtar);
+        l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g.ad, birim: g.birim, ciftlik: c, yil: a.yil, ay: a.ay,
+            kaynak: faaliyetKaynagi, deger: deger, tolerans: anahtar == G.sagmal ? 0.05 : g.tolerans, ondalik: g.ondalik, not: not));
+      }
+
+      if ((v['sagilanOrt'] ?? 0) > 0) ekle(G.sagmal, v['sagilanOrt'], 'Aylık sağılan ortalama hayvan sayısı');
+      ekle(G.dogum, v['dogum'], 'Doğum ve ölümler tablosu');
+      ekle(G.olum, v['olum'], 'Doğum ve ölümler tablosu (toplam ölüm)');
+      final k = [v['kesimNormal'], v['kesimZorunlu'], v['kesimInekDuve']].whereType<double>();
+      if (k.isNotEmpty) ekle(G.kesim, k.fold<double>(0, (t, x) => t + x), 'Normal + zorunlu besi kesimi + inek-düve kesimi');
+    }
+  }
+  return l;
+}
+
+/// Süt kontrol dosyası (ortak drive "YIL SÜT ORTALAMASI" sayfası): çiftlik bazında aylık sağılan hayvan sayısı.
+List<PanelDegeri> sutKontrolSagilanDegerleri(OrtakKaynaklar? o) {
+  final l = <PanelDegeri>[];
+  final sk = o?.bolum('sutKontrol');
+  if (sk is! Map) return l;
+  final yil = int.tryParse(RegExp(r'(20\d{2})').firstMatch('${sk['sayfa'] ?? ''}')?.group(1) ?? '');
+  if (yil == null) return l;
+  final g = gostergeTanimi(G.sagmal);
+  for (final r in (sk['satirlar'] is List ? sk['satirlar'] as List : const [])) {
+    if (r is! Map || '${r['gosterge']}'.trim() != 'Sağılan Hayvan Sayısı' || r['aylar'] is! List) continue;
+    final c = koordinasyonCiftligi('${r['blok']}');
+    if (c == null) continue;
+    final aylar = r['aylar'] as List;
+    for (var i = 0; i < aylar.length && i < 12; i++) {
+      if (aylar[i] is num && (aylar[i] as num) > 0) {
+        l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g.ad, birim: g.birim, ciftlik: c, yil: yil, ay: i + 1,
+            kaynak: 'Süt kontrol dosyası', deger: (aylar[i] as num).toDouble(), tolerans: 0.05, not: '${sk['sayfa']} · sağılan hayvan sayısı'));
+      }
+    }
+  }
+  return l;
+}
 const sapRasyonKaynagi = 'SAP rasyon tüketimi';
 
 /// Rasyon dosyasında sağmal (laktasyon, kuru, close-up) grubu: SAP rasyon raporunda bu gruplar yoktur.
@@ -395,8 +454,9 @@ bool sagmalGrubu(String ad) {
 }
 
 /// SAP Çiftlik Rasyon Tüketim Raporu: aylık farklı hayvan sayısı (besi, düve, buzağı). İki göstergede yer alır:
-/// "Rasyona tabi hayvan" (ay sonu varlığın alt kümesi) ve "sağmal hariç" (rasyon dosyasının sağmal dışı gruplarıyla).
-List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> rasyonlar = const []}) {
+/// "Rasyona tabi hayvan" (ay sonu varlığın alt kümesi) ve "sağmal hariç" (YEM TÜKETİMİ dosyasının sağmal dışı grupları;
+/// dosyada kuru/close-up grupları da olduğundan SAP sayısı bunların alt kümesidir).
+List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> tuketimler = const []}) {
   final l = <PanelDegeri>[];
   if (sap == null) return l;
   for (final e in sap.hayvan.entries) {
@@ -405,20 +465,19 @@ List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> rasyonlar = c
     if (c == null || e.value <= 0) continue;
     final gr = [for (final g in sap.gruplar) if (g.uretimYeri == p[0] && g.yil == y && g.ay == a) '${g.cins} ${g.hayvan}'];
     final not = 'Besi, düve ve buzağı (sağmal hariç)${gr.isEmpty ? '' : ': ${gr.join(', ')}'}';
-    PanelDegeri d(String g, bool alt) => PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g, birim: 'baş', ciftlik: c, yil: y, ay: a,
-        kaynak: sapRasyonKaynagi, deger: e.value.toDouble(), not: not, tolerans: g == rasyonaTabiHayvan ? 0.03 : 0.05, altKume: alt);
-    l.add(d(rasyonaTabiHayvan, true));
-    l.add(d(rasyonaTabiSagmalHaric, false));
+    PanelDegeri d(String g) => PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g, birim: 'baş', ciftlik: c, yil: y, ay: a,
+        kaynak: sapRasyonKaynagi, deger: e.value.toDouble(), not: not, tolerans: 0.05, altKume: true);
+    l.add(d(rasyonaTabiHayvan));
+    l.add(d(rasyonaTabiSagmalHaric));
   }
-  for (final r in rasyonlar) {
-    final c = koordinasyonCiftligi(r.ciftlik), gruplar = r.detay?.gruplar;
-    if (c == null || gruplar == null) continue;
+  for (final t in tuketimler) {
+    final c = koordinasyonCiftligi(t.ciftlik);
+    if (c == null || t.hayvan <= 0) continue;
     final uy = dengeUretimYerleri.entries.where((e) => e.value == c).firstOrNull?.key;
-    if (uy == null || !sap.hayvan.containsKey('$uy|${r.yil}|${r.ay}')) continue;
-    final s = gruplar.where((g) => !sagmalGrubu(g.ad)).fold(0.0, (t, g) => t + g.hayvan);
-    l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: rasyonaTabiSagmalHaric, birim: 'baş', ciftlik: c, yil: r.yil, ay: r.ay,
-        kaynak: Bolum.rasyonYem.ad, deger: s, tolerans: 0.05,
-        not: 'Rasyon dosyasının sağmal dışı grupları: ${[for (final g in gruplar) if (!sagmalGrubu(g.ad)) g.ad].join(', ')}'));
+    if (uy == null || !sap.hayvan.containsKey('$uy|${t.yil}|${t.ay}')) continue;
+    l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: rasyonaTabiSagmalHaric, birim: 'baş', ciftlik: c, yil: t.yil, ay: t.ay,
+        kaynak: yemTuketimiKaynagi, deger: t.hayvan - t.sagmalBas, tolerans: 0.05,
+        not: 'Sağmal dışı gruplar (kuru/close-up dahil; grupların ay ortalaması)'));
   }
   return l;
 }

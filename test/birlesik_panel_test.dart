@@ -6,6 +6,7 @@ import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/mb51_ozet.dart';
 import 'package:yonetim_raporu/veri/rasyon.dart' show RsOzet;
 import 'package:yonetim_raporu/veri/rasyon_sap.dart';
+import 'package:yonetim_raporu/veri/faaliyet_raporu.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
@@ -345,43 +346,37 @@ void main() {
     expect(subat.olasiNeden, contains('602'));
   });
 
-  test('Rasyona tabi hayvan: alt küme, yalnızca varlığı aşarsa tutarsız', () {
+  test('Rasyon dosyası yalnızca plan; ay ortalaması yem tüketimi dosyasıyla karşılaştırılır', () {
     final m = OrtakVeriMerkezi([
-      for (final a in [10, 11, 12]) Olgu(G.hayvan, 'Pan-Gev', 2026, a, 439, Bolum.rasyonYem),
-      Olgu(G.hayvan, 'Pan-Gev', 2026, 12, 251, Bolum.suruEnvanteri),
-      Olgu(G.hayvan, 'Şekersüt', 2026, 12, 1624, Bolum.rasyonYem),
-      Olgu(G.hayvan, 'Şekersüt', 2026, 12, 1842, Bolum.suruEnvanteri),
+      Olgu(G.hayvan, 'Pan-Gev', 2026, 11, 439, Bolum.rasyonYem),
+      Olgu(G.hayvan, 'Pan-Gev', 2026, 11, 248, Bolum.maliyetTakip),
+      Olgu(G.hayvan, 'Pan-Gev', 2026, 11, 248, Bolum.suruEnvanteri),
     ]);
-    final p = BirlesikPanel(merkezDegerleri(m));
-    PanelSatiri bul(String g, String c) => p.satirlar.firstWhere((s) => s.gosterge == g && s.ciftlik == c && s.ay == 12);
-    expect(bul(rasyonaTabiHayvan, 'Şekersüt').tutarsiz, isFalse);
-    expect(bul(rasyonaTabiHayvan, 'Pan-Gev').tutarsiz, isTrue);
-    expect(bul(rasyonaTabiHayvan, 'Pan-Gev').degerler.firstWhere((d) => d.altKume).not, contains('güncellenmemiş'));
-    // Hayvan varlığı satırında artık rasyon kaynağı yok.
-    expect(bul('Hayvan varlığı (ay sonu)', 'Şekersüt').karsilastirilir, isFalse);
+    final yt = RsOzet.json({'tur': 'tuketim', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 11, 'ad': 'PAN-GEV KASIM AYI YEM TÜKETİMİ',
+        'hayvan': 247, 'sagmalBas': 119, 'gun': 31, 'rasyonKg': 1, 'sistemKg': 1});
+    final p = BirlesikPanel([...merkezDegerleri(m), ...yemTuketimiDegerleri([yt])]);
+    final ort = p.satirlar.firstWhere((s) => s.gosterge == hayvanOrtalamasi && s.ciftlik == 'Pan-Gev');
+    expect(ort.degerler.length, 3); // Maliyet Takip, yem tüketimi, rasyon dosyası (bilgi)
+    expect(ort.tutarsiz, isFalse); // 247 ↔ 248; rasyon dosyasının 439'u karşılaştırmaya girmez
+    expect(ort.degerler.firstWhere((d) => d.karsilastirmaDisi).deger, 439);
+    // Rasyon dosyası artık "rasyona tabi hayvan" satırı oluşturmaz.
+    expect(p.satirlar.where((s) => s.gosterge == rasyonaTabiHayvan), isEmpty);
+    expect(p.satirlar.firstWhere((s) => s.gosterge == gostergeTanimi(G.sagmal).ad).degerler.single.deger, 119);
   });
 
-  test('SAP rasyon tüketimi: hayvan sayısı varlığın alt kümesi; sağmal hariç rasyon gruplarıyla karşılaştırılır', () {
+  test('SAP rasyon tüketimi: varlığın ve yem tüketimi sağmal dışı gruplarının alt kümesi', () {
     final sap = RasyonSap.json({
       'hayvan': [['1613', '2026-11', 1365], ['1614', '2026-11', 108]],
       'grup': [['1613', '2026-11', 'B', 'DANA', 885], ['1614', '2026-11', 'D', 'DÜVE', 65]],
     });
     expect(sap.hayvan['1613|2026|11'], 1365);
-    final rs = RsOzet.json({
-      'tur': 'rasyon', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 11, 'ad': 'Kasım',
-      'gruplar': [
-        {'ad': 'Sağmal', 'hayvan': 120, 'kalemler': []},
-        {'ad': 'Düve', 'hayvan': 90, 'kalemler': []},
-        {'ad': 'KURU-CLOSEUP', 'hayvan': 165, 'kalemler': []},
-        {'ad': 'BUZAĞI', 'hayvan': 64, 'kalemler': []},
-      ],
-    });
     expect(sagmalGrubu('Orta Yüksek Verim'), isTrue);
     expect(sagmalGrubu('DÜVE-1'), isFalse);
+    final yt = RsOzet.json({'tur': 'tuketim', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 11, 'ad': 'x', 'hayvan': 247, 'sagmalBas': 119});
     final m = OrtakVeriMerkezi([Olgu(G.hayvan, 'Şekersüt', 2026, 11, 1842, Bolum.suruEnvanteri)]);
     final p = BirlesikPanel([
       ...merkezDegerleri(m, sapAylari: {'Şekersüt|2026|11'}),
-      ...rasyonSapDegerleri(sap: sap, rasyonlar: [rs]),
+      ...rasyonSapDegerleri(sap: sap, tuketimler: [yt]),
     ]);
     PanelSatiri bul(String g, String c) => p.satirlar.firstWhere((s) => s.gosterge == g && s.ciftlik == c);
     final sek = bul(rasyonaTabiHayvan, 'Şekersüt');
@@ -389,8 +384,29 @@ void main() {
     expect(sek.tutarsiz, isFalse); // 1.365 < 1.842
     expect(sek.degerler.firstWhere((d) => d.kaynak == sapRasyonKaynagi).not, contains('DANA 885'));
     final pg = bul(rasyonaTabiSagmalHaric, 'Pan-Gev');
-    expect(pg.degerler.map((d) => d.deger).toSet(), {108.0, 154.0}); // Düve 90 + Buzağı 64
-    expect(pg.tutarsiz, isTrue);
+    expect(pg.degerler.map((d) => d.deger).toSet(), {108.0, 128.0}); // 247 - 119 (kuru/close-up dahil)
+    expect(pg.tutarsiz, isFalse); // SAP alt küme
+  });
+
+  test('Faaliyet raporu ve süt kontrol dosyası: sağılan, doğum, ölüm, kesim', () {
+    final f = FaaliyetRaporu.json({
+      'aylar': [
+        {'yil': 2026, 'ay': 10, 'dosya': 'ÇİFTLİKLER EKİM 2026 FAALİYET RAPORU', 'ciftlikler': {
+          'Pan-Gev': {'kesimInekDuve': 10, 'dogum': 8, 'olum': 2, 'sagilanOrt': 116},
+          'Şekersüt': {'kesimNormal': 19, 'kesimZorunlu': 2, 'kesimInekDuve': 24, 'dogum': 26, 'olum': 6, 'sagilanOrt': 433},
+        }},
+      ],
+    });
+    final l = faaliyetDegerleri(f);
+    double v(String g, String c) => l.firstWhere((d) => d.gosterge == gostergeTanimi(g).ad && d.ciftlik == c).deger;
+    expect(v(G.kesim, 'Şekersüt'), 45);
+    expect(v(G.sagmal, 'Pan-Gev'), 116);
+    expect(v(G.dogum, 'Şekersüt'), 26);
+    expect(v(G.olum, 'Pan-Gev'), 2);
+    final yt = RsOzet.json({'tur': 'tuketim', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 10, 'ad': 'x', 'hayvan': 283, 'sagmalBas': 117});
+    final p = BirlesikPanel([...l, ...yemTuketimiDegerleri([yt])]);
+    final s = p.satirlar.firstWhere((s) => s.gosterge == gostergeTanimi(G.sagmal).ad && s.ciftlik == 'Pan-Gev');
+    expect(s.tutarsiz, isFalse); // 116 ↔ 117
   });
 
   test('Açık ay: kapanmamış aydaki fark tutarsızlık sayılmaz', () {
