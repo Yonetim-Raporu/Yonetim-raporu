@@ -81,6 +81,16 @@ class PanelDegeri {
 
 const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
+/// Bugünün tarihi (testlerde değiştirilebilir).
+DateTime Function() panelBugun = DateTime.now;
+
+/// Ay henüz kapanmadı (bu ay ya da ileri): veriler tamamlanmadığından tutarsızlık sayılmaz (17.12.2026 kararı).
+bool panelAcikAy(int yil, int ay) {
+  if (ay == 0) return false;
+  final b = panelBugun();
+  return yil * 12 + ay >= b.year * 12 + b.month;
+}
+
 String panelDonemi(int yil, int ay) => ay == 0 ? '$yil yılı' : '${_aylar[(ay - 1).clamp(0, 11)]} $yil';
 
 /// Aynı gösterge, çiftlik, dönem ve kalem için bütün kaynakların değerleri.
@@ -114,8 +124,10 @@ class PanelSatiri {
   }
 
   bool get karsilastirilir => _kiyas.length >= 2;
+  bool get acikAy => panelAcikAy(yil, ay);
+
   bool get tutarsiz {
-    if (!karsilastirilir || bilgi) return false;
+    if (!karsilastirilir || bilgi || acikAy) return false;
     final alt = _kiyas.where((d) => d.altKume).toList();
     if (alt.isNotEmpty) {
       final digerleri = _kiyas.where((d) => !d.altKume).map((d) => d.deger).toList();

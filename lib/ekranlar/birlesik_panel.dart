@@ -345,6 +345,11 @@ class _DengeKarti extends StatelessWidget {
         if (d.kapanis != null) satir(d.kapanisAdi, '${s(d.kapanis!)} ${d.birim}', kalin: true, renk: kirmizi ? Renk.kirmizi : null),
         if (eksik) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.eksik, style: const TextStyle(fontSize: 12, color: Renk.amber))),
         if (d.not.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.not, style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
+        if (d.acikAy && d.hesaplanir)
+          const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('Ay kapanmadı: veriler tamamlanmadı; fark tutarsızlık sayılmaz.',
+                  style: TextStyle(fontSize: 11.5, color: Renk.soluk, fontStyle: FontStyle.italic))),
       ]),
     );
   }
@@ -530,6 +535,12 @@ class _SatirKarti extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                       color: kirmizi && (d.deger == s.enBuyuk || d.deger == s.enKucuk) ? Renk.kirmizi : Renk.yazi)),
             ]),
+          ),
+        if (s.acikAy && s.karsilastirilir && !s.bilgi)
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text('Ay kapanmadı: veriler tamamlanmadı; fark tutarsızlık sayılmaz.',
+                style: TextStyle(fontSize: 11.5, color: Renk.soluk, fontStyle: FontStyle.italic)),
           ),
         if (kirmizi && s.olasiNeden.isNotEmpty)
           Padding(

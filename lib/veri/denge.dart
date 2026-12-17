@@ -67,7 +67,8 @@ class DengeSatiri {
   double get hareketToplami => hareketler.fold(0.0, (s, h) => s + h.$2);
   double? get beklenen => acilis == null ? null : acilis! + hareketToplami;
   double? get fark => hesaplanir ? kapanis! - beklenen! : null;
-  bool get tutarsiz => hesaplanir && fark!.abs() > tolerans;
+  bool get acikAy => panelAcikAy(yil, ay);
+  bool get tutarsiz => hesaplanir && !acikAy && fark!.abs() > tolerans;
 }
 
 (int, int)? _ay(String k) {
