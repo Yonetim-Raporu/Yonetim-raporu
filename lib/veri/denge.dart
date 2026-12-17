@@ -312,11 +312,13 @@ class TazelikSatiri {
   String get sonDonem => '${_aylar[(sonAy - 1).clamp(0, 11)]} $sonYil';
 }
 
-List<TazelikSatiri> veriTazeligi(Iterable<PanelDegeri> degerler, DateTime simdi) {
-  final kapali = simdi.year * 12 + simdi.month - 1; // son kapanmış ay (ay no)
+List<TazelikSatiri> veriTazeligi(Iterable<PanelDegeri> degerler, DateTime simdi, {int? yil}) {
+  // Yıl verilirse yalnızca o yıl: açık yılda son kapanmış ay, geçmiş yılda Aralık esas alınır.
+  final y = yil ?? simdi.year;
+  final kapali = y < simdi.year ? y * 12 + 12 : simdi.year * 12 + simdi.month - 1; // son kapanmış ay (ay no)
   final m = <String, Set<int>>{};
   for (final d in degerler) {
-    if (d.ay == 0 || d.bilgi) continue;
+    if (d.ay == 0 || d.bilgi || (yil != null && d.yil != yil)) continue;
     (m['${d.kaynak}|${d.ciftlik}'] ??= {}).add(d.yil * 12 + d.ay);
   }
   final l = <TazelikSatiri>[];
@@ -326,9 +328,9 @@ List<TazelikSatiri> veriTazeligi(Iterable<PanelDegeri> degerler, DateTime simdi)
     if (aylar.isEmpty) continue;
     final son = aylar.last;
     final sy = (son - 1) ~/ 12, sa = (son - 1) % 12 + 1;
-    final yilBasi = simdi.year * 12 + 1;
+    final yilBasi = y * 12 + 1;
     final ilk = aylar.first < yilBasi ? yilBasi : aylar.first;
-    final eksik = <int>[for (var n = ilk; n < son; n++) if (!e.value.contains(n) && (n - 1) ~/ 12 == simdi.year) (n - 1) % 12 + 1];
+    final eksik = <int>[for (var n = ilk; n < son; n++) if (!e.value.contains(n) && (n - 1) ~/ 12 == y) (n - 1) % 12 + 1];
     l.add(TazelikSatiri(kaynak: p[0], ciftlik: p.sublist(1).join('|'), sonYil: sy, sonAy: sa, eksikAylar: eksik, geride: kapali - son));
   }
   l.sort((a, b) {
