@@ -239,6 +239,16 @@ void main() {
     final mt = l.firstWhere((t) => t.kaynak == 'Maliyet Takip');
     expect((mt.sonAy, mt.geride), (2, 9));
     expect(l.first.kaynak, 'Maliyet Takip'); // en geride olan önce
+
+    // Seçili yıl: geçmiş yılda Aralık esas alınır, başka yılın verisi sayılmaz.
+    final y25 = veriTazeligi([
+      _d('Sürü Hareketleri', 1, ay: 1, yil: 2025),
+      _d('Sürü Hareketleri', 1, ay: 3, yil: 2025),
+      _d('Sürü Hareketleri', 1, ay: 10, yil: 2025),
+      _d('Sürü Hareketleri', 1, ay: 11, yil: 2026),
+    ], DateTime(2026, 12, 17), yil: 2025).single;
+    expect((y25.sonYil, y25.sonAy, y25.geride), (2025, 10, 2));
+    expect(y25.eksikAylar, [2, 4, 5, 6, 7, 8, 9]);
   });
 
   test('Kâr/zarar dengesi: net satış − SMM − faaliyet gid. + faaliyet dışı = dönem kârı; aylık, birikimli, iki değerleme', () {

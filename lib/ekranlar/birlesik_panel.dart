@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../bicim.dart';
 import '../servis/birlesik_panel_servisi.dart';
+import '../servis/donem.dart';
 import '../tema.dart';
 import '../veri/birlesik_panel.dart';
 import '../veri/denge.dart';
@@ -21,7 +22,8 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
   late Future<BirlesikPanel> _f = BirlesikPanelServisi.hazirla();
   PanelAlani? _alan;
   String? _ciftlik;
-  int? _yil;
+  /// Uygulamada seçili yıl (Yıllar ekranı); panel yalnızca bu yılın verisini gösterir.
+  final int _yil = Donem.yil;
 
   /// null: bütün aylar; 0: yalnızca yıllık satırlar.
   int? _ay;
@@ -39,7 +41,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
         length: 4,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('Birleşik Panel'),
+            title: Text('Birleşik Panel · $_yil'),
             actions: [IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
             bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
               const Tab(text: 'Göstergeler'),
@@ -89,7 +91,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
     final l = p.suz(alan: _alan, ciftlik: _ciftlik, yil: _yil, ay: _ay, yalnizTutarsiz: _yalnizTutarsiz);
     final tum = p.suz(alan: _alan, ciftlik: _ciftlik, yil: _yil, ay: _ay);
     final tutarsiz = tum.where((x) => x.tutarsiz).length;
-    final aylar = <int>{for (final x in p.satirlar) if (_yil == null || x.yil == _yil) x.ay}.toList()..sort();
+    final aylar = <int>{for (final x in p.satirlar) if (x.yil == _yil) x.ay}.toList()..sort();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
       itemCount: l.length + 2,
@@ -108,8 +110,6 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
               degisti: (alan, ciftlik, yil, ay, yt) => setState(() {
                 _alan = alan;
                 _ciftlik = ciftlik;
-                if (yil != _yil) ay = null;
-                _yil = yil;
                 _ay = ay;
                 _yalnizTutarsiz = yt;
               }),
@@ -167,7 +167,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
           d
     ];
     final tutmayan = tum.where((d) => d.tutarsiz).length, eksik = tum.where((d) => d.eksik.isNotEmpty).length;
-    final aylar = <int>{for (final d in p.denge) if (_yil == null || d.yil == _yil) d.ay}.toList()..sort();
+    final aylar = <int>{for (final d in p.denge) if (d.yil == _yil) d.ay}.toList()..sort();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
       itemCount: l.length + 2,
@@ -192,8 +192,6 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
               aylar: aylar,
               degisti: (alan, ciftlik, yil, ay, yt) => setState(() {
                 _ciftlik = ciftlik;
-                if (yil != _yil) ay = null;
-                _yil = yil;
                 _ay = ay;
                 _yalnizTutarsiz = yt;
               }),
@@ -229,7 +227,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
 
   Widget _tazelik(BirlesikPanel p) {
     final l = [
-      for (final t in veriTazeligi(p.degerler, DateTime.now()))
+      for (final t in veriTazeligi(p.degerler, DateTime.now(), yil: _yil))
         if (_ciftlik == null || t.ciftlik == _ciftlik) t
     ];
     final gorunen = [
@@ -406,8 +404,6 @@ class _Suzgecler extends StatelessWidget {
       Row(children: [
         acilir<String>('Çiftlik', ciftlik, [(null, 'Tümü'), for (final c in ciftlikler) (c, c)],
             (v) => degisti(alan, v, yil, ay, yalnizTutarsiz)),
-        const SizedBox(width: 8),
-        acilir<int>('Yıl', yil, [(null, 'Tümü'), for (final y in yillar) (y, '$y')], (v) => degisti(alan, ciftlik, v, ay, yalnizTutarsiz)),
         const SizedBox(width: 8),
         acilir<int>('Dönem', ay, [
           (null, 'Tümü'),
