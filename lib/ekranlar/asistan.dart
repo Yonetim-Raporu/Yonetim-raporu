@@ -12,6 +12,7 @@ import 'esk.dart';
 import 'gecmis.dart';
 import 'genel_soru.dart';
 import 'veri_kalitesi.dart';
+import 'yonetim_degerlendirmesi.dart';
 import 'yonetim_ozeti.dart';
 import 'bildirimler.dart';
 import 'birlesik_panel.dart';
@@ -60,6 +61,9 @@ class AsistanEkran extends StatelessWidget {
             MenuIkonu('Birleşik Panel', Icons.dashboard_outlined, const Color(0xFF0C447C), () => ac(BirlesikPanelEkran(veri: veri)),
                 rozet: () => PanelDegisiklikServisi.ben.gorulmemis > 0 ? '${PanelDegisiklikServisi.ben.gorulmemis}' : null),
           MenuIkonu('Yönetim Özeti', Icons.bar_chart_rounded, const Color(0xFF0F6E56), () => ac(YonetimOzetiEkran(veri: veri))),
+          if (sahip)
+            MenuIkonu('Yönetim Değerlendirmesi', Icons.account_tree_outlined, const Color(0xFF0F6E56),
+                () => ac(YonetimDegerlendirmesiEkran(veri: veri))),
           if (sahip) MenuIkonu('Kritik Göstergeler', Icons.track_changes, const Color(0xFFA32D2D), () => ac(KritikEkran(veri: veri))),
           if (sahip)
             MenuIkonu('Yönetici Gelişimi', Icons.explore_outlined, const Color(0xFF534AB7),
