@@ -197,7 +197,10 @@ class BirlesikPanel {
       ];
 }
 
-const _ciftlikSira = ['Şekersüt', 'Pan-Gev', 'Aslım', 'Taşağıl', 'Fidanlık', 'Tarımsal Alan', 'Tüm çiftlikler'];
+/// Gelir tablosundaki "Çiftliklerimiz (ESK hariç)" toplamı: ESK-Taşağıl besi hizmeti dahil değildir.
+const kBirimToplami = 'Çiftliklerimiz (ESK-Taşağıl hariç)';
+
+const _ciftlikSira = ['Şekersüt', 'Pan-Gev', 'Aslım', 'Taşağıl', 'Fidanlık', 'Tarımsal Alan', kBirimToplami, 'Tüm çiftlikler'];
 int _ciftlikSirasi(String c) {
   final i = _ciftlikSira.indexOf(c);
   return i < 0 ? 99 : i;
@@ -451,7 +454,7 @@ List<PanelDegeri> degerlemeDegerleri(Senaryo? s) {
   for (final c in s?.ciftlikler ?? const <SenaryoCiftlik>[]) {
     final k0 = _katla(c.ciftlik);
     final cf = k0.contains('ciftliklerimiz') || k0.contains('konsolide')
-        ? 'Tüm çiftlikler'
+        ? kBirimToplami
         : k0.contains('tarimsal')
             ? 'Tarımsal Alan'
             : koordinasyonCiftligi(c.ciftlik) ?? c.ciftlik;
@@ -481,7 +484,7 @@ List<PanelDegeri> degerlemeDegerleri(Senaryo? s) {
 }
 
 /// Toplam gelir: Çiftlik Raporları gelir tablosu (net satışlar, maliyet bazlı) ile Mali Raporlar gelir dökümü
-/// (kesilen satış faturaları) çiftlik × ay. Tüm çiftlikler satırı ESK (Taşağıl) hariçtir.
+/// (kesilen satış faturaları) çiftlik × ay. Birim toplamı satırı (kBirimToplami) ESK-Taşağıl hariçtir.
 List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
   final l = <PanelDegeri>[];
   PanelDegeri d(String c, int y, int a, String k, double v, String not) => PanelDegeri(
@@ -501,7 +504,7 @@ List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
     final c = senaryoCiftligi(g.ciftlik);
     const k = 'Mali Raporlar gelir dökümü', not = 'Kesilen satış faturaları (KDV hariç)';
     l.add(d(c, g.yil, g.ay, k, g.net, not));
-    if (c != 'Taşağıl') l.add(d('Tüm çiftlikler', g.yil, g.ay, k, g.net, not));
+    if (c != 'Taşağıl') l.add(d(kBirimToplami, g.yil, g.ay, k, g.net, not));
   }
   return l;
 }
