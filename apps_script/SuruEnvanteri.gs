@@ -5,7 +5,8 @@
 // yalnızca Rasyon.gs ytKupeEsle_ içinde, yem tüketimi grup listeleriyle eşleştirme için bellekte kullanılır (saklanmaz).
 
 var SE_DOSYA_ = 'suru_envanteri.json';
-var SE_SURUM_ = 7;  // 7: son üç ay sonunun geri hesabı, çiftlikler arası nakil düzeltmesiyle
+var SE_SURUM_ = 8;  // 8: Kasım 2026 SAP döküm başlıkları (cins tanım, canlı hayvan ırk / cinsiyet / menşei)
+// 7: son üç ay sonunun geri hesabı, çiftlikler arası nakil düzeltmesiyle
 // 6: tam dökümden önceki ay sonunun geri hesabı (aySonu)
 // 5: XLSX dökümünde tarih hücreleri gün.ay.yıl okunur (ABD biçimi) ve yeni ölüm raporu başlıkları
 // 4: 11 - Sürü Envanteri klasörü, çiftlik envanter ve ölüm raporları  // 3: cins × cinsiyet × menşei ve cins × rasyon kırılımı
@@ -132,6 +133,13 @@ function seYasGrubu_(dogum, tarih) {
   return '4 yaş ve üzeri';
 }
 
+/** Eski dökümlerdeki tek harfli kodlar yeni dökümlerdeki tanımlarla aynı yazılır: D → DİŞİ, E → ERKEK; Y → YERLİ, İ → İTHAL. */
+function seKodAdi_(t, mensei) {
+  var u = String(t || '').trim().toLocaleUpperCase('tr-TR');
+  var k = mensei ? { 'Y': 'YERLİ', 'İ': 'İTHAL', 'I': 'İTHAL' } : { 'D': 'DİŞİ', 'E': 'ERKEK' };
+  return k[u] || u;
+}
+
 /** Başlık satırı ve sütunlar (yalnızca izin verilen alanlar). */
 function seSutunlar_(d) {
   var bas = -1;
@@ -141,10 +149,13 @@ function seSutunlar_(d) {
   }
   if (bas < 0) return null;
   var h = d[bas].map(function (x) { return kmKucuk_(x).trim(); });
-  // Aynı adlı birden çok sütundan metin (harf) içereni seçilir: "Cins" kod, "Cins tn" ad gibi.
-  function metinli(j) {
-    for (var r = bas + 1; r < Math.min(d.length, bas + 60); r++) { var v = String(d[r][j] || ''); if (/[a-zçğıöşü]/i.test(v)) return true; }
-    return false;
+  // Aynı adlı birden çok sütundan metin (harf) içereni seçilir: "Cins" kod, "Cins tn" ad gibi. Bütün satırlara bakılır.
+  // Kasım 2026 dökümünde "Canlı hayvan cinsiyet" (D / DİŞİ) ve "Canlı hayvan menşei" (Y / YERLİ) ikişer sütundur:
+  // harf içeren adaylardan en uzun değerli olan (tanım sütunu) seçilir.
+  function metinUzunlugu(j) {
+    var en = 0;
+    for (var r = bas + 1; r < d.length; r++) { var v = String(d[r][j] || '').trim(); if (/[a-zçğıöşü]/i.test(v) && v.length > en) en = v.length; }
+    return en;
   }
   function bul(desenler, metinGerek) {
     for (var p = 0; p < desenler.length; p++) {
@@ -152,27 +163,31 @@ function seSutunlar_(d) {
       h.forEach(function (x, j) { if (desenler[p].test(x)) adaylar.push(j); });
       if (!adaylar.length) continue;
       if (!metinGerek) return adaylar[0];
-      for (var a = 0; a < adaylar.length; a++) if (metinli(adaylar[a])) return adaylar[a];
+      var sec = -1, enUzun = 0;
+      for (var a = 0; a < adaylar.length; a++) { var u = metinUzunlugu(adaylar[a]); if (u > enUzun) { enUzun = u; sec = adaylar[a]; } }
+      if (sec >= 0) return sec;
     }
     return -1;
   }
   return {
     bas: bas,
-    cins: bul([/^cins tn/, /^canlı hay/, /^cins$/], true),
+    // Kasım 2026'dan itibaren SAP dökümü: "Cins tanım", "Canlı hayvan IRK tanım", "Canlı hayvan cinsiyet", "Canlı hayvan menşei",
+    // "İşletme giriş tarihi". "Canlı hay…" ile başlayan ırk / cinsiyet / menşei sütunları cins sayılmaz.
+    cins: bul([/^cins tn/, /^cins tan/, /^canlı hay(?!.*([ıi]rk|cinsiyet|men[şs]ei))/, /^cins$/], true),
     dogum: bul([/^do[gğ]um/]),
     durum: bul([/^durum$/]),
-    irk: bul([/^ırk tan/, /^irk tan/, /^[ıi]rk/], true),
-    cinsiyet: bul([/^cinsiyet/], true),
-    mensei: bul([/^menşei$/, /^mensei$/], true),
-    giris: bul([/^giri[şs] t/]),
-    girisKg: bul([/^giri[şs] kg/]),
+    irk: bul([/^ırk tan/, /^irk tan/, /^canlı hayvan [ıi]rk tan/, /^[ıi]rk/], true),
+    cinsiyet: bul([/^cinsiyet/, /^canlı hayvan cinsiyet/], true),
+    mensei: bul([/^menşei$/, /^mensei$/, /^canlı hayvan men[şs]ei$/], true),
+    giris: bul([/^giri[şs] t/, /^işletme giri[şs] t/]),
+    girisKg: bul([/^giri[şs] kg/, /^işletme giri[şs] kg/]),
     rasyon: bul([/^rasyon tan/, /^malzeme kısa metni/, /^tanım$/, /^rasyon/], true),
     uretimYeri: bul([/^üretim y/]),
     cikis: bul([/^[çc][ıi]k[ıi][şs] t/, /^çiftlik çı/]),
     deger: bul([/^kyr\.?\s*ort/, /^kayar ort/, /^kayan ort/]),
     duranVarlik: bul([/^duran varl/, /^dv$/]),
     satisKg: bul([/^satış kg/, /^satis kg/]),
-    olum: bul([/^öl\.?\s*seb/], true),
+    olum: bul([/^öl\.?\s*seb/, /^ölüm sebebi$/], true),
     maliyet: bul([/^mlyt/, /^maliyet t/])
   };
 }
@@ -238,13 +253,14 @@ function seOzetle_(f) {
     o.toplam++;
     seEkle_(o.cins, cins);
     seEkle_(o.irk, v(satir, s.irk).toLocaleUpperCase('tr-TR'));
-    seEkle_(o.cinsiyet, v(satir, s.cinsiyet).toLocaleUpperCase('tr-TR'));
+    var cy = seKodAdi_(v(satir, s.cinsiyet)), mn = seKodAdi_(v(satir, s.mensei), true);
+    seEkle_(o.cinsiyet, cy);
     seEkle_(o.durum, SE_DURUM_[dk] || dk);
     if (s.maliyet >= 0) seEkle_(o.maliyet, SE_MALIYET_[v(satir, s.maliyet).toUpperCase()] || v(satir, s.maliyet));
-    seEkle_(o.mensei, v(satir, s.mensei).toLocaleUpperCase('tr-TR'));
+    seEkle_(o.mensei, mn);
     seEkle_(o.rasyon, v(satir, s.rasyon).toLocaleUpperCase('tr-TR'));
     // SAP sınıflaması (Canlı hayvan Cins / Cinsiyet / Menşei uyarlama tabloları): rasyon ve şube raporuyla birebir eşleştirme için.
-    seEkle_(o.capraz, cins + '|' + v(satir, s.cinsiyet).toLocaleUpperCase('tr-TR') + '|' + v(satir, s.mensei).toLocaleUpperCase('tr-TR'));
+    seEkle_(o.capraz, cins + '|' + cy + '|' + mn);
     seEkle_(o.cinsRasyon, cins + '|' + (v(satir, s.rasyon).toLocaleUpperCase('tr-TR') || 'BELİRTİLMEMİŞ'));
     var dg = seTarih_(v(satir, s.dogum)), yg = seYasGrubu_(dg, tarih);
     seEkle_(o.yas, yg);
