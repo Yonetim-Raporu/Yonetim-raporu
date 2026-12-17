@@ -805,8 +805,11 @@ function maliyetTakipUret_() {
 }
 
 /** Maliyet Takip dosyası değiştiyse yeniden üretir (veri toplanırken ve günlük çalışmada çağrılır). */
+// Okuma kodu değişince (ör. 17.12.2026 başlıktan ay okuma) dosya değişmemiş olsa da JSON yeniden üretilir.
+var MT_KOD_SURUMU_ = 2;
 function maliyetTakipGuncelle_() {
-  var pr = PropertiesService.getScriptProperties(), imza = String(DriveApp.getFileById(MALIYET_TAKIP_ID_).getLastUpdated().getTime());
+  var pr = PropertiesService.getScriptProperties();
+  var imza = DriveApp.getFileById(MALIYET_TAKIP_ID_).getLastUpdated().getTime() + ':k' + MT_KOD_SURUMU_;
   if (pr.getProperty('mtUretim') === imza) return { durum: 'güncel' };
   var r = maliyetTakipUret_();
   if (!r.hata) pr.setProperty('mtUretim', imza);
