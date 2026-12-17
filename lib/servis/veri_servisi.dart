@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../veri/arsiv_yili.dart';
+import '../veri/degerlendirme.dart' show YonetimKarari;
+import '../veri/karne_sapma.dart' show Sapma;
 import '../veri/model.dart';
 import '../veri/dosyalar.dart';
 import 'web_kopru.dart';
@@ -813,6 +815,20 @@ class VeriDeposu extends ChangeNotifier {
     await yenile(canli: true);
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
+
+  /// Yönetim Değerlendirmesi: sapmaya bağlı kararlar (sunucuda yonetim_kararlari.json). Kişi adı yazılmaz.
+  Future<List<YonetimKarari>> kararlar() async => YonetimKarari.liste((await _islem('kararListe', {}))['kararlar']);
+
+  Future<List<YonetimKarari>> kararEkle({required Sapma sapma, required String gosterge, required String karar, required DateTime kontrol}) async {
+    String g(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final j = await _islem('kararEkle', {
+      'ciftlik': sapma.ciftlik, 'gosterge': gosterge, 'yil': '${sapma.yil}', 'ay': '${sapma.ay}',
+      'baslik': sapma.baslik, 'deger': sapma.deger == null ? '' : '${sapma.deger}', 'karar': karar, 'kontrol': g(kontrol),
+    });
+    return YonetimKarari.liste(j['kararlar']);
+  }
+
+  Future<List<YonetimKarari>> kararSil(String id) async => YonetimKarari.liste((await _islem('kararSil', {'id': id}))['kararlar']);
 
   /// Ürünün (ya da "Tümü") hasat durumunu kaydeder: tamamlandı / devam ediyor.
   Future<String> hasatDurumuKaydet({required int sezon, required String urun, required bool tamam}) async {

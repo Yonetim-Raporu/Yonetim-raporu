@@ -28,11 +28,20 @@ void main() {
     ]);
   });
 
-  test('kayıt listesi yazılıp okunur', () {
-    final l = [DegerlendirmeKaydi({'konu': 'Kaba yem', 'karar': 'Sınanacak'})];
-    final o = DegerlendirmeKaydi.listeOku(DegerlendirmeKaydi.listeYaz(l));
-    expect(o.single['konu'], 'Kaba yem');
-    expect(o.single['yok'], '');
-    expect(DegerlendirmeKaydi.listeOku('bozuk'), isEmpty);
+  test('rakam içeren başlıklar gösterge türüyle eşleşir; karar kaydı okunur', () {
+    Sapma g(String c, int ay, double v) => Sapma(
+        ciftlik: c, yil: 2039, ay: ay, baslik: 'Süt maliyeti $v ₺/L', nedenler: const [], gosterge: 'sutMaliyet', deger: v);
+    final l = sapmaSiniflandir([g('A', 1, 30), g('A', 2, 31), g('A', 3, 32), g('B', 3, 20)]);
+    expect([for (final x in l) x.$2], [SapmaTuru.kalici, SapmaTuru.kalici, SapmaTuru.kalici, SapmaTuru.lokal]);
+    final k = YonetimKarari.liste([
+      {'id': 'x', 'ciftlik': 'A', 'gosterge': 'sutMaliyet', 'yil': 2039, 'ay': 3, 'baslik': 'b', 'deger': 32,
+       'karar': 'Rasyon gözden geçirilecek', 'kontrol': '2039-05-18'},
+      {'id': 'bozuk', 'kontrol': 'yok'},
+    ]);
+    expect(k.single.deger, 32);
+    expect(k.single.kontrol, DateTime(2039, 5, 18));
+    expect(k.single.sapmaya(g('A', 3, 32)), isTrue);
+    expect(k.single.sapmaya(g('A', 2, 31)), isFalse);
+    expect(YonetimKarari.liste(null), isEmpty);
   });
 }
