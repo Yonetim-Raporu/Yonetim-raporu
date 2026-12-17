@@ -18,12 +18,16 @@ class SutSatisAy {
     required this.gun,
     required this.gunSayisi,
     required this.kesin,
+    this.tutar,
   });
 
   final String ciftlik;
   final int yil, ay, gun, gunSayisi;
   final double litre, farkFiyat;
   final double? fiyat, bazFiyat;
+
+  /// Ayın faturalarının ara toplamı (KDV hariç).
+  final double? tutar;
 
   /// Teslim faturaları ayın her gününü kapsıyor (fiyat kesin); değilse teslim ortalaması + fark birim fiyatı.
   final bool kesin;
@@ -41,6 +45,7 @@ class SutSatisAy {
       gun: (j['gun'] as num?)?.toInt() ?? 0,
       gunSayisi: (j['gunSayisi'] as num?)?.toInt() ?? 30,
       kesin: j['kesin'] == true,
+      tutar: d(j['tutar']),
     );
   }
 }

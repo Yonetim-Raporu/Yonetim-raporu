@@ -1,0 +1,285 @@
+/// Birleşik Panel › Denge kontrolleri (17.12.2026): "açılış + girenler − çıkanlar = kapanış" tutuyor mu?
+///
+/// * Sürü dengesi: şube günlük raporu (ay başı + doğum + giriş + nakille gelen − ölüm − kesim − satış − nakille
+///   giden = ay sonu), ay geçişi (ay sonu = sonraki ay başı) ve SAP (önceki ay sonu ± MB51 canlı hayvan
+///   hareketleri = ay sonu).
+/// * Yem dengesi: önceki ay stok sayımı ± MB51 yem hareketleri (mal girişi, tüketim, nakil, hurda, sayım farkı
+///   kaydı) = bu ayın stok sayımı.
+/// * Veri tazeliği: her kaynağın her çiftlik için son dolu ayı ve kapanmış aylardan eksik olanlar.
+///
+/// KVKK: yalnızca çiftlik, üretim yeri, malzeme ve ay bazında toplam sayı ve miktarlar; kişi, küpe, belge yok.
+library;
+
+import 'birlesik_panel.dart';
+import 'koordinasyon.dart';
+import 'mb51_ozet.dart';
+import 'stok_suru.dart' show StokSayimi;
+import 'suru_envanteri.dart';
+
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/// SAP üretim yeri kodu → çiftlik (denge kontrolleri için).
+const dengeUretimYerleri = {'1613': 'Şekersüt', '1614': 'Pan-Gev', '1605': 'Aslım', '1604': 'Taşağıl'};
+
+/// Bir denge satırı: açılış + hareketler = beklenen kapanış; kayıtlı kapanışla farkı.
+class DengeSatiri {
+  const DengeSatiri({
+    required this.tur,
+    required this.ciftlik,
+    required this.yil,
+    required this.ay,
+    required this.kaynak,
+    required this.birim,
+    this.kalem = '',
+    this.acilis,
+    this.acilisAdi = 'Açılış',
+    this.hareketler = const [],
+    this.kapanis,
+    this.kapanisAdi = 'Kayıtlı kapanış',
+    this.tolerans = 0,
+    this.eksik = '',
+    this.not = '',
+  });
+
+  /// "Sürü dengesi" ya da "Yem dengesi".
+  final String tur;
+  final String ciftlik, kalem, kaynak, birim, acilisAdi, kapanisAdi, not;
+  final int yil, ay;
+  final double? acilis, kapanis;
+
+  /// (kalem adı, işaretli miktar): giriş artı, çıkış eksi.
+  final List<(String, double)> hareketler;
+
+  /// Mutlak tolerans (aynı birimde).
+  final double tolerans;
+
+  /// Hesap yapılamıyorsa nedeni (ör. "Ay başı sayısı girilmemiş").
+  final String eksik;
+
+  String get donem => '${_aylar[(ay - 1).clamp(0, 11)]} $yil';
+  int get siraNo => yil * 12 + ay;
+  bool get hesaplanir => eksik.isEmpty && acilis != null && kapanis != null;
+  double get hareketToplami => hareketler.fold(0.0, (s, h) => s + h.$2);
+  double? get beklenen => acilis == null ? null : acilis! + hareketToplami;
+  double? get fark => hesaplanir ? kapanis! - beklenen! : null;
+  bool get tutarsiz => hesaplanir && fark!.abs() > tolerans;
+}
+
+(int, int)? _ay(String k) {
+  final p = k.split('-');
+  if (p.length < 2) return null;
+  final y = int.tryParse(p[0]), a = int.tryParse(p[1]);
+  return y == null || a == null ? null : (y, a);
+}
+
+/// Sürü dengesi satırları. [merkez] SAP ay sonu varlığı için; [mb51] canlı hayvan hareketleri için (yoksa SAP satırı
+/// şube raporunun hareketleriyle kurulur).
+List<DengeSatiri> suruDengesi({SuruEnvanteri? suru, OrtakVeriMerkezi? merkez, Mb51Ozet? mb51}) {
+  final l = <DengeSatiri>[];
+  const tur = 'Sürü dengesi', kaynak = 'Şube günlük raporu';
+  List<(String, double)> hareket(Map<String, double> d) => [
+        if ((d['dogum'] ?? 0) != 0) ('Doğum', d['dogum']!),
+        if ((d['giris'] ?? 0) != 0) ('Dışarıdan giriş', d['giris']!),
+        if ((d['nakilGelen'] ?? 0) != 0) ('Nakille gelen', d['nakilGelen']!),
+        if ((d['olum'] ?? 0) != 0) ('Ölüm', -d['olum']!),
+        if ((d['kesim'] ?? 0) != 0) ('Kesim', -d['kesim']!),
+        if ((d['satis'] ?? 0) != 0) ('Satış', -d['satis']!),
+        if ((d['nakilGiden'] ?? 0) != 0) ('Nakille giden', -d['nakilGiden']!),
+      ];
+  final gunluk = <String, Map<(int, int), Map<String, double>>>{};
+  for (final cf in suru?.gunluk.entries ?? const <MapEntry<String, Map<String, Map<String, double>>>>[]) {
+    final c = koordinasyonCiftligi(cf.key);
+    if (c == null) continue;
+    for (final a in cf.value.entries) {
+      if (_ay(a.key) case final k?) (gunluk[c] ??= {})[k] = a.value;
+    }
+  }
+  for (final e in gunluk.entries) {
+    final c = e.key;
+    for (final a in e.value.entries) {
+      final (y, m) = a.key;
+      final d = a.value;
+      final ilk = d['ilk'], son = d['son'];
+      final h = hareket(d);
+      l.add(DengeSatiri(
+        tur: tur,
+        ciftlik: c,
+        yil: y,
+        ay: m,
+        kaynak: kaynak,
+        birim: 'baş',
+        acilis: ilk,
+        acilisAdi: 'Ay başı mevcudu',
+        hareketler: h,
+        kapanis: son,
+        kapanisAdi: 'Ay sonu mevcudu',
+        eksik: ilk == null || son == null ? 'Raporda ay başı / ay sonu mevcudu girilmemiş; yalnızca hareketler var.' : '',
+      ));
+      // Ay geçişi: bu ayın sonu = sonraki ayın başı.
+      final s = e.value[m == 12 ? (y + 1, 1) : (y, m + 1)];
+      if (son != null && s?['ilk'] != null) {
+        final (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
+        l.add(DengeSatiri(
+          tur: tur,
+          ciftlik: c,
+          yil: ny,
+          ay: nm,
+          kaynak: '$kaynak (ay geçişi)',
+          birim: 'baş',
+          acilis: son,
+          acilisAdi: '${_aylar[m - 1]} sonu mevcudu',
+          kapanis: s!['ilk'],
+          kapanisAdi: '${_aylar[nm - 1]} başı mevcudu',
+          not: 'İki ay arasında kayıtsız hareket olmamalı.',
+        ));
+      }
+    }
+  }
+  // SAP: önceki ay sonu ± hareketler = ay sonu.
+  if (merkez != null) {
+    final kodu = {for (final e in dengeUretimYerleri.entries) e.value: e.key};
+    for (final c in merkez.ciftlikler) {
+      for (final a in merkez.aylar(c, gostergeler: {G.hayvan})) {
+        final simdi = merkez.bolumDegeri(G.hayvan, Bolum.suruEnvanteri, c, a.yil, a.ay);
+        final o = OrtakVeriMerkezi.onceki(a);
+        final once = merkez.bolumDegeri(G.hayvan, Bolum.suruEnvanteri, c, o.yil, o.ay);
+        if (simdi == null || once == null) continue;
+        final uy = kodu[c];
+        final mh = <String, double>{};
+        for (final h in mb51?.hareketler ?? const <Mb51Hareket>[]) {
+          if (h.uretimYeri != uy || h.yil != a.yil || h.ay != a.ay) continue;
+          final ad = mb51?.malzeme[h.kod]?.$1 ?? '';
+          if (!_katlaBuyuk(ad).contains('CANLI HAYVAN')) continue;
+          mh.update(mb51Grubu(h.tur), (v) => v + h.miktar, ifAbsent: () => h.miktar);
+        }
+        final d = gunluk[c]?[(a.yil, a.ay)];
+        final mbVar = mh.isNotEmpty;
+        if (!mbVar && d == null) continue;
+        l.add(DengeSatiri(
+          tur: tur,
+          ciftlik: c,
+          yil: a.yil,
+          ay: a.ay,
+          kaynak: mbVar ? 'SAP (envanter + MB51 canlı hayvan hareketleri)' : 'SAP envanteri + şube raporu hareketleri',
+          birim: 'baş',
+          acilis: once.deger,
+          acilisAdi: 'SAP önceki ay sonu',
+          hareketler: mbVar ? [for (final e in mh.entries) (e.key, e.value)] : hareket(d!),
+          kapanis: simdi.deger,
+          kapanisAdi: 'SAP ay sonu',
+          not: mbVar
+              ? 'SAP\'taki canlı hayvan malzeme hareketleri.'
+              : 'SAP hareket dökümü (MB51 özeti) henüz yok; hareketler şube raporundan alındı. Fark, iki kaynağın hareketlerinin uyuşmadığını gösterir.',
+        ));
+      }
+    }
+  }
+  return l;
+}
+
+String _katlaBuyuk(String s) => s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
+/// Yem dengesi: önceki ay sayımı ± MB51 yem hareketleri = bu ayın sayımı (üretim yeri × malzeme).
+/// Yalnızca yem malzemeleri (kod 11…) ve iki ardışık ayın sayımı olan kalemler.
+List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb51}) {
+  final l = <DengeSatiri>[];
+  final ayli = {for (final s in sayimlar) if (s.donemNo > 0) s.donemNo: s};
+  for (final s in ayli.values) {
+    final oy = s.ay == 1 ? s.yil - 1 : s.yil, oa = s.ay == 1 ? 12 : s.ay - 1;
+    final once = ayli[oy * 100 + oa];
+    if (once == null) continue;
+    for (final uy in dengeUretimYerleri.keys) {
+      final simdiK = _kodlar(s, uy), onceK = _kodlar(once, uy);
+      for (final kod in {...simdiK.keys, ...onceK.keys}) {
+        final yeni = simdiK[kod], eski = onceK[kod];
+        final mh = <String, double>{};
+        for (final h in mb51?.hareketler ?? const <Mb51Hareket>[]) {
+          if (h.uretimYeri == uy && h.kod == kod && h.yil == s.yil && h.ay == s.ay) {
+            mh.update(mb51Grubu(h.tur), (v) => v + h.miktar, ifAbsent: () => h.miktar);
+          }
+        }
+        final a = eski?.sayim, k = yeni?.sayim;
+        if ((a ?? 0) == 0 && (k ?? 0) == 0 && mh.isEmpty) continue;
+        final ad = yeni?.ad ?? eski?.ad ?? mb51?.malzeme[kod]?.$1 ?? kod;
+        final birim = (yeni?.birim.isNotEmpty ?? false) ? yeni!.birim : (eski?.birim ?? 'KG');
+        final ust = [a ?? 0, k ?? 0].reduce((x, y) => x > y ? x : y);
+        l.add(DengeSatiri(
+          tur: 'Yem dengesi',
+          ciftlik: dengeUretimYerleri[uy]!,
+          kalem: ad,
+          yil: s.yil,
+          ay: s.ay,
+          kaynak: 'Stok sayım tutanağı + SAP MB51',
+          birim: birim,
+          acilis: a,
+          acilisAdi: '${_aylar[oa - 1]} sayımı',
+          hareketler: [for (final e in mh.entries) (e.key, e.value)],
+          kapanis: k,
+          kapanisAdi: '${_aylar[s.ay - 1]} sayımı',
+          // Yuvarlama ve kantar farkı için sayılan miktarın %1'i (en az 1 birim).
+          tolerans: ust * 0.01 < 1 ? 1 : ust * 0.01,
+          eksik: mb51 == null || mb51.bos
+              ? 'SAP hareket dökümü (MB51 özeti) henüz yok: girişler ve tüketim bilinmiyor.'
+              : a == null || k == null
+                  ? 'Sayım tutanağında bu kalemin miktarı boş.'
+                  : '',
+          not: 'Üretim yeri $uy',
+        ));
+      }
+    }
+  }
+  return l;
+}
+
+/// Bir üretim yerinin yem kalemleri, malzeme koduna göre (aynı malzeme birden çok depoda sayıldıysa toplanır).
+Map<String, ({String ad, String birim, double? sayim})> _kodlar(StokSayimi s, String uy) {
+  final m = <String, ({String ad, String birim, double? sayim})>{};
+  for (final k in s.sayfalar[uy] ?? const []) {
+    if (!k.kod.startsWith('11')) continue;
+    final o = m[k.kod];
+    final t = o?.sayim == null && k.sayim == null ? null : (o?.sayim ?? 0) + (k.sayim ?? 0);
+    m[k.kod] = (ad: o?.ad ?? k.ad, birim: (o?.birim.isNotEmpty ?? false) ? o!.birim : k.birim, sayim: t);
+  }
+  return m;
+}
+
+/// Veri tazeliği: kaynak × çiftlik için son dolu ay ve kapanmış aylardan eksik olanlar (yıl başından).
+class TazelikSatiri {
+  const TazelikSatiri({required this.kaynak, required this.ciftlik, required this.sonYil, required this.sonAy, required this.eksikAylar, required this.geride});
+  final String kaynak, ciftlik;
+  final int sonYil, sonAy;
+
+  /// Son dolu aydan önceki, verisi olmayan aylar (içinde bulunulan yıl).
+  final List<int> eksikAylar;
+
+  /// Son kapanmış aya göre kaç ay geride.
+  final int geride;
+
+  String get sonDonem => '${_aylar[(sonAy - 1).clamp(0, 11)]} $sonYil';
+}
+
+List<TazelikSatiri> veriTazeligi(Iterable<PanelDegeri> degerler, DateTime simdi) {
+  final kapali = simdi.year * 12 + simdi.month - 1; // son kapanmış ay (ay no)
+  final m = <String, Set<int>>{};
+  for (final d in degerler) {
+    if (d.ay == 0 || d.bilgi) continue;
+    (m['${d.kaynak}|${d.ciftlik}'] ??= {}).add(d.yil * 12 + d.ay);
+  }
+  final l = <TazelikSatiri>[];
+  for (final e in m.entries) {
+    final p = e.key.split('|');
+    final aylar = e.value.where((n) => n <= kapali).toList()..sort();
+    if (aylar.isEmpty) continue;
+    final son = aylar.last;
+    final sy = (son - 1) ~/ 12, sa = (son - 1) % 12 + 1;
+    final yilBasi = simdi.year * 12 + 1;
+    final ilk = aylar.first < yilBasi ? yilBasi : aylar.first;
+    final eksik = <int>[for (var n = ilk; n < son; n++) if (!e.value.contains(n) && (n - 1) ~/ 12 == simdi.year) (n - 1) % 12 + 1];
+    l.add(TazelikSatiri(kaynak: p[0], ciftlik: p.sublist(1).join('|'), sonYil: sy, sonAy: sa, eksikAylar: eksik, geride: kapali - son));
+  }
+  l.sort((a, b) {
+    final g = b.geride.compareTo(a.geride);
+    return g != 0 ? g : '${a.kaynak}${a.ciftlik}'.compareTo('${b.kaynak}${b.ciftlik}');
+  });
+  return l;
+}

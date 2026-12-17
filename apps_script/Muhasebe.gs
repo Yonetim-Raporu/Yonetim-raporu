@@ -653,18 +653,31 @@ function maliyetTakipUretCekirdek_(oku, yil) {
   // 1) Hayvancılık
   var s = oku('MALİYET ÖZET HAYVANCILIK') || [], hay = [];
   var bloklar = [[3, 'Aslım'], [20, 'Taşağıl'], [44, 'Şekersüt'], [61, 'Pan-Gev']], kalemler = [[1, 'yem'], [2, 'iscilik'], [3, 'amortisman'], [4, 'diger'], [5, 'toplam'], [7, 'hayvan']];
+  // Sütunların ayı ve yılı blok başlığından okunur ("Ocak2026", "Şubat 2026", tarih hücresi ya da yılsız "OCAK" → dosya
+  // yılı). 16.12.2026: dosyadan 2025 sütunları kaldırıldığında sabit sütun varsayımı Ocak 2026'yı Şubat 2025 diye
+  // okuyordu.
+  function baslikAyi(h) {
+    if (Object.prototype.toString.call(h) === '[object Date]') return [h.getFullYear(), h.getMonth() + 1];
+    var t = mtUst_(h).replace(/\s+/g, ' ').trim(), m = /^([A-ZÇĞİÖŞÜ]+)\s*'?\s*(\d{2,4})?$/.exec(t);
+    if (!m) return null;
+    var ay = MT_AYLAR_UST_.indexOf(m[1]) + 1;
+    if (!ay) return null;
+    var y = m[2] ? Number(m[2]) : yil;
+    return [y < 100 ? 2000 + y : y, ay];
+  }
   bloklar.forEach(function (b) {
-    [[yil - 1, 2], [yil, 17]].forEach(function (yk) {
-      for (var ay = 0; ay < 12; ay++) {
-        var k = { ciftlik: b[1], yil: yk[0], ay: ay + 1 }, bos = true;
-        kalemler.forEach(function (kl) {
-          var v = mtDeger_(mtHucre_(s[b[0] - 1 + kl[0]], yk[1] + ay));
-          if (v === 'HATA') { H(['MALİYET ÖZET HAYVANCILIK', b[1], yk[0]].join('|')); v = null; }
-          if (v !== null && v !== 0) bos = false;
-          k[kl[1]] = v;
-        });
-        if (!bos) hay.push(k);
-      }
+    var baslik = s[b[0] - 1] || [];
+    baslik.forEach(function (h, j) {
+      var ya = baslikAyi(h);
+      if (!ya) return;
+      var k = { ciftlik: b[1], yil: ya[0], ay: ya[1] }, bos = true;
+      kalemler.forEach(function (kl) {
+        var v = mtDeger_(mtHucre_(s[b[0] - 1 + kl[0]], j));
+        if (v === 'HATA') { H(['MALİYET ÖZET HAYVANCILIK', b[1], ya[0]].join('|')); v = null; }
+        if (v !== null && v !== 0) bos = false;
+        k[kl[1]] = v;
+      });
+      if (!bos) hay.push(k);
     });
   });
   var kopya = 0;
