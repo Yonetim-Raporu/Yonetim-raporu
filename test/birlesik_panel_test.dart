@@ -147,6 +147,17 @@ void main() {
     final l = sutSatisDegerleri(fatura: SutSatisFaturalari([a]));
     expect(l.where((d) => d.gosterge == 'Süt satış geliri').single.deger, 3026520);
     expect(l.where((d) => d.gosterge == 'Süt satışı').single.alan, PanelAlani.hayvancilik);
+    // Fiyat: faturalar (teslim + fiyat farkı) ile Maliyet Takip karşılaştırılır; muhasebe fiyatı yalnızca bilgi.
+    final e = SutSatisAy.json({'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9, 'litre': 100, 'bazFiyat': 28.2, 'farkFiyat': 1.55, 'fiyat': 29.75, 'kesin': true});
+    final m = OrtakVeriMerkezi([
+      Olgu(G.sutFiyat, 'Şekersüt', 2026, 9, 28.70, Bolum.ciftlikSonuclari),
+      Olgu(G.sutFiyat, 'Şekersüt', 2026, 9, 29.75, Bolum.maliyetTakip),
+    ]);
+    final p = BirlesikPanel(sutFiyatiDuzenle([...merkezDegerleri(m), ...sutSatisDegerleri(fatura: SutSatisFaturalari([e]))]));
+    final f = p.satirlar.firstWhere((s) => s.gosterge == sutSatisFiyati);
+    expect(f.degerler.length, 3);
+    expect(f.tutarsiz, isFalse);
+    expect(f.degerler.firstWhere((d) => d.kaynak == 'Satış faturaları').not, contains('fiyat farkı'));
   });
 
   test('Sürü dengesi: ay başı + girenler − çıkanlar = ay sonu; ay geçişi ve eksik ay başı', () {

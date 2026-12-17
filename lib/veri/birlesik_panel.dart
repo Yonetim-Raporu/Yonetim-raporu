@@ -11,6 +11,7 @@
 /// tedarikçi, fatura numarası ve personel bilgisi alınmaz.
 library;
 
+import '../bicim.dart' show sayi;
 import 'ciftlik_rapor.dart';
 import 'denge.dart';
 import 'gelir_gider.dart';
@@ -410,6 +411,24 @@ List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> rasyonlar = c
   return l;
 }
 
+const sutSatisFiyati = 'Süt satış fiyatı';
+
+/// Süt satış fiyatı (17.12.2026 kararı): fiyat, fiyat farkı faturalarıyla sonradan güncellenir. Satış faturası olan
+/// aylarda karşılaştırma faturalar (teslim + fiyat farkı) ile Maliyet Takip arasında yapılır; muhasebe (Çiftlik
+/// Sonuçları) fiyatı, fiyat farkı farklı aya kaydedilebildiğinden yalnızca bilgi olarak gösterilir.
+List<PanelDegeri> sutFiyatiDuzenle(List<PanelDegeri> l) {
+  final faturali = {for (final d in l) if (d.gosterge == sutSatisFiyati && d.kaynak == 'Satış faturaları') d.anahtar};
+  return [
+    for (final d in l)
+      if (d.gosterge == sutSatisFiyati && d.kaynak == Bolum.ciftlikSonuclari.ad && faturali.contains(d.anahtar))
+        PanelDegeri(alan: d.alan, gosterge: d.gosterge, birim: d.birim, ciftlik: d.ciftlik, yil: d.yil, ay: d.ay, kaynak: d.kaynak,
+            deger: d.deger, kalem: d.kalem, tolerans: d.tolerans, ondalik: d.ondalik, karsilastirmaDisi: true,
+            not: 'Muhasebe kaydı (bilgi): fiyat farkı faturası farklı aya kaydedilmiş olabilir')
+      else
+        d
+  ];
+}
+
 /// Süt satışı: Çiftlik Sonuçları (muhasebe), satış faturaları ve Mali Raporlar gelir dökümü.
 /// Mali Raporlar dökümündeki süt miktarı alınmaz: fiyat farkı faturası satırları aynı litreyi bir kez daha taşıdığı
 /// için miktar şişkin görünür (tutar doğrudur).
@@ -438,6 +457,12 @@ List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? f
     final not = a.kesin ? 'Ayın bütün teslim faturaları' : 'Ay içindeki faturalar (eksik gün olabilir)';
     if (a.litre > 0) l.add(d('Süt satışı', 'L', c, a.yil, a.ay, 'Satış faturaları', a.litre, not));
     if ((a.tutar ?? 0) > 0) l.add(d('Süt satış geliri', '₺', c, a.yil, a.ay, 'Satış faturaları', a.tutar!, not));
+    // Fiyat: teslim faturaları + o ayın fiyat farkı faturaları (fiyat sonradan güncellenir).
+    if (a.fiyat case final f? when f > 0) {
+      l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: sutSatisFiyati, birim: '₺/L', ciftlik: c, yil: a.yil, ay: a.ay,
+          kaynak: 'Satış faturaları', deger: f, tolerans: 0.03, ondalik: 2,
+          not: 'Teslim ${sayi(a.bazFiyat, ondalik: 2)} ₺ + fiyat farkı ${sayi(a.farkFiyat, ondalik: 2)} ₺${a.kesin ? '' : ' (eksik gün olabilir)'}'));
+    }
   }
   for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
     final u = _katla(g.urun);
@@ -536,8 +561,16 @@ List<PanelDegeri> tarimDegerleri({
       final y = yilBul['$c|$u'] ?? tfYil;
       if (y == null) continue;
       const k = 'Kaba Yem İcmali (ÖZET)';
-      if (sayiAl(x['dekar']) case final v? when v > 0) l.add(d(alan, 'da', c, u, y, k, v, '', 0.01));
-      if (_tonaj(x['tonaj']) case final v? when v > 0) l.add(d(uretim, 'kg', c, u, y, k, v, '', 0.01));
+      // ÖZET sayfasındaki dekarlar güncellenmiyor (17.12.2026 kullanıcı tespiti): yalnızca bilgi, karşılaştırmaya girmez.
+      if (sayiAl(x['dekar']) case final v? when v > 0) {
+        l.add(PanelDegeri(alan: PanelAlani.tarim, gosterge: alan, birim: 'da', ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v,
+            tolerans: 0.01, karsilastirmaDisi: true, not: 'ÖZET sayfası dekarı güncel değil (bilgi; karşılaştırmaya girmez)'));
+      }
+      // Tonajlar da güncel olmayabilir; gerçek tonaj Tarımsal Faaliyet dosyasındadır (17.12.2026 kullanıcı kararı).
+      if (_tonaj(x['tonaj']) case final v? when v > 0) {
+        l.add(PanelDegeri(alan: PanelAlani.tarim, gosterge: uretim, birim: 'kg', ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v,
+            tolerans: 0.01, karsilastirmaDisi: true, not: 'ÖZET sayfası tonajı güncel olmayabilir (bilgi; esas: Tarımsal Faaliyet)'));
+      }
     }
   }
   if (mt != null && mtYili != null) {
