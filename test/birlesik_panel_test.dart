@@ -4,6 +4,7 @@ import 'package:yonetim_raporu/veri/birlesik_panel.dart';
 import 'package:yonetim_raporu/veri/denge.dart';
 import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/mb51_ozet.dart';
+import 'package:yonetim_raporu/veri/rasyon.dart' show RsOzet;
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
@@ -215,7 +216,28 @@ void main() {
     expect(d.kapanis, 500000);
     expect(d.beklenen, closeTo(520000.5, 1e-6));
     expect(d.fark, closeTo(-20000.5, 1e-6));
-    expect(d.tutarsiz, isTrue);
+    // Silaj yığın kalemdir: sayım tahmini, tolerans %10 (1.200.000 × %10) → fark tolerans içinde.
+    expect(d.tutarsiz, isFalse);
+    expect(d.not, contains('Yığın kalem'));
+    expect(yiginKalem('KATKI YEM TAMPONLAYICI'), isFalse);
+    expect(yiginKalem('YONCA BALYASI'), isTrue);
+    // Rasyona göre beklenen tüketim ve SAP'ta tüketim kaydı olmayan kalem uyarısı.
+    final rs = RsOzet.json({
+      'tur': 'rasyon', 'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 11, 'ad': 'Kasım',
+      'gruplar': [
+        {'ad': 'Sağmal', 'hayvan': 10, 'kalemler': [
+          {'ad': 'MISIR SILAJ', 'anahtar': 'mısır silajı', 'miktar': 10, 'gunlukKg': 100},
+        ]},
+      ],
+    });
+    final mbBos = Mb51Ozet.json({
+      'hareketler': [['1613', '110915', '2026-11', '101', 10]],
+      'malzeme': {'110915': ['MISIR SILAJI', 'KG']},
+    });
+    final r = yemDengesi(sayimlar: [kasim, ekim], mb51: mbBos, rasyonlar: [rs]).single;
+    expect(r.not, contains('Rasyona göre beklenen tüketim 3.000'));
+    expect(r.not, contains('tüketim kaydı yok'));
+    expect(yemDengesi(sayimlar: [kasim, ekim], mb51: mb, rasyonlar: [rs]).single.not, isNot(contains('tüketim kaydı yok')));
     expect(d.hareketler.map((h) => h.$1).toSet(), {'Tüketim', 'Mal girişi (satın alma)'});
     // MB51 özeti yoksa hesap yapılmaz, eksik olarak gösterilir.
     final y = yemDengesi(sayimlar: [kasim, ekim]).single;

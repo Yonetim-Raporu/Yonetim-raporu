@@ -180,7 +180,7 @@ class BolumDurumu {
 /// Bölümlerin ortak veri merkezi.
 class OrtakVeriMerkezi {
   OrtakVeriMerkezi(Iterable<Olgu> olgular,
-      {Map<Bolum, String> hatalar = const {}, Map<String, BirimAy> sutAylari = const {}, DateTime? bugun, this.suru})
+      {Map<Bolum, String> hatalar = const {}, Map<String, BirimAy> sutAylari = const {}, DateTime? bugun, this.suru, this.rasyon})
       : olgular = List.unmodifiable(olgular),
         _sut = sutAylari,
         acikAyNo = _ayNo(bugun ?? DateTime.now()) {
@@ -200,6 +200,9 @@ class OrtakVeriMerkezi {
 
   /// Sürü Envanteri bölümünün ham verisi (Birleşik Panel denge kontrolleri için; yüklenemediyse null).
   final SuruEnvanteri? suru;
+
+  /// Rasyon dosyaları (yem dengesinde rasyona göre beklenen tüketim için).
+  final Rasyonlar? rasyon;
 
   /// İçinde bulunulan (henüz kapanmamış) ay. Açık ayın verisi eksik olduğundan çelişki aranmaz ve varsayılan
   /// analiz ayı olarak seçilmez.
@@ -315,7 +318,7 @@ class OrtakVeriMerkezi {
     if (hastalik != null) l.addAll(hastalikOlgulari(hastalik));
     if (bakim != null) l.addAll(bakimOlgulari(bakim));
     if (suruHareketleri != null) l.addAll(suruHareketleriOlgulari(suruHareketleri));
-    return OrtakVeriMerkezi(l, hatalar: hatalar, sutAylari: sut, bugun: bugun, suru: suru);
+    return OrtakVeriMerkezi(l, hatalar: hatalar, sutAylari: sut, bugun: bugun, suru: suru, rasyon: rasyon);
   }
 }
 
