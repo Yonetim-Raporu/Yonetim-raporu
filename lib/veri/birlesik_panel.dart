@@ -113,6 +113,10 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
   if (gosterge == 'Süt satış geliri' && kaynaklar.contains('Satış faturaları')) {
     return 'Satış faturaları fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı faturaları ayrı ayda kaydedilmiş olabilir.';
   }
+  if (gosterge == 'Toplam gelir') {
+    return 'Gelir tablosu 602-Diğer gelirleri (destek, sigorta vb.) ve grup içi satışları da içerir; Mali Raporlar '
+        'yalnızca kesilen satış faturalarını. Fatura ile muhasebe kaydı farklı aylara düşmüş olabilir.';
+  }
   if (gosterge == 'Ekim alanı' && kaynaklar.contains('ÇKS beyanı')) {
     return 'ÇKS beyanı tapu parseli bazındadır; işletme dosyaları fiilen ekilen alanı gösterir.';
   }
@@ -162,7 +166,7 @@ class BirlesikPanel {
           if ((tur == null || d.tur == tur) &&
               (ciftlik == null || d.ciftlik == ciftlik) &&
               (yil == null || d.yil == yil) &&
-              (ay == null || ay == 0 || d.ay == ay) &&
+              (ay == null || d.ay == ay) &&
               (!yalnizTutarsiz || d.tutarsiz || d.eksik.isNotEmpty))
             d
       ]..sort((a, b) {
@@ -472,6 +476,32 @@ List<PanelDegeri> degerlemeDegerleri(Senaryo? s) {
         }
       }
     }
+  }
+  return l;
+}
+
+/// Toplam gelir: Çiftlik Raporları gelir tablosu (net satışlar, maliyet bazlı) ile Mali Raporlar gelir dökümü
+/// (kesilen satış faturaları) çiftlik × ay. Tüm çiftlikler satırı ESK (Taşağıl) hariçtir.
+List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
+  final l = <PanelDegeri>[];
+  PanelDegeri d(String c, int y, int a, String k, double v, String not) => PanelDegeri(
+      alan: PanelAlani.mali, gosterge: 'Toplam gelir', birim: '₺', ciftlik: c, yil: y, ay: a, kaynak: k, deger: v, not: not, tolerans: 0.01);
+  final yillar = <int>{};
+  for (final c in s?.ciftlikler ?? const <SenaryoCiftlik>[]) {
+    final cf = senaryoCiftligi(c.ciftlik);
+    for (final dn in c.donemler.values) {
+      yillar.add(dn.yil);
+      for (final a in dn.doluAylar) {
+        l.add(d(cf, dn.yil, a, Bolum.ciftlikSonuclari.ad, dn.ay(a, 'Net satışlar', 1), 'Gelir tablosu net satışlar (maliyet bazlı)'));
+      }
+    }
+  }
+  for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
+    if (!yillar.contains(g.yil) || g.net == 0) continue;
+    final c = senaryoCiftligi(g.ciftlik);
+    const k = 'Mali Raporlar gelir dökümü', not = 'Kesilen satış faturaları (KDV hariç)';
+    l.add(d(c, g.yil, g.ay, k, g.net, not));
+    if (c != 'Taşağıl') l.add(d('Tüm çiftlikler', g.yil, g.ay, k, g.net, not));
   }
   return l;
 }

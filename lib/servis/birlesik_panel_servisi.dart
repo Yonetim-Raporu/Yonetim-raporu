@@ -96,6 +96,7 @@ class BirlesikPanelServisi {
     final denge = [
       ...suruDengesi(suru: merkez.suru, merkez: merkez, mb51: mb51),
       if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51),
+      ...karZararDengesi(rapor?.senaryo),
     ];
     return BirlesikPanel([
       ...merkezDegerleri(merkez),
@@ -104,6 +105,7 @@ class BirlesikPanelServisi {
       ...urunSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
       ...tarimDegerleri(tf: v?.tarimsalUretim, ortak: ortak, mt: mt, mtYili: mtYili, cks: v?.cks ?? const []),
       ...degerlemeDegerleri(rapor?.senaryo),
+      ...toplamGelirDegerleri(s: rapor?.senaryo, gg: gg),
     ], hatalar: hatalar, denge: denge);
   }
 }

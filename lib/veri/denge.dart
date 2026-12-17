@@ -13,6 +13,7 @@ library;
 import 'birlesik_panel.dart';
 import 'koordinasyon.dart';
 import 'mb51_ozet.dart';
+import 'senaryo.dart';
 import 'stok_suru.dart' show StokSayimi;
 import 'suru_envanteri.dart';
 
@@ -56,8 +57,10 @@ class DengeSatiri {
   /// Hesap yapılamıyorsa nedeni (ör. "Ay başı sayısı girilmemiş").
   final String eksik;
 
-  String get donem => '${_aylar[(ay - 1).clamp(0, 11)]} $yil';
-  int get siraNo => yil * 12 + ay;
+  String get donem => ay == 0 ? '$yil yılı (birikimli)' : '${_aylar[(ay - 1).clamp(0, 11)]} $yil';
+
+  /// Yıllık (birikimli) satır yılın en sonunda sıralanır.
+  int get siraNo => yil * 12 + (ay == 0 ? 12 : ay);
   bool get hesaplanir => eksik.isEmpty && acilis != null && kapanis != null;
   double get hareketToplami => hareketler.fold(0.0, (s, h) => s + h.$2);
   double? get beklenen => acilis == null ? null : acilis! + hareketToplami;
@@ -225,6 +228,57 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
                   : '',
           not: 'Üretim yeri $uy',
         ));
+      }
+    }
+  }
+  return l;
+}
+
+/// Çiftlik Raporları gelir tablosu adı → panel çiftliği.
+String senaryoCiftligi(String ad) {
+  final k = ad.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+  if (k.contains('çiftliklerimiz') || k.contains('konsolide')) return 'Tüm çiftlikler';
+  if (k.contains('tarımsal') || k.contains('tarimsal')) return 'Tarımsal Alan';
+  return koordinasyonCiftligi(ad) ?? ad;
+}
+
+/// Kâr/zarar dengesi (gelir tablosu): net satışlar − satışların maliyeti − faaliyet giderleri + faaliyet dışı net
+/// = dönem net kârı/zararı. Her çiftlik, ay ve değerleme (maliyet bazlı ve piyasa bazlı "2" sayfası) için; ayrıca
+/// yılın birikimli toplamı. Tüm çiftlikler satırı birimin (ESK hariç) toplamıdır.
+List<DengeSatiri> karZararDengesi(Senaryo? s) {
+  final l = <DengeSatiri>[];
+  for (final c in s?.ciftlikler ?? const <SenaryoCiftlik>[]) {
+    final cf = senaryoCiftligi(c.ciftlik);
+    for (final d in c.donemler.values) {
+      final aylar = d.doluAylar;
+      if (aylar.isEmpty) continue;
+      for (final (sn, ad) in [(1, 'Maliyet bazlı'), (2, 'Piyasa bazlı')]) {
+        final sayfa = c.sayfa.isEmpty ? '' : (sn == 1 ? ' (${c.sayfa})' : ' (${c.sayfa} 2)');
+        DengeSatiri satir(int ay, double Function(String) v) => DengeSatiri(
+              tur: 'Kâr/zarar dengesi',
+              ciftlik: cf,
+              kalem: ad,
+              yil: d.yil,
+              ay: ay,
+              kaynak: 'Gelir tablosu – $ad$sayfa',
+              birim: '₺',
+              acilis: v('Net satışlar'),
+              acilisAdi: 'Net satışlar',
+              hareketler: [
+                ('Satışların maliyeti', -v('Satışların maliyeti')),
+                ('Faaliyet giderleri', -v('Faaliyet giderleri')),
+                ('Faaliyet dışı net', v('Faaliyet dışı net')),
+              ],
+              kapanis: v('Dönem net kârı/zararı'),
+              kapanisAdi: 'Dönem net kârı/zararı',
+              // Tabloda tutarlar tam liraya yuvarlanmış.
+              tolerans: 5,
+              not: ay == 0 ? 'Ocak–${_aylar[aylar.last - 1]} ${d.yil} birikimli' : '',
+            );
+        for (final a in aylar) {
+          l.add(satir(a, (k) => d.ay(a, k, sn)));
+        }
+        l.add(satir(0, (k) => d.toplam(k, sn, ayaKadar: aylar.last)));
       }
     }
   }
