@@ -5,6 +5,7 @@ import 'package:yonetim_raporu/veri/denge.dart';
 import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/mb51_ozet.dart';
 import 'package:yonetim_raporu/veri/rasyon.dart' show RsOzet;
+import 'package:yonetim_raporu/veri/rasyon_sap.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
@@ -344,5 +345,37 @@ void main() {
     expect(bul(rasyonaTabiHayvan, 'Pan-Gev').degerler.firstWhere((d) => d.altKume).not, contains('güncellenmemiş'));
     // Hayvan varlığı satırında artık rasyon kaynağı yok.
     expect(bul('Hayvan varlığı (ay sonu)', 'Şekersüt').karsilastirilir, isFalse);
+  });
+
+  test('SAP rasyon tüketimi: hayvan sayısı varlığın alt kümesi; sağmal hariç rasyon gruplarıyla karşılaştırılır', () {
+    final sap = RasyonSap.json({
+      'hayvan': [['1613', '2026-11', 1365], ['1614', '2026-11', 108]],
+      'grup': [['1613', '2026-11', 'B', 'DANA', 885], ['1614', '2026-11', 'D', 'DÜVE', 65]],
+    });
+    expect(sap.hayvan['1613|2026|11'], 1365);
+    final rs = RsOzet.json({
+      'tur': 'rasyon', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 11, 'ad': 'Kasım',
+      'gruplar': [
+        {'ad': 'Sağmal', 'hayvan': 120, 'kalemler': []},
+        {'ad': 'Düve', 'hayvan': 90, 'kalemler': []},
+        {'ad': 'KURU-CLOSEUP', 'hayvan': 165, 'kalemler': []},
+        {'ad': 'BUZAĞI', 'hayvan': 64, 'kalemler': []},
+      ],
+    });
+    expect(sagmalGrubu('Orta Yüksek Verim'), isTrue);
+    expect(sagmalGrubu('DÜVE-1'), isFalse);
+    final m = OrtakVeriMerkezi([Olgu(G.hayvan, 'Şekersüt', 2026, 11, 1842, Bolum.suruEnvanteri)]);
+    final p = BirlesikPanel([
+      ...merkezDegerleri(m, sapAylari: {'Şekersüt|2026|11'}),
+      ...rasyonSapDegerleri(sap: sap, rasyonlar: [rs]),
+    ]);
+    PanelSatiri bul(String g, String c) => p.satirlar.firstWhere((s) => s.gosterge == g && s.ciftlik == c);
+    final sek = bul(rasyonaTabiHayvan, 'Şekersüt');
+    expect(sek.karsilastirilir, isTrue);
+    expect(sek.tutarsiz, isFalse); // 1.365 < 1.842
+    expect(sek.degerler.firstWhere((d) => d.kaynak == sapRasyonKaynagi).not, contains('DANA 885'));
+    final pg = bul(rasyonaTabiSagmalHaric, 'Pan-Gev');
+    expect(pg.degerler.map((d) => d.deger).toSet(), {108.0, 154.0}); // Düve 90 + Buzağı 64
+    expect(pg.tutarsiz, isTrue);
   });
 }

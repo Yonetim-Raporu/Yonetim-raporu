@@ -18,6 +18,8 @@ import 'koordinasyon.dart';
 import 'maliyet_takip.dart';
 import 'model.dart' show CksParsel;
 import 'ortak_kaynaklar.dart';
+import 'rasyon.dart' show RsOzet;
+import 'rasyon_sap.dart';
 import 'satis_fatura.dart';
 import 'senaryo.dart';
 import 'stok_suru.dart' show SuruHareketleri;
@@ -285,7 +287,8 @@ double? _tonaj(Object? x) {
 /// ortalamasıyla karşılaştırılır.
 const rasyonaTabiHayvan = 'Rasyona tabi hayvan';
 
-List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m) {
+/// [sapAylari]: SAP rasyon tüketim raporu olan "çiftlik|yıl|ay" anahtarları (o aylarda da ay sonu varlık yanına konur).
+List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m, {Set<String> sapAylari = const {}}) {
   final l = <PanelDegeri>[];
   // Rasyon dosyasındaki hayvan sayısı toplam varlığın alt kümesidir: ayrı göstergede, ay sonu varlıkla yan yana.
   final rasyon = [for (final o in m.olgular) if (o.gosterge == G.hayvan && o.bolum == Bolum.rasyonYem) o];
@@ -332,7 +335,7 @@ List<PanelDegeri> merkezDegerleri(OrtakVeriMerkezi m) {
         not: o.not,
         tolerans: ortalama ? 0.01 : g.tolerans,
         ondalik: g.ondalik));
-    if (o.gosterge == G.hayvan && !ortalama && rasyonDegeri(o.ciftlik, o.yil, o.ay) != null) {
+    if (o.gosterge == G.hayvan && !ortalama && (rasyonDegeri(o.ciftlik, o.yil, o.ay) != null || sapAylari.contains('${o.ciftlik}|${o.yil}|${o.ay}'))) {
       l.add(PanelDegeri(
           alan: PanelAlani.hayvancilik,
           gosterge: rasyonaTabiHayvan,
@@ -368,6 +371,44 @@ List<PanelDegeri> suruOrtalamaDegerleri(SuruHareketleri sh) => [
                     not: 'SÜRÜ HAREKETLERİ tablosu (aylık ortalama)',
                     tolerans: 0.01),
     ];
+
+const rasyonaTabiSagmalHaric = 'Rasyona tabi hayvan (sağmal hariç)';
+const sapRasyonKaynagi = 'SAP rasyon tüketimi';
+
+/// Rasyon dosyasında sağmal (laktasyon, kuru, close-up) grubu: SAP rasyon raporunda bu gruplar yoktur.
+bool sagmalGrubu(String ad) {
+  final a = ad.toUpperCase();
+  return ['SAĞMAL', 'SAGMAL', 'VERİM', 'VERIM', 'CLOSE', 'KURU', 'TAZE', 'İNEK', 'INEK', 'LAKTASYON'].any(a.contains);
+}
+
+/// SAP Çiftlik Rasyon Tüketim Raporu: aylık farklı hayvan sayısı (besi, düve, buzağı). İki göstergede yer alır:
+/// "Rasyona tabi hayvan" (ay sonu varlığın alt kümesi) ve "sağmal hariç" (rasyon dosyasının sağmal dışı gruplarıyla).
+List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> rasyonlar = const []}) {
+  final l = <PanelDegeri>[];
+  if (sap == null) return l;
+  for (final e in sap.hayvan.entries) {
+    final p = e.key.split('|'), c = dengeUretimYerleri[p[0]];
+    final y = int.parse(p[1]), a = int.parse(p[2]);
+    if (c == null || e.value <= 0) continue;
+    final gr = [for (final g in sap.gruplar) if (g.uretimYeri == p[0] && g.yil == y && g.ay == a) '${g.cins} ${g.hayvan}'];
+    final not = 'Besi, düve ve buzağı (sağmal hariç)${gr.isEmpty ? '' : ': ${gr.join(', ')}'}';
+    PanelDegeri d(String g, bool alt) => PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g, birim: 'baş', ciftlik: c, yil: y, ay: a,
+        kaynak: sapRasyonKaynagi, deger: e.value.toDouble(), not: not, tolerans: g == rasyonaTabiHayvan ? 0.03 : 0.05, altKume: alt);
+    l.add(d(rasyonaTabiHayvan, true));
+    l.add(d(rasyonaTabiSagmalHaric, false));
+  }
+  for (final r in rasyonlar) {
+    final c = koordinasyonCiftligi(r.ciftlik), gruplar = r.detay?.gruplar;
+    if (c == null || gruplar == null) continue;
+    final uy = dengeUretimYerleri.entries.where((e) => e.value == c).firstOrNull?.key;
+    if (uy == null || !sap.hayvan.containsKey('$uy|${r.yil}|${r.ay}')) continue;
+    final s = gruplar.where((g) => !sagmalGrubu(g.ad)).fold(0.0, (t, g) => t + g.hayvan);
+    l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: rasyonaTabiSagmalHaric, birim: 'baş', ciftlik: c, yil: r.yil, ay: r.ay,
+        kaynak: Bolum.rasyonYem.ad, deger: s, tolerans: 0.05,
+        not: 'Rasyon dosyasının sağmal dışı grupları: ${[for (final g in gruplar) if (!sagmalGrubu(g.ad)) g.ad].join(', ')}'));
+  }
+  return l;
+}
 
 /// Süt satışı: Çiftlik Sonuçları (muhasebe), satış faturaları ve Mali Raporlar gelir dökümü.
 /// Mali Raporlar dökümündeki süt miktarı alınmaz: fiyat farkı faturası satırları aynı litreyi bir kez daha taşıdığı

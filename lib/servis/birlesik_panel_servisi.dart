@@ -16,6 +16,7 @@ import '../veri/maliyet_takip.dart';
 import '../veri/mb51_ozet.dart';
 import '../veri/model.dart';
 import '../veri/ortak_kaynaklar.dart';
+import '../veri/rasyon_sap.dart';
 import '../veri/satis_fatura.dart';
 import 'donem.dart';
 import 'koordinasyon_servisi.dart';
@@ -93,13 +94,19 @@ class BirlesikPanelServisi {
     final mtYili = int.tryParse(RegExp(r'(20\d\d)').firstMatch(mt?.kaynak ?? '')?[1] ?? '');
     final gg = v?.mali.gelirGider;
     final mb51 = dene('SAP MB51 hareket özeti', Mb51Ozet.yukle);
+    final rsap = dene('SAP rasyon tüketimi', RasyonSap.yukle);
+    final sapAylari = {
+      for (final k in rsap?.hayvan.keys ?? const <String>[])
+        if (dengeUretimYerleri[k.split('|').first] case final c?) '$c|${k.split('|')[1]}|${k.split('|')[2]}'
+    };
     final denge = [
       ...suruDengesi(suru: merkez.suru, merkez: merkez, mb51: mb51),
       if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51, rasyonlar: merkez.rasyon?.aylar ?? const []),
       ...karZararDengesi(rapor?.senaryo),
     ];
     return BirlesikPanel([
-      ...merkezDegerleri(merkez),
+      ...merkezDegerleri(merkez, sapAylari: sapAylari),
+      ...rasyonSapDegerleri(sap: rsap, rasyonlar: merkez.rasyon?.aylar ?? const []),
       if (v != null) ...suruOrtalamaDegerleri(v.suruHareketleri),
       ...sutSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
       ...urunSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
