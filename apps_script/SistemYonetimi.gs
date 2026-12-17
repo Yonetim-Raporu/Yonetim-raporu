@@ -251,6 +251,10 @@ var ZI_ISLER_ = [
     aciklama: 'En yeni MB51 dökümünde hareket görmüş ama MM60 listesinde olmayan malzemeleri SAP_HAM sayfasına ekler. Döküm değişmediyse atlanır; büyük döküm birkaç turda okunur.',
     kur: [{ gun: 6, dk: 15 }],
     fn: function (elle) { return mb51Isle_(!!elle); } },
+  { anahtar: 'rasyonsap', ad: 'SAP rasyon tüketimi', zaman: 'Her gün 06:20',
+    aciklama: '"01 – Rasyon ve Yem" klasöründeki SAP Çiftlik Rasyon Tüketim Raporu dökümlerini okur; üretim yeri ve ay için rasyona tabi (besi, düve, buzağı) farklı hayvan sayısını ve malzeme bazında tüketim toplamını Birleşik Panel\'e yazar. Dosyalar değişmediyse atlanır. Hayvan partileri yalnızca sayılır; sipariş ve belge bilgisi okunmaz.',
+    kur: [{ gun: 6, dk: 20 }],
+    fn: function (elle) { return rasyonSapIsle_(!!elle); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
@@ -294,6 +298,7 @@ function zi_km(e) { ziCalistir_('km', e); }
 function zi_surum(e) { ziCalistir_('surum', e); }
 function zi_mm60(e) { ziCalistir_('mm60', e); }
 function zi_mb51(e) { ziCalistir_('mb51', e); }
+function zi_rasyonsap(e) { ziCalistir_('rasyonsap', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 function zi_satis(e) { ziCalistir_('satis', e); }
 function zi_ortak(e) { ziCalistir_('ortak', e); }
