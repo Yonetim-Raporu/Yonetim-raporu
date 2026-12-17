@@ -284,6 +284,9 @@ void main() {
     expect(yil.ciftlik, 'Tarımsal Alan');
     expect(yil.kaynak, contains('1611 - Tarımsal Alan'));
     expect(bul('Piyasa bazlı', 0).kaynak, contains('Tarımsal Alan 2'));
+    // Birikimli satırda yuvarlama toleransı ay sayısıyla büyür; aylık satırda 5 ₺ kalır.
+    expect((yil.tolerans, bul('Maliyet bazlı', 1).tolerans), (10.0, 5.0));
+    expect(senaryoCiftligi('Çiftliklerimiz (ESK hariç)'), kBirimToplami);
 
     // Toplam gelir: gelir tablosu ile Mali Raporlar yan yana.
     final gg = GelirGider.json({

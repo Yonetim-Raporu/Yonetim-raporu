@@ -237,14 +237,14 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
 /// Çiftlik Raporları gelir tablosu adı → panel çiftliği.
 String senaryoCiftligi(String ad) {
   final k = ad.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
-  if (k.contains('çiftliklerimiz') || k.contains('konsolide')) return 'Tüm çiftlikler';
+  if (k.contains('çiftliklerimiz') || k.contains('konsolide')) return kBirimToplami;
   if (k.contains('tarımsal') || k.contains('tarimsal')) return 'Tarımsal Alan';
   return koordinasyonCiftligi(ad) ?? ad;
 }
 
 /// Kâr/zarar dengesi (gelir tablosu): net satışlar − satışların maliyeti − faaliyet giderleri + faaliyet dışı net
 /// = dönem net kârı/zararı. Her çiftlik, ay ve değerleme (maliyet bazlı ve piyasa bazlı "2" sayfası) için; ayrıca
-/// yılın birikimli toplamı. Tüm çiftlikler satırı birimin (ESK hariç) toplamıdır.
+/// yılın birikimli toplamı. Birim toplamı satırı ESK-Taşağıl hariçtir.
 List<DengeSatiri> karZararDengesi(Senaryo? s) {
   final l = <DengeSatiri>[];
   for (final c in s?.ciftlikler ?? const <SenaryoCiftlik>[]) {
@@ -271,8 +271,8 @@ List<DengeSatiri> karZararDengesi(Senaryo? s) {
               ],
               kapanis: v('Dönem net kârı/zararı'),
               kapanisAdi: 'Dönem net kârı/zararı',
-              // Tabloda tutarlar tam liraya yuvarlanmış.
-              tolerans: 5,
+              // Tabloda tutarlar tam liraya yuvarlanmış; birikimli toplamda yuvarlama farkı ay sayısıyla büyür.
+              tolerans: ay == 0 ? 5.0 * aylar.length : 5.0,
               not: ay == 0 ? 'Ocak–${_aylar[aylar.last - 1]} ${d.yil} birikimli' : '',
             );
         for (final a in aylar) {
