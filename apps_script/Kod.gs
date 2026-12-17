@@ -129,6 +129,7 @@ function uygulamaDosyalari_(adlar) {
     var id = ad === 'hastalik' ? vetArsivId_() : ad === 'uygulamalar' ? uygulamalarId_() : UYGULAMA_DOSYALARI_[ad] || (yilMt ? mtYilCiktiId_(+yilMt[1], false) : null);
     if (ad === 'satis_fatura') { var sf = kmVeriDosyasi_(SF_SONUC_); id = sf ? sf.getId() : null; }
     if (ad === 'ortak_kaynaklar') { var ok = kmVeriDosyasi_(OK_SONUC_); id = ok ? ok.getId() : null; }
+    if (ad === 'piyasa_hava') { var ph = kmVeriDosyasi_(PH_SONUC_); id = ph ? ph.getId() : null; }
     if (ad === 'mb51_ozet') { var mo = kmVeriDosyasi_(MB51_OZET_DOSYA_); id = mo ? mo.getId() : null; }
     if (ad === 'rasyon_sap') { var rs = kmVeriDosyasi_(RT_DOSYA_); id = rs ? rs.getId() : null; }
     if (ad === 'faaliyet_raporu') { var fr = kmVeriDosyasi_(FR_DOSYA_); id = fr ? fr.getId() : null; }
@@ -267,7 +268,7 @@ function veriTopla_(gun) {
       try { maliyetTakipYillariGuncelle_(); } catch (e) {}
       var ek = [];
       for (var y = 2027; y <= new Date().getFullYear() + 1; y++) ek.push('maliyet_takip_' + y);
-      return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar', 'satis_fatura', 'ortak_kaynaklar', 'mb51_ozet', 'rasyon_sap', 'faaliyet_raporu'].concat(ek, TARLA_DOSYALARI_));
+      return uygulamaDosyalari_(['ciftlik_rapor_2026', 'maliyet_takip_2026', 'hastalik', 'uygulamalar', 'satis_fatura', 'ortak_kaynaklar', 'piyasa_hava', 'mb51_ozet', 'rasyon_sap', 'faaliyet_raporu'].concat(ek, TARLA_DOSYALARI_));
     })(),
     // Yıl açılış devri: Yıl, Kalem, Çiftlik / yer, Değer, Birim, Kaynak, Durum, Onay tarihi (uygulamanın kendi tablosu)
     acilisDevri: basitOku_('Açılış_Devri', 8, tz),

@@ -28,6 +28,7 @@ import 'koordinasyon.dart';
 import 'mali.dart';
 import 'ortak_kaynaklar.dart';
 import 'paylasim.dart';
+import 'piyasa_hava.dart';
 import 'sistem.dart';
 import 'rasyon.dart';
 import 'sureme.dart';
@@ -78,10 +79,12 @@ class AsistanEkran extends StatelessWidget {
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
           MenuIkonu('Satışlar', Icons.sell_outlined, const Color(0xFF854F0B), () => ac(const SatislarEkran())),
           if (sahip) MenuIkonu('Bütçe ve Hedef', Icons.flag_outlined, const Color(0xFF854F0B), () => ac(const ButceEkran())),
+          MenuIkonu('Girdi Fiyatları', Icons.local_gas_station_outlined, const Color(0xFF854F0B), () => ac(const GirdiFiyatlariEkran())),
         ]),
         GrupKarti(baslik: 'Ziraat', ikon: Icons.grass_outlined, palet: GrupPaleti.cimen, ogeler: [
           MenuIkonu('Ürün Takibi', Icons.insights_outlined, const Color(0xFF3B6D11), () => ac(UretimKarlilikEkran(veri: veri))),
           MenuIkonu('Tarla Haritası', Icons.map_outlined, const Color(0xFF0F6E56), () => ac(TarlaEkran(veri: veri))),
+          MenuIkonu('Ürün Piyasası', Icons.trending_up, const Color(0xFF3B6D11), () => ac(const UrunPiyasasiEkran())),
         ]),
         GrupKarti(baslik: 'Hayvancılık', ikon: Icons.pets_outlined, palet: GrupPaleti.mavi, ogeler: [
           MenuIkonu('Çiftlik Sonuçları', Icons.query_stats_outlined, const Color(0xFF185FA5), () => ac(const CiftlikRaporEkran())),
@@ -94,11 +97,15 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Yem ve Rasyon', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(_YemRasyon(veri: veri))),
           MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(const BesiKesimEkran())),
           MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => ac(EskEkran(veri: veri))),
+          MenuIkonu('Hayvancılık Piyasası', Icons.price_change_outlined, const Color(0xFF185FA5), () => ac(const HayvancilikPiyasasiEkran())),
         ]),
         GrupKarti(baslik: 'Ortak', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
           MenuIkonu('Makine ve Bakım', Icons.agriculture, const Color(0xFF5F5E5A), () => ac(_MakineBakim(veri: veri))),
           MenuIkonu('Toprak ve Su Analizleri', Icons.science_outlined, const Color(0xFF0C447C), () => ac(const AnalizlerEkran()),
               rozet: () => suAnalizUyarilari().isEmpty ? null : '${suAnalizUyarilari().length}'),
+          MenuIkonu('Hava Durumu', Icons.cloud_outlined, const Color(0xFF185FA5), () => ac(const HavaDurumuEkran()),
+              rozet: () => havaRiskSayisi() > 0 ? '${havaRiskSayisi()}' : null),
+          MenuIkonu('Mevzuat ve Duyurular', Icons.campaign_outlined, const Color(0xFF5F5E5A), () => ac(const DuyurularEkran())),
         ]),
         GrupKarti(baslik: 'Arşiv ve notlar', ikon: Icons.folder_open_outlined, palet: GrupPaleti.mor, ogeler: [
           MenuIkonu('Geçmiş Yıllar', Icons.history_edu_outlined, const Color(0xFF2C7469), () => ac(GecmisEkran(veri: veri))),
