@@ -16,7 +16,9 @@ function frDosyalar_() {
     var k = kuyruk.shift(), fi = k.getFilesByType(MimeType.GOOGLE_DOCS), al = k.getFolders();
     while (fi.hasNext()) {
       var f = fi.next();
-      if (/faaliyet raporu/i.test(kmKucuk_(f.getName()))) l.push({ id: f.getId(), ad: f.getName(), guncelleme: f.getLastUpdated().getTime() });
+      var ad = kmKucuk_(f.getName());
+      // Kopya belgeler ("… kopyası", "Copy of …") aynı ayı iki kez saydırmasın diye atlanır.
+      if (/faaliyet raporu/i.test(ad) && !/kopyas[ıi]|copy of/i.test(ad)) l.push({ id: f.getId(), ad: f.getName(), guncelleme: f.getLastUpdated().getTime() });
     }
     while (al.hasNext()) kuyruk.push(al.next());
   }
