@@ -16,6 +16,8 @@ class Mb51Hareket {
 
 /// SAP hareket türünün denge kalemi (SAP standart hareket türleri).
 String mb51Grubu(String tur) {
+  // Z09: SAP Çiftlik Rasyon Tüketim Raporu'nun hayvan başına ay sonu rasyon tüketimi kaydı (17.12.2026 tespiti).
+  if (tur.trim().toUpperCase() == 'Z09') return 'Tüketim';
   final n = int.tryParse(tur.trim());
   if (n == null) return 'Diğer hareket';
   if (n >= 101 && n <= 199) return 'Mal girişi (satın alma)';
