@@ -247,6 +247,7 @@ void main() {
     expect(y.eksik, contains('MB51'));
     expect(mb51Grubu('702'), 'Sayım farkı kaydı');
     expect(mb51Grubu('311'), 'Nakil / transfer');
+    expect(mb51Grubu('Z09'), 'Tüketim');
   });
 
   test('Veri tazeliği: son dolu ay, geride kalma ve boş ara aylar', () {
