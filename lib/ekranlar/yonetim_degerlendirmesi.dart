@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../bicim.dart';
 import '../servis/donem.dart';
@@ -14,6 +15,9 @@ import 'duyarlilik.dart';
 import 'net_sonuc.dart' show mtKgMaliyetleri;
 import 'ortak_kaynaklar.dart' show ButceEkran;
 import 'urun_karlilik.dart' show maliyetTakipVerisi;
+
+/// Claude'daki stratejik çerçeve panosu (yalnızca sahibin hesabıyla açılır).
+const _panoBaglantisi = 'https://claude.ai/artifact/EFRXvUkSAx1uU23NTMhS8B';
 
 String _mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 2)} mn ₺';
 
@@ -107,6 +111,25 @@ class _MevcutDurum extends StatelessWidget {
     final t = h1.toplam();
     final d = veridenDegiskenler(v);
     return ListView(padding: const EdgeInsets.all(16), children: [
+      Panel(
+        baslik: 'Değerlendirme çerçevesi',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text(
+              '1. Dış çevre okunur: jeopolitik riskler, uzun vadeli eğilimler, lokal krizler.\n'
+              '2. İç yapı ölçülür: mevcut durum, bilanço, kaldıraç parametreleri.\n'
+              '3. Karar yönetilir: varsayım kaydı, karar defteri, strateji planı (Bütçe ve Hedef).\n'
+              'Her sapma kaynağına göre ele alınır: kalıcı eğilime yapısal karar, dönemsel dalgalanmaya zamanlama, lokal krize operasyonel müdahale.',
+              style: TextStyle(fontSize: 13, height: 1.4)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => launchUrl(Uri.parse(_panoBaglantisi), mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('Stratejik çerçeve panosunu aç'),
+            ),
+          ),
+        ]),
+      ),
       Panel(
         baslik: 'Mevcut durum – ${h1.yil}',
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
