@@ -6,7 +6,8 @@
 
 var FR_KLASOR_ = '1xdtDuYgjEFpvQtRPUxbuG-OzCvMA2l7g';
 var FR_DOSYA_ = 'faaliyet_raporu.json';
-var FR_SURUM_ = 1;
+var FR_SURUM_ = 2;
+var FR_ILK_YIL_ = 2025; // Daha eski yılların raporları okunmaz (17.12.2026 kararı).
 var FR_AYLAR_ = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
 
 /** Klasör ve alt klasörlerdeki faaliyet raporu belgeleri: [{id, ad, guncelleme}]. */
@@ -17,10 +18,15 @@ function frDosyalar_() {
     while (fi.hasNext()) {
       var f = fi.next();
       var ad = kmKucuk_(f.getName());
+      var yil = (ad.match(/20\d\d/) || [])[0];
+      if (yil && +yil < FR_ILK_YIL_) continue;
       // Kopya belgeler ("… kopyası", "Copy of …") aynı ayı iki kez saydırmasın diye atlanır.
       if (/faaliyet raporu/i.test(ad) && !/kopyas[ıi]|copy of/i.test(ad)) l.push({ id: f.getId(), ad: f.getName(), guncelleme: f.getLastUpdated().getTime() });
     }
-    while (al.hasNext()) kuyruk.push(al.next());
+    while (al.hasNext()) {
+      var a = al.next(), ay = (a.getName().match(/20\d\d/) || [])[0];
+      if (!ay || +ay >= FR_ILK_YIL_) kuyruk.push(a); // eski yıl klasörlerine girilmez
+    }
   }
   return l;
 }
