@@ -31,6 +31,9 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
 
   String? _dengeTur;
 
+  /// Özet kutusu süzgeci: Denge sekmesinde 't' tutmayan, 'e' veri eksik; Veri tazeliği sekmesinde 'g' geride, 'b' boş ay.
+  String _dengeSecim = '', _tazelikSecim = '';
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
@@ -113,15 +116,18 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
             ),
             const SizedBox(height: 10),
             Row(children: [
-              _Ozet('Karşılaştırılan', '${tum.where((x) => !x.bilgi).length}', Renk.mavi, Renk.maviAcik),
+              _Ozet('Karşılaştırılan', '${tum.where((x) => !x.bilgi).length}', Renk.mavi, Renk.maviAcik,
+                  dokun: () => setState(() => _yalnizTutarsiz = false), secili: !_yalnizTutarsiz),
               const SizedBox(width: 8),
-              _Ozet('Tutarsız', '$tutarsiz', tutarsiz > 0 ? Renk.kirmizi : Renk.yesil, tutarsiz > 0 ? Renk.kirmiziAcik : Renk.yesilAcik),
+              _Ozet('Tutarsız', '$tutarsiz', tutarsiz > 0 ? Renk.kirmizi : Renk.yesil, tutarsiz > 0 ? Renk.kirmiziAcik : Renk.yesilAcik,
+                  dokun: () => setState(() => _yalnizTutarsiz = !_yalnizTutarsiz), secili: _yalnizTutarsiz),
               const SizedBox(width: 8),
               ListenableBuilder(
                 listenable: PanelDegisiklikServisi.ben,
                 builder: (_, __) {
                   final n = PanelDegisiklikServisi.ben.gorulmemis;
-                  return _Ozet('Yeni değişiklik', '$n', n > 0 ? Renk.amber : Renk.soluk, n > 0 ? Renk.amberAcik : Renk.zemin);
+                  return _Ozet('Yeni değişiklik', '$n', n > 0 ? Renk.amber : Renk.soluk, n > 0 ? Renk.amberAcik : Renk.zemin,
+                      dokun: () => DefaultTabController.of(context).animateTo(3));
                 },
               ),
             ]),
@@ -150,8 +156,16 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
   }
 
   Widget _dengeler(BirlesikPanel p) {
-    final l = p.dengeSuz(tur: _dengeTur, ciftlik: _ciftlik, yil: _yil, ay: _ay, yalnizTutarsiz: _yalnizTutarsiz);
     final tum = p.dengeSuz(tur: _dengeTur, ciftlik: _ciftlik, yil: _yil, ay: _ay);
+    final l = [
+      for (final d in tum)
+        if (_dengeSecim == 't'
+            ? d.tutarsiz
+            : _dengeSecim == 'e'
+                ? d.eksik.isNotEmpty
+                : (!_yalnizTutarsiz || d.tutarsiz || d.eksik.isNotEmpty))
+          d
+    ];
     final tutmayan = tum.where((d) => d.tutarsiz).length, eksik = tum.where((d) => d.eksik.isNotEmpty).length;
     final aylar = <int>{for (final d in p.denge) if (_yil == null || d.yil == _yil) d.ay}.toList()..sort();
     return ListView.builder(
@@ -186,11 +200,14 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
             ),
             const SizedBox(height: 10),
             Row(children: [
-              _Ozet('Kontrol', '${tum.where((d) => d.hesaplanir).length}', Renk.mavi, Renk.maviAcik),
+              _Ozet('Kontrol', '${tum.where((d) => d.hesaplanir).length}', Renk.mavi, Renk.maviAcik,
+                  dokun: () => setState(() => _dengeSecim = ''), secili: _dengeSecim.isEmpty),
               const SizedBox(width: 8),
-              _Ozet('Tutmayan', '$tutmayan', tutmayan > 0 ? Renk.kirmizi : Renk.yesil, tutmayan > 0 ? Renk.kirmiziAcik : Renk.yesilAcik),
+              _Ozet('Tutmayan', '$tutmayan', tutmayan > 0 ? Renk.kirmizi : Renk.yesil, tutmayan > 0 ? Renk.kirmiziAcik : Renk.yesilAcik,
+                  dokun: () => setState(() => _dengeSecim = _dengeSecim == 't' ? '' : 't'), secili: _dengeSecim == 't'),
               const SizedBox(width: 8),
-              _Ozet('Veri eksik', '$eksik', eksik > 0 ? Renk.amber : Renk.soluk, eksik > 0 ? Renk.amberAcik : Renk.zemin),
+              _Ozet('Veri eksik', '$eksik', eksik > 0 ? Renk.amber : Renk.soluk, eksik > 0 ? Renk.amberAcik : Renk.zemin,
+                  dokun: () => setState(() => _dengeSecim = _dengeSecim == 'e' ? '' : 'e'), secili: _dengeSecim == 'e'),
             ]),
             const SizedBox(height: 8),
           ]);
@@ -215,18 +232,25 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
       for (final t in veriTazeligi(p.degerler, DateTime.now()))
         if (_ciftlik == null || t.ciftlik == _ciftlik) t
     ];
+    final gorunen = [
+      for (final t in l)
+        if (_tazelikSecim == 'g' ? t.geride > 0 : _tazelikSecim == 'b' ? t.eksikAylar.isNotEmpty : true) t
+    ];
     final kaynaklar = <String, List<TazelikSatiri>>{};
-    for (final t in l) {
+    for (final t in gorunen) {
       (kaynaklar[t.kaynak] ??= []).add(t);
     }
     final geride = l.where((t) => t.geride > 0).length, bosluk = l.where((t) => t.eksikAylar.isNotEmpty).length;
     return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 32), children: [
       Row(children: [
-        _Ozet('Kaynak × çiftlik', '${l.length}', Renk.mavi, Renk.maviAcik),
+        _Ozet('Kaynak × çiftlik', '${l.length}', Renk.mavi, Renk.maviAcik,
+            dokun: () => setState(() => _tazelikSecim = ''), secili: _tazelikSecim.isEmpty),
         const SizedBox(width: 8),
-        _Ozet('Geride kalan', '$geride', geride > 0 ? Renk.amber : Renk.yesil, geride > 0 ? Renk.amberAcik : Renk.yesilAcik),
+        _Ozet('Geride kalan', '$geride', geride > 0 ? Renk.amber : Renk.yesil, geride > 0 ? Renk.amberAcik : Renk.yesilAcik,
+            dokun: () => setState(() => _tazelikSecim = _tazelikSecim == 'g' ? '' : 'g'), secili: _tazelikSecim == 'g'),
         const SizedBox(width: 8),
-        _Ozet('Ara ayı boş', '$bosluk', bosluk > 0 ? Renk.kirmizi : Renk.yesil, bosluk > 0 ? Renk.kirmiziAcik : Renk.yesilAcik),
+        _Ozet('Ara ayı boş', '$bosluk', bosluk > 0 ? Renk.kirmizi : Renk.yesil, bosluk > 0 ? Renk.kirmiziAcik : Renk.yesilAcik,
+            dokun: () => setState(() => _tazelikSecim = _tazelikSecim == 'b' ? '' : 'b'), secili: _tazelikSecim == 'b'),
       ]),
       const SizedBox(height: 6),
       const Text('Son kapanmış aya göre her kaynağın hangi aya kadar dolu olduğu. "Geride" olan dosya o ayın kapanışını bekletir.',
@@ -402,20 +426,37 @@ class _Suzgecler extends StatelessWidget {
 }
 
 class _Ozet extends StatelessWidget {
-  const _Ozet(this.baslik, this.deger, this.renk, this.zemin);
+  const _Ozet(this.baslik, this.deger, this.renk, this.zemin, {this.dokun, this.secili = false});
   final String baslik, deger;
   final Color renk, zemin;
 
+  /// Dokunulunca listeyi bu kutunun gösterdiği kayıtlara süzer.
+  final VoidCallback? dokun;
+  final bool secili;
+
   @override
   Widget build(BuildContext context) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-          decoration: BoxDecoration(color: zemin, borderRadius: BorderRadius.circular(10)),
-          child: Column(children: [
-            Text(deger, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: renk)),
-            const SizedBox(height: 2),
-            Text(baslik, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
-          ]),
+        child: Material(
+          color: zemin,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: dokun,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: secili ? renk : Colors.transparent, width: 2),
+              ),
+              child: Column(children: [
+                Text(deger, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: renk)),
+                const SizedBox(height: 2),
+                Text(baslik, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+                if (dokun != null)
+                  Text(secili ? 'süzgeç açık' : 'göster', style: TextStyle(fontSize: 10.5, color: secili ? renk : Renk.soluk)),
+              ]),
+            ),
+          ),
         ),
       );
 }
