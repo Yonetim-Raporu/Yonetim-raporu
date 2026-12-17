@@ -6,7 +6,9 @@ import 'package:yonetim_raporu/veri/mb51_ozet.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
+import 'package:yonetim_raporu/veri/gelir_gider.dart';
 import 'package:yonetim_raporu/veri/satis_fatura.dart';
+import 'package:yonetim_raporu/veri/senaryo.dart';
 import 'package:yonetim_raporu/veri/uretim_karlilik.dart';
 
 PanelDegeri _d(String kaynak, double v,
@@ -237,5 +239,55 @@ void main() {
     final mt = l.firstWhere((t) => t.kaynak == 'Maliyet Takip');
     expect((mt.sonAy, mt.geride), (2, 9));
     expect(l.first.kaynak, 'Maliyet Takip'); // en geride olan önce
+  });
+
+  test('Kâr/zarar dengesi: net satış − SMM − faaliyet gid. + faaliyet dışı = dönem kârı; aylık, birikimli, iki değerleme', () {
+    final s = Senaryo.json({
+      'ciftlikler': [
+        {
+          'ciftlik': '1611 - Tarımsal Alan',
+          'sayfa': '1611 - Tarımsal Alan',
+          'kalemler': [],
+          'aylik': [],
+          'donemler': {
+            '2026': {
+              'aylik': [
+                {'ay_no': 1, 'Net satışlar|1': 100, 'Satışların maliyeti|1': 40, 'Faaliyet giderleri|1': 10, 'Faaliyet dışı net|1': 5, 'Dönem net kârı/zararı|1': 55,
+                 'Net satışlar|2': 300, 'Satışların maliyeti|2': 200, 'Faaliyet giderleri|2': 10, 'Faaliyet dışı net|2': 5, 'Dönem net kârı/zararı|2': 95},
+                {'ay_no': 2, 'Net satışlar|1': 200, 'Satışların maliyeti|1': 50, 'Faaliyet giderleri|1': 0, 'Faaliyet dışı net|1': 0, 'Dönem net kârı/zararı|1': 120,
+                 'Net satışlar|2': 200, 'Satışların maliyeti|2': 50, 'Faaliyet giderleri|2': 0, 'Faaliyet dışı net|2': 0, 'Dönem net kârı/zararı|2': 150},
+              ],
+            },
+          },
+        },
+      ],
+    })!;
+    final l = karZararDengesi(s);
+    expect(l.length, 6); // 2 değerleme × (2 ay + birikimli)
+    DengeSatiri bul(String kalem, int ay) => l.firstWhere((d) => d.kalem == kalem && d.ay == ay);
+    expect(bul('Maliyet bazlı', 1).tutarsiz, isFalse);
+    expect(bul('Piyasa bazlı', 1).fark, 0);
+    expect(bul('Maliyet bazlı', 2).fark, -30); // tablo 120 yazıyor, hesap 150
+    expect(bul('Maliyet bazlı', 2).tutarsiz, isTrue);
+    final yil = bul('Maliyet bazlı', 0);
+    expect((yil.acilis, yil.kapanis, yil.beklenen), (300.0, 175.0, 205.0));
+    expect(yil.ciftlik, 'Tarımsal Alan');
+    expect(yil.kaynak, contains('1611 - Tarımsal Alan'));
+    expect(bul('Piyasa bazlı', 0).kaynak, contains('Tarımsal Alan 2'));
+
+    // Toplam gelir: gelir tablosu ile Mali Raporlar yan yana.
+    final gg = GelirGider.json({
+      'gelir': [
+        [2026, 1, 'Tarımsal Alan', 'Buğday', '', 'KG', 10, 100, 100, ''],
+        [2026, 2, 'Tarımsal Alan', 'Buğday', '', 'KG', 10, 150, 150, ''],
+      ],
+      'gider': [],
+    });
+    final p = BirlesikPanel(toplamGelirDegerleri(s: s, gg: gg));
+    final ocak = p.satirlar.firstWhere((x) => x.ciftlik == 'Tarımsal Alan' && x.ay == 1);
+    expect(ocak.tutarsiz, isFalse);
+    final subat = p.satirlar.firstWhere((x) => x.ciftlik == 'Tarımsal Alan' && x.ay == 2);
+    expect(subat.tutarsiz, isTrue);
+    expect(subat.olasiNeden, contains('602'));
   });
 }

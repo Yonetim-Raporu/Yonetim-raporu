@@ -161,7 +161,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
         if (i == 0) {
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final t in const [null, 'Sürü dengesi', 'Yem dengesi'])
+              for (final t in const [null, 'Sürü dengesi', 'Yem dengesi', 'Kâr/zarar dengesi'])
                 ChoiceChip(label: Text(t ?? 'Tümü'), selected: _dengeTur == t, onSelected: (_) => setState(() => _dengeTur = t)),
             ]),
             const SizedBox(height: 10),
