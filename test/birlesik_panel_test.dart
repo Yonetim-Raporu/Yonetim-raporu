@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/servis/birlesik_panel_servisi.dart';
 import 'package:yonetim_raporu/veri/birlesik_panel.dart';
+import 'package:yonetim_raporu/veri/denge.dart';
+import 'package:yonetim_raporu/veri/mb51_ozet.dart';
+import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
+import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
 import 'package:yonetim_raporu/veri/satis_fatura.dart';
 import 'package:yonetim_raporu/veri/uretim_karlilik.dart';
@@ -136,5 +140,102 @@ void main() {
     final l = sutSatisDegerleri(fatura: SutSatisFaturalari([a]));
     expect(l.where((d) => d.gosterge == 'Süt satış geliri').single.deger, 3026520);
     expect(l.where((d) => d.gosterge == 'Süt satışı').single.alan, PanelAlani.hayvancilik);
+  });
+
+  test('Sürü dengesi: ay başı + girenler − çıkanlar = ay sonu; ay geçişi ve eksik ay başı', () {
+    final s = SuruEnvanteri.json({
+      'gunluk': {
+        'Şekersüt': {
+          '2026-10': {'ilk': 1826, 'son': 1799, 'dogum': 26, 'olum': 10, 'kesim': 41},
+          '2026-11': {'ilk': 1797, 'son': 1846, 'dogum': 69, 'olum': 21},
+        },
+        'Pan-Gev': {
+          '2026-10': {'ilk': 287, 'son': 283, 'dogum': 8, 'kesim': 12},
+        },
+        'Aslım': {
+          '2026-10': {'kesim': 128},
+        },
+      },
+    });
+    final l = suruDengesi(suru: s);
+    DengeSatiri bul(String c, int ay, {bool gecis = false}) =>
+        l.firstWhere((d) => d.ciftlik == c && d.ay == ay && d.kaynak.contains('ay geçişi') == gecis);
+    final ek = bul('Şekersüt', 10);
+    expect(ek.beklenen, 1801);
+    expect(ek.fark, -2);
+    expect(ek.tutarsiz, isTrue);
+    expect(bul('Şekersüt', 11).fark, 1);
+    final gecis = bul('Şekersüt', 11, gecis: true);
+    expect((gecis.acilis, gecis.kapanis, gecis.fark), (1799.0, 1797.0, -2.0));
+    expect(bul('Pan-Gev', 10).tutarsiz, isFalse);
+    final aslim = bul('Aslım', 10);
+    expect(aslim.hesaplanir, isFalse);
+    expect(aslim.eksik, isNotEmpty);
+  });
+
+  test('Yem dengesi: önceki sayım ± MB51 hareketleri = bu ayın sayımı; aynı malzeme iki depoda toplanır', () {
+    final ekim = StokSayimi.json({
+      'dosya': 'Çiftlikler : 2026 Ekim Stok Sayımları',
+      'donem': 202610,
+      'sayfalar': {
+        '1613': [
+          ['ÜY', 'DY', 'MALZ KOD', '', 'MALZ', 'ÖB', 'SAYIM'],
+          [1613, 1301, 110915, 'YEMLER', 'MISIR SILAJI', 'KG', 1000000],
+          [1613, 1302, 110915, 'YEMLER', 'MISIR SILAJI', 'KG', 200000],
+          [1613, 1301, 302104, 'SARF', 'KULAK KÜPESİ', 'ADT', 50],
+        ],
+      },
+    });
+    final kasim = StokSayimi.json({
+      'dosya': 'Çiftlikler : 2026 Kasım Stok Sayımları',
+      'donem': 202611,
+      'sayfalar': {
+        '1613': [
+          ['ÜY', 'DY', 'DY', '', 'MALZ KOD', 'MALZEME', 'ÖB', 'SAYIM'],
+          [1613, 'Ana depo', 1301, 'YEMLER', 110915, 'MISIR SILAJI', 'KG', 500000],
+        ],
+      },
+    });
+    final mb = Mb51Ozet.json({
+      'hareketler': [
+        ['1613', '110915', '2026-11', '261', -680000],
+        ['1613', '110915', '2026-11', '101', 0.5],
+        ['1613', '110915', '2026-10', '261', -999],
+      ],
+      'malzeme': {'110915': ['MISIR SILAJI', 'KG']},
+    });
+    final l = yemDengesi(sayimlar: [kasim, ekim, kasim], mb51: mb);
+    final d = l.single;
+    expect(d.kalem, 'MISIR SILAJI');
+    expect(d.ciftlik, 'Şekersüt');
+    expect(d.acilis, 1200000);
+    expect(d.kapanis, 500000);
+    expect(d.beklenen, closeTo(520000.5, 1e-6));
+    expect(d.fark, closeTo(-20000.5, 1e-6));
+    expect(d.tutarsiz, isTrue);
+    expect(d.hareketler.map((h) => h.$1).toSet(), {'Tüketim', 'Mal girişi (satın alma)'});
+    // MB51 özeti yoksa hesap yapılmaz, eksik olarak gösterilir.
+    final y = yemDengesi(sayimlar: [kasim, ekim]).single;
+    expect(y.hesaplanir, isFalse);
+    expect(y.eksik, contains('MB51'));
+    expect(mb51Grubu('702'), 'Sayım farkı kaydı');
+    expect(mb51Grubu('311'), 'Nakil / transfer');
+  });
+
+  test('Veri tazeliği: son dolu ay, geride kalma ve boş ara aylar', () {
+    PanelDegeri d(String k, String c, int ay) => _d(k, 1, c: c, ay: ay);
+    final l = veriTazeligi([
+      d('Sürü Hareketleri', 'Şekersüt', 9),
+      d('Sürü Hareketleri', 'Şekersüt', 11),
+      d('Sürü Hareketleri', 'Şekersüt', 12), // açık ay sayılmaz
+      d('Maliyet Takip', 'Şekersüt', 1),
+      d('Maliyet Takip', 'Şekersüt', 2),
+    ], DateTime(2026, 12, 17));
+    final sh = l.firstWhere((t) => t.kaynak == 'Sürü Hareketleri');
+    expect((sh.sonAy, sh.geride), (11, 0));
+    expect(sh.eksikAylar, [10]);
+    final mt = l.firstWhere((t) => t.kaynak == 'Maliyet Takip');
+    expect((mt.sonAy, mt.geride), (2, 9));
+    expect(l.first.kaynak, 'Maliyet Takip'); // en geride olan önce
   });
 }

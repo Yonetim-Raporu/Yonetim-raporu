@@ -17,6 +17,12 @@ var MM60_DURUM_DOSYA_ = 'mm60_durum.json';
 var MB51_SATIN_ALMA_ADI_ = 'Satın Alma Talep Takip – Tarım ve Hayvancılık';
 var MB51_PARCA_ = 40000;
 var MB51_SUTUNLAR_ = { kod: 'Malzeme', uy: 'Üretim yeri', birim: 'Giriş ölçü birimi', metin: 'Malzeme kısa metni' };
+// Birleşik Panel denge kontrolleri (17.12.2026): yem (malzeme kodu 11…) ve canlı hayvan malzemelerinin hareketleri
+// üretim yeri × malzeme × ay × hareket türü toplamı olarak özetlenir (mb51_ozet.json). Belge ve kişi bilgisi alınmaz.
+var MB51_OZET_SUTUNLAR_ = { islem: 'İşlem türü', tarih: 'Kayıt tarihi', miktar: 'Miktar (giriş ÖB)' };
+var MB51_OZET_DOSYA_ = 'mb51_ozet.json';
+var MB51_OZET_SURUM_ = 1;
+var MB51_OZET_ILK_YIL_ = 2025;
 var MM60_SUTUNLAR_ = { kod: 'Malzeme', metin: 'Malzeme kısa metni', uy: 'ÜY', birim: 'TÖB' };
 var SAP_HAM_ILK_ = 5;   // SAP_HAM: 4. satır başlık, veri 5. satırdan başlar (SAP MALZEME formülü A5:D okur)
 
@@ -122,9 +128,15 @@ function mb51Isle_(yeniden) {
   if (!k) return 'MB51 dökümü bulunamadı (adında "mb51" geçen tablo yok).';
   var imza = k.f.getId() + ':' + k.f.getLastUpdated().getTime();
   var dur = kmJsonOku_(MB51_DURUM_DOSYA_, null);
-  if (!yeniden && dur && dur.imza === imza && dur.bitti) return 'Güncel (' + k.f.getName() + ').';
+  if (!yeniden && dur && dur.imza === imza && dur.bitti && dur.ozetSurum === MB51_OZET_SURUM_) return 'Güncel (' + k.f.getName() + ').';
   var sh = k.tablo.getSheets()[0], bs = sapSutunlar_(sh, MB51_SUTUNLAR_), son = sh.getLastRow();
-  if (yeniden || !dur || dur.imza !== imza) dur = { imza: imza, dosya: k.f.getName(), satir: bs.satir + 1, malzeme: {}, bitti: false };
+  var os = null;
+  try { os = sapSutunlar_(sh, MB51_OZET_SUTUNLAR_); } catch (e) { os = null; }   // özet sütunları yoksa yalnızca malzeme listesi
+  if (yeniden || !dur || dur.imza !== imza || dur.bitti || dur.ozetSurum !== MB51_OZET_SURUM_) {
+    dur = { imza: imza, dosya: k.f.getName(), satir: bs.satir + 1, malzeme: {}, ozet: {}, ozetMalzeme: {}, bitti: false, ozetSurum: MB51_OZET_SURUM_ };
+  }
+  dur.ozet = dur.ozet || {};
+  dur.ozetMalzeme = dur.ozetMalzeme || {};
   while (dur.satir <= son) {
     if (Date.now() - bas > 240000) {
       kmJsonYaz_(MB51_DURUM_DOSYA_, dur);
@@ -134,25 +146,63 @@ function mb51Isle_(yeniden) {
     var n = Math.min(MB51_PARCA_, son - dur.satir + 1), v = {};
     // Yalnızca gerekli sütunlar tek tek okunur (kullanıcı adı sütununa hiç erişilmez).
     Object.keys(bs.sut).forEach(function (a) { v[a] = sh.getRange(dur.satir, bs.sut[a], n, 1).getValues(); });
+    if (os) Object.keys(os.sut).forEach(function (a) { v[a] = sh.getRange(dur.satir, os.sut[a], n, 1).getValues(); });
     for (var i = 0; i < n; i++) {
       var kod = String(v.kod[i][0]).trim();
       if (kod && /^\d+$/.test(kod)) dur.malzeme[kod + '|' + String(v.uy[i][0]).trim()] = [String(v.metin[i][0]).trim(), String(v.birim[i][0]).trim()];
+      if (os && kod) mb51OzetEkle_(dur, kod, String(v.uy[i][0]).trim(), String(v.metin[i][0]).trim(), String(v.birim[i][0]).trim(),
+        String(v.islem[i][0]).trim(), v.tarih[i][0], v.miktar[i][0]);
     }
     dur.satir += n;
   }
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'mb51Devam_'; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
   var sonuc = mb51Ekle_(dur);
+  var ozetSay = Object.keys(dur.ozet).length;
+  if (os) {
+    kmJsonYaz_(MB51_OZET_DOSYA_, {
+      surum: MB51_OZET_SURUM_, dosya: dur.dosya, tarih: Utilities.formatDate(new Date(), TZ_, "yyyy-MM-dd'T'HH:mm:ss"),
+      // [üretim yeri, malzeme kodu, "yyyy-MM", hareket türü, miktar (giriş ölçü biriminde, işaretli)]
+      hareketler: Object.keys(dur.ozet).sort().map(function (a) { var p = a.split('|'); return [p[0], p[1], p[2], p[3], Math.round(dur.ozet[a] * 1000) / 1000]; }),
+      malzeme: dur.ozetMalzeme
+    });
+  }
   dur.bitti = true;
-  dur.malzeme = {};   // durum dosyası küçük tutulur (ekler ayrı dosyada)
+  dur.malzeme = {};   // durum dosyası küçük tutulur (ekler ve özet ayrı dosyada)
+  dur.ozet = {};
+  dur.ozetMalzeme = {};
   kmJsonYaz_(MB51_DURUM_DOSYA_, dur);
-  return dur.dosya + ' okundu. ' + sonuc;
+  return dur.dosya + ' okundu. ' + sonuc + (os ? ' Denge kontrolleri için ' + ozetSay + ' hareket toplamı yazıldı.' : '');
 }
 function mb51Devam_() {
   ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'mb51Devam_'; })
     .forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ziKayitEkle_('mb51', { zaman: Utilities.formatDate(new Date(), TZ_, "yyyy-MM-dd'T'HH:mm:ss"), sure: 0, durum: 'tamam',
     mesaj: String(mb51Isle_(false)).slice(0, 300), elle: false });
+}
+
+/** "7/6/2026", "06.07.2026" ya da tarih hücresi → "yyyy-MM" (okunamazsa null). Dönüştürülen dökümde tarih ABD biçimindedir. */
+function mb51Ay_(t) {
+  if (Object.prototype.toString.call(t) === '[object Date]') return isNaN(t) ? null : Utilities.formatDate(t, TZ_, 'yyyy-MM');
+  var s = String(t).trim(), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+  if (m) return m[3] + '-' + ('0' + m[1]).slice(-2);
+  m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})/.exec(s);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2);
+  m = /^(\d{4})-(\d{2})/.exec(s);
+  return m ? m[1] + '-' + m[2] : null;
+}
+
+/** Yem (kod 11…) ve canlı hayvan malzemesi hareketini aylık özete ekler. */
+function mb51OzetEkle_(dur, kod, uy, metin, birim, islem, tarih, miktar) {
+  var ust = metin.toLocaleUpperCase('tr');
+  if (!/^11\d{4}$/.test(kod) && ust.indexOf('CANLI HAYVAN') < 0) return;
+  var ay = mb51Ay_(tarih);
+  if (!ay || Number(ay.slice(0, 4)) < MB51_OZET_ILK_YIL_) return;
+  var m = typeof miktar === 'number' ? miktar : Number(String(miktar).replace(/\s/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  if (!isFinite(m) || m === 0) return;
+  var a = uy + '|' + kod + '|' + ay + '|' + islem;
+  dur.ozet[a] = (dur.ozet[a] || 0) + m;
+  if (!dur.ozetMalzeme[kod]) dur.ozetMalzeme[kod] = [metin, birim];
 }
 
 /** SAP_HAM'da (malzeme + üretim yeri) olarak bulunmayanlar sona eklenir ve ek listesine kaydedilir. */

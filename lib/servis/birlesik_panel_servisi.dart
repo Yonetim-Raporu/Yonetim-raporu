@@ -10,8 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../veri/birlesik_panel.dart';
 import '../veri/ciftlik_rapor.dart';
+import '../veri/denge.dart';
 import '../veri/dosyalar.dart';
 import '../veri/maliyet_takip.dart';
+import '../veri/mb51_ozet.dart';
 import '../veri/model.dart';
 import '../veri/ortak_kaynaklar.dart';
 import '../veri/satis_fatura.dart';
@@ -90,6 +92,11 @@ class BirlesikPanelServisi {
         });
     final mtYili = int.tryParse(RegExp(r'(20\d\d)').firstMatch(mt?.kaynak ?? '')?[1] ?? '');
     final gg = v?.mali.gelirGider;
+    final mb51 = dene('SAP MB51 hareket özeti', Mb51Ozet.yukle);
+    final denge = [
+      ...suruDengesi(suru: merkez.suru, merkez: merkez, mb51: mb51),
+      if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51),
+    ];
     return BirlesikPanel([
       ...merkezDegerleri(merkez),
       if (v != null) ...suruOrtalamaDegerleri(v.suruHareketleri),
@@ -97,7 +104,7 @@ class BirlesikPanelServisi {
       ...urunSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
       ...tarimDegerleri(tf: v?.tarimsalUretim, ortak: ortak, mt: mt, mtYili: mtYili, cks: v?.cks ?? const []),
       ...degerlemeDegerleri(rapor?.senaryo),
-    ], hatalar: hatalar);
+    ], hatalar: hatalar, denge: denge);
   }
 }
 

@@ -12,6 +12,7 @@
 library;
 
 import 'ciftlik_rapor.dart';
+import 'denge.dart';
 import 'gelir_gider.dart';
 import 'koordinasyon.dart';
 import 'maliyet_takip.dart';
@@ -120,7 +121,7 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
 
 /// Paneldeki bütün satırlar ve süzgeçler.
 class BirlesikPanel {
-  BirlesikPanel(Iterable<PanelDegeri> degerler, {this.hatalar = const {}}) {
+  BirlesikPanel(Iterable<PanelDegeri> degerler, {this.hatalar = const {}, this.denge = const []}) {
     final g = <String, List<PanelDegeri>>{};
     for (final d in degerler) {
       final l = g.putIfAbsent(d.anahtar, () => []);
@@ -152,6 +153,28 @@ class BirlesikPanel {
 
   /// Okunamayan kaynaklar (kaynak adı → hata).
   final Map<String, String> hatalar;
+
+  /// Denge kontrolleri (sürü, yem), en yeni dönem önce.
+  final List<DengeSatiri> denge;
+
+  List<DengeSatiri> dengeSuz({String? tur, String? ciftlik, int? yil, int? ay, bool yalnizTutarsiz = false}) => [
+        for (final d in denge)
+          if ((tur == null || d.tur == tur) &&
+              (ciftlik == null || d.ciftlik == ciftlik) &&
+              (yil == null || d.yil == yil) &&
+              (ay == null || ay == 0 || d.ay == ay) &&
+              (!yalnizTutarsiz || d.tutarsiz || d.eksik.isNotEmpty))
+            d
+      ]..sort((a, b) {
+          final t = b.siraNo.compareTo(a.siraNo);
+          if (t != 0) return t;
+          final u = a.tur.compareTo(b.tur);
+          if (u != 0) return u;
+          final c = _ciftlikSirasi(a.ciftlik).compareTo(_ciftlikSirasi(b.ciftlik));
+          if (c != 0) return c;
+          final f = (b.fark ?? 0).abs().compareTo((a.fark ?? 0).abs());
+          return f != 0 ? f : a.kaynak.compareTo(b.kaynak);
+        });
 
   List<PanelDegeri> get degerler => [for (final s in satirlar) ...s.degerler];
   List<String> get ciftlikler => {for (final s in satirlar) s.ciftlik}.toList()..sort((a, b) => _ciftlikSirasi(a).compareTo(_ciftlikSirasi(b)));

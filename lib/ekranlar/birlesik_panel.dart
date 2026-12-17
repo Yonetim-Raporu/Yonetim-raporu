@@ -4,6 +4,7 @@ import '../bicim.dart';
 import '../servis/birlesik_panel_servisi.dart';
 import '../tema.dart';
 import '../veri/birlesik_panel.dart';
+import '../veri/denge.dart';
 import '../veri/model.dart';
 
 /// Birleşik Panel: Hayvancılık, Tarım ve Mali göstergeleri tek ekranda; aynı verinin bütün kaynak dosyalardaki
@@ -28,15 +29,19 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
 
   void _yenile() => setState(() => _f = BirlesikPanelServisi.hazirla(yenile: true));
 
+  String? _dengeTur;
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
+        length: 4,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Birleşik Panel'),
             actions: [IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-            bottom: TabBar(tabs: [
+            bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
               const Tab(text: 'Göstergeler'),
+              const Tab(text: 'Denge'),
+              const Tab(text: 'Veri tazeliği'),
               Tab(
                 child: ListenableBuilder(
                   listenable: PanelDegisiklikServisi.ben,
@@ -71,7 +76,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
                 ));
               }
               final p = s.data!;
-              return TabBarView(children: [_gostergeler(p), const _Degisiklikler()]);
+              return TabBarView(children: [_gostergeler(p), _dengeler(p), _tazelik(p), const _Degisiklikler()]);
             },
           ),
         ),
@@ -143,6 +148,184 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
       },
     );
   }
+
+  Widget _dengeler(BirlesikPanel p) {
+    final l = p.dengeSuz(tur: _dengeTur, ciftlik: _ciftlik, yil: _yil, ay: _ay, yalnizTutarsiz: _yalnizTutarsiz);
+    final tum = p.dengeSuz(tur: _dengeTur, ciftlik: _ciftlik, yil: _yil, ay: _ay);
+    final tutmayan = tum.where((d) => d.tutarsiz).length, eksik = tum.where((d) => d.eksik.isNotEmpty).length;
+    final aylar = <int>{for (final d in p.denge) if (_yil == null || d.yil == _yil) d.ay}.toList()..sort();
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
+      itemCount: l.length + 2,
+      itemBuilder: (context, i) {
+        if (i == 0) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final t in const [null, 'Sürü dengesi', 'Yem dengesi'])
+                ChoiceChip(label: Text(t ?? 'Tümü'), selected: _dengeTur == t, onSelected: (_) => setState(() => _dengeTur = t)),
+            ]),
+            const SizedBox(height: 10),
+            _Suzgecler(
+              alanGoster: false,
+              alan: _alan,
+              ciftlik: _ciftlik,
+              yil: _yil,
+              ay: _ay,
+              yalnizTutarsiz: _yalnizTutarsiz,
+              tutarsizYazi: 'Yalnızca tutmayan ve eksik olanlar',
+              ciftlikler: {for (final d in p.denge) d.ciftlik}.toList(),
+              yillar: {for (final d in p.denge) d.yil}.toList()..sort((a, b) => b.compareTo(a)),
+              aylar: aylar,
+              degisti: (alan, ciftlik, yil, ay, yt) => setState(() {
+                _ciftlik = ciftlik;
+                if (yil != _yil) ay = null;
+                _yil = yil;
+                _ay = ay;
+                _yalnizTutarsiz = yt;
+              }),
+            ),
+            const SizedBox(height: 10),
+            Row(children: [
+              _Ozet('Kontrol', '${tum.where((d) => d.hesaplanir).length}', Renk.mavi, Renk.maviAcik),
+              const SizedBox(width: 8),
+              _Ozet('Tutmayan', '$tutmayan', tutmayan > 0 ? Renk.kirmizi : Renk.yesil, tutmayan > 0 ? Renk.kirmiziAcik : Renk.yesilAcik),
+              const SizedBox(width: 8),
+              _Ozet('Veri eksik', '$eksik', eksik > 0 ? Renk.amber : Renk.soluk, eksik > 0 ? Renk.amberAcik : Renk.zemin),
+            ]),
+            const SizedBox(height: 8),
+          ]);
+        }
+        if (i == l.length + 1) {
+          return const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              'Açılış + girenler − çıkanlar = kapanış olmalı. Fark; kaydı unutulan doğum, ölüm, nakil, giriş ya da tüketimi gösterir. '
+              'Yem dengesinde %1 (kantar ve yuvarlama) tolerans uygulanır.',
+              style: TextStyle(fontSize: 12, color: Renk.soluk),
+            ),
+          );
+        }
+        return _DengeKarti(l[i - 1]);
+      },
+    );
+  }
+
+  Widget _tazelik(BirlesikPanel p) {
+    final l = [
+      for (final t in veriTazeligi(p.degerler, DateTime.now()))
+        if (_ciftlik == null || t.ciftlik == _ciftlik) t
+    ];
+    final kaynaklar = <String, List<TazelikSatiri>>{};
+    for (final t in l) {
+      (kaynaklar[t.kaynak] ??= []).add(t);
+    }
+    final geride = l.where((t) => t.geride > 0).length, bosluk = l.where((t) => t.eksikAylar.isNotEmpty).length;
+    return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 32), children: [
+      Row(children: [
+        _Ozet('Kaynak × çiftlik', '${l.length}', Renk.mavi, Renk.maviAcik),
+        const SizedBox(width: 8),
+        _Ozet('Geride kalan', '$geride', geride > 0 ? Renk.amber : Renk.yesil, geride > 0 ? Renk.amberAcik : Renk.yesilAcik),
+        const SizedBox(width: 8),
+        _Ozet('Ara ayı boş', '$bosluk', bosluk > 0 ? Renk.kirmizi : Renk.yesil, bosluk > 0 ? Renk.kirmiziAcik : Renk.yesilAcik),
+      ]),
+      const SizedBox(height: 6),
+      const Text('Son kapanmış aya göre her kaynağın hangi aya kadar dolu olduğu. "Geride" olan dosya o ayın kapanışını bekletir.',
+          style: TextStyle(fontSize: 12, color: Renk.soluk)),
+      const SizedBox(height: 8),
+      for (final e in kaynaklar.entries)
+        Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(10), border: Border.all(color: Renk.cizgi)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(e.key, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            for (final t in e.value)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(t.ciftlik, style: const TextStyle(fontSize: 13)),
+                      if (t.eksikAylar.isNotEmpty)
+                        Text('Boş aylar: ${t.eksikAylar.map((a) => _SuzgeclerAy.ad(a)).join(', ')}',
+                            style: const TextStyle(fontSize: 11.5, color: Renk.kirmizi)),
+                    ]),
+                  ),
+                  Text(
+                    t.geride == 0 ? '${t.sonDonem} ✓' : '${t.sonDonem} · ${t.geride} ay geride',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: t.geride == 0 ? Renk.yesil : (t.geride == 1 ? Renk.amber : Renk.kirmizi)),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+    ]);
+  }
+}
+
+class _SuzgeclerAy {
+  static String ad(int a) => _Suzgecler._ayAd[(a - 1).clamp(0, 11)];
+}
+
+class _DengeKarti extends StatelessWidget {
+  const _DengeKarti(this.d);
+  final DengeSatiri d;
+
+  @override
+  Widget build(BuildContext context) {
+    final kirmizi = d.tutarsiz, eksik = d.eksik.isNotEmpty;
+    String s(double v) => sayi(v);
+    Widget satir(String ad, String deger, {bool kalin = false, Color? renk}) => Padding(
+          padding: const EdgeInsets.only(bottom: 3),
+          child: Row(children: [
+            Expanded(child: Text(ad, style: TextStyle(fontSize: 13, fontWeight: kalin ? FontWeight.w600 : FontWeight.normal))),
+            Text(deger, style: TextStyle(fontSize: 13, fontWeight: kalin ? FontWeight.w700 : FontWeight.w500, color: renk ?? Renk.yazi)),
+          ]),
+        );
+    final baslik = [d.tur, if (d.kalem.isNotEmpty) d.kalem].join(' · ');
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: kirmizi ? Renk.kirmiziAcik : (eksik ? Renk.amberAcik : Renk.kart),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: kirmizi ? Renk.kirmizi : (eksik ? Renk.amber : Renk.cizgi)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(baslik, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              const SizedBox(height: 2),
+              Text('${d.ciftlik} · ${d.donem} · ${d.kaynak}', style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: eksik ? Renk.amber : (kirmizi ? Renk.kirmizi : Renk.yesilAcik),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              eksik ? 'Veri eksik' : (kirmizi ? 'Fark ${d.fark! > 0 ? '+' : '−'}${s(d.fark!.abs())} ${d.birim}' : 'Tutuyor'),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: eksik || kirmizi ? Colors.white : Renk.yesil),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        if (d.acilis != null) satir(d.acilisAdi, '${s(d.acilis!)} ${d.birim}'),
+        for (final h in d.hareketler) satir('${h.$2 >= 0 ? '+' : '−'} ${h.$1}', s(h.$2.abs())),
+        if (d.beklenen != null && d.hareketler.isNotEmpty) satir('= Olması gereken', '${s(d.beklenen!)} ${d.birim}', kalin: true),
+        if (d.kapanis != null) satir(d.kapanisAdi, '${s(d.kapanis!)} ${d.birim}', kalin: true, renk: kirmizi ? Renk.kirmizi : null),
+        if (eksik) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.eksik, style: const TextStyle(fontSize: 12, color: Renk.amber))),
+        if (d.not.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(d.not, style: const TextStyle(fontSize: 11.5, color: Renk.soluk))),
+      ]),
+    );
+  }
 }
 
 class _Suzgecler extends StatelessWidget {
@@ -156,8 +339,12 @@ class _Suzgecler extends StatelessWidget {
     required this.yillar,
     required this.aylar,
     required this.degisti,
+    this.alanGoster = true,
+    this.tutarsizYazi = 'Yalnızca tutarsız olanlar',
   });
 
+  final bool alanGoster;
+  final String tutarsizYazi;
   final PanelAlani? alan;
   final String? ciftlik;
   final int? yil, ay;
@@ -181,15 +368,17 @@ class _Suzgecler extends StatelessWidget {
           ),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final a in [null, ...PanelAlani.values])
-          ChoiceChip(
-            label: Text(a?.ad ?? 'Tümü'),
-            selected: alan == a,
-            onSelected: (_) => degisti(a, ciftlik, yil, ay, yalnizTutarsiz),
-          ),
-      ]),
-      const SizedBox(height: 10),
+      if (alanGoster) ...[
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final a in [null, ...PanelAlani.values])
+            ChoiceChip(
+              label: Text(a?.ad ?? 'Tümü'),
+              selected: alan == a,
+              onSelected: (_) => degisti(a, ciftlik, yil, ay, yalnizTutarsiz),
+            ),
+        ]),
+        const SizedBox(height: 10),
+      ],
       Row(children: [
         acilir<String>('Çiftlik', ciftlik, [(null, 'Tümü'), for (final c in ciftlikler) (c, c)],
             (v) => degisti(alan, v, yil, ay, yalnizTutarsiz)),
@@ -204,7 +393,7 @@ class _Suzgecler extends StatelessWidget {
       SwitchListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
-        title: const Text('Yalnızca tutarsız olanlar'),
+        title: Text(tutarsizYazi),
         value: yalnizTutarsiz,
         onChanged: (v) => degisti(alan, ciftlik, yil, ay, v),
       ),
