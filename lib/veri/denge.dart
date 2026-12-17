@@ -209,7 +209,7 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
       m.update(e.key, (v) => v + e.value.$2 * r.gunSayisi, ifAbsent: () => e.value.$2 * r.gunSayisi);
     }
   }
-  final tuketimGrubu = mb51Grubu(261);
+  final tuketimGrubu = mb51Grubu('261');
   final ayli = {for (final s in sayimlar) if (s.donemNo > 0) s.donemNo: s};
   for (final s in ayli.values) {
     final oy = s.ay == 1 ? s.yil - 1 : s.yil, oa = s.ay == 1 ? 12 : s.ay - 1;
