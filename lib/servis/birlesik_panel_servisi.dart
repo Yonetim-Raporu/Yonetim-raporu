@@ -95,7 +95,7 @@ class BirlesikPanelServisi {
     final mb51 = dene('SAP MB51 hareket özeti', Mb51Ozet.yukle);
     final denge = [
       ...suruDengesi(suru: merkez.suru, merkez: merkez, mb51: mb51),
-      if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51),
+      if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51, rasyonlar: merkez.rasyon?.aylar ?? const []),
       ...karZararDengesi(rapor?.senaryo),
     ];
     return BirlesikPanel([

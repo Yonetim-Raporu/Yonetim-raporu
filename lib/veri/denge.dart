@@ -10,9 +10,11 @@
 /// KVKK: yalnızca çiftlik, üretim yeri, malzeme ve ay bazında toplam sayı ve miktarlar; kişi, küpe, belge yok.
 library;
 
+import '../bicim.dart' show sayi;
 import 'birlesik_panel.dart';
 import 'koordinasyon.dart';
 import 'mb51_ozet.dart';
+import 'rasyon.dart' show RsOzet, rasyonAnahtari;
 import 'senaryo.dart';
 import 'stok_suru.dart' show StokSayimi;
 import 'suru_envanteri.dart';
@@ -184,8 +186,30 @@ String _katlaBuyuk(String s) => s.replaceAll('i', 'İ').replaceAll('ı', 'I').to
 
 /// Yem dengesi: önceki ay sayımı ± MB51 yem hareketleri = bu ayın sayımı (üretim yeri × malzeme).
 /// Yalnızca yem malzemeleri (kod 11…) ve iki ardışık ayın sayımı olan kalemler.
-List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb51}) {
+/// Yığın veya tankta duran, tartılmadan hacimden tahmin edilerek sayılan kalemler.
+const _yiginAnahtarlari = {'mısır silajı', 'karışım silajı', '4lü karışım', 'saman', 'yonca', 'mısır sapı', 'melas', 'pancar posası'};
+
+bool yiginKalem(String ad) {
+  final a = ad.toUpperCase();
+  return _yiginAnahtarlari.contains(rasyonAnahtari(ad)) || a.contains('SİLAJ') || a.contains('SILAJ') || a.contains('BALYA');
+}
+
+/// Yem dengesi: önceki ay sayımı ± SAP MB51 hareketleri = bu ay sayımı. Yığın kalemlerde (silaj, balya, melas) sayım
+/// tahmini olduğundan tolerans %10; diğerlerinde %1. Rasyon dosyası varsa rasyona göre beklenen aylık tüketim notta
+/// gösterilir ve rasyonda kullanılıp SAP'ta tüketim kaydı olmayan kalem uyarılır.
+List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb51, List<RsOzet> rasyonlar = const []}) {
   final l = <DengeSatiri>[];
+  // Çiftlik|yıl|ay → rasyon hammadde anahtarı → aylık kg.
+  final beklenen = <String, Map<String, double>>{};
+  for (final r in rasyonlar) {
+    final c = koordinasyonCiftligi(r.ciftlik), d = r.detay;
+    if (c == null || d == null) continue;
+    final m = beklenen.putIfAbsent('$c|${r.yil}|${r.ay}', () => {});
+    for (final e in d.hammaddeler.entries) {
+      m.update(e.key, (v) => v + e.value.$2 * r.gunSayisi, ifAbsent: () => e.value.$2 * r.gunSayisi);
+    }
+  }
+  final tuketimGrubu = mb51Grubu('261');
   final ayli = {for (final s in sayimlar) if (s.donemNo > 0) s.donemNo: s};
   for (final s in ayli.values) {
     final oy = s.ay == 1 ? s.yil - 1 : s.yil, oa = s.ay == 1 ? 12 : s.ay - 1;
@@ -206,6 +230,15 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
         final ad = yeni?.ad ?? eski?.ad ?? mb51?.malzeme[kod]?.$1 ?? kod;
         final birim = (yeni?.birim.isNotEmpty ?? false) ? yeni!.birim : (eski?.birim ?? 'KG');
         final ust = [a ?? 0, k ?? 0].reduce((x, y) => x > y ? x : y);
+        final oran = yiginKalem(ad) ? 0.10 : 0.01;
+        final rb = beklenen['${dengeUretimYerleri[uy]}|${s.yil}|${s.ay}']?[rasyonAnahtari(ad)];
+        final notlar = [
+          'Üretim yeri $uy',
+          if (yiginKalem(ad)) 'Yığın kalem: sayım tahmini, tolerans %10',
+          if (rb != null && rb > 0) 'Rasyona göre beklenen tüketim ${sayi(rb)} ${birim.isEmpty ? 'KG' : birim}',
+          if (rb != null && rb > 0 && mb51 != null && !mb51.bos && !mh.containsKey(tuketimGrubu))
+            'Uyarı: Rasyonda kullanılıyor, SAP\'ta bu ay tüketim kaydı yok',
+        ];
         l.add(DengeSatiri(
           tur: 'Yem dengesi',
           ciftlik: dengeUretimYerleri[uy]!,
@@ -219,14 +252,14 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
           hareketler: [for (final e in mh.entries) (e.key, e.value)],
           kapanis: k,
           kapanisAdi: '${_aylar[s.ay - 1]} sayımı',
-          // Yuvarlama ve kantar farkı için sayılan miktarın %1'i (en az 1 birim).
-          tolerans: ust * 0.01 < 1 ? 1 : ust * 0.01,
+          // Yuvarlama ve kantar farkı için sayılan miktarın %1'i (yığın kalemde %10; en az 1 birim).
+          tolerans: ust * oran < 1 ? 1 : ust * oran,
           eksik: mb51 == null || mb51.bos
               ? 'SAP hareket dökümü (MB51 özeti) henüz yok: girişler ve tüketim bilinmiyor.'
               : a == null || k == null
                   ? 'Sayım tutanağında bu kalemin miktarı boş.'
                   : '',
-          not: 'Üretim yeri $uy',
+          not: notlar.join(' · '),
         ));
       }
     }
