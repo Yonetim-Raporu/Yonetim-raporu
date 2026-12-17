@@ -566,7 +566,11 @@ List<PanelDegeri> tarimDegerleri({
         l.add(PanelDegeri(alan: PanelAlani.tarim, gosterge: alan, birim: 'da', ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v,
             tolerans: 0.01, karsilastirmaDisi: true, not: 'ÖZET sayfası dekarı güncel değil (bilgi; karşılaştırmaya girmez)'));
       }
-      if (_tonaj(x['tonaj']) case final v? when v > 0) l.add(d(uretim, 'kg', c, u, y, k, v, '', 0.01));
+      // Tonajlar da güncel olmayabilir; gerçek tonaj Tarımsal Faaliyet dosyasındadır (17.12.2026 kullanıcı kararı).
+      if (_tonaj(x['tonaj']) case final v? when v > 0) {
+        l.add(PanelDegeri(alan: PanelAlani.tarim, gosterge: uretim, birim: 'kg', ciftlik: c, kalem: u, yil: y, ay: 0, kaynak: k, deger: v,
+            tolerans: 0.01, karsilastirmaDisi: true, not: 'ÖZET sayfası tonajı güncel olmayabilir (bilgi; esas: Tarımsal Faaliyet)'));
+      }
     }
   }
   if (mt != null && mtYili != null) {
