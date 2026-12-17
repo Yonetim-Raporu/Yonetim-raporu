@@ -63,24 +63,19 @@ void main() {
     expect(yuzdeDegisim(1, 0), isNull);
   });
 
-  final ekranlar = <String, Widget>{
-    'Hava Durumu': HavaDurumuEkran(simdi: DateTime(2030, 1, 10)),
-    'Mevzuat ve Duyurular': const DuyurularEkran(),
-    'Ürün Piyasası': const UrunPiyasasiEkran(),
-    'Hayvancılık Piyasası': const HayvancilikPiyasasiEkran(),
-    'Girdi Fiyatları': const GirdiFiyatlariEkran(),
-  };
-  for (final e in ekranlar.entries) {
-    testWidgets('${e.key}: hatasız açılır', (t) async {
-      await t.pumpWidget(MaterialApp(home: e.value));
+  testWidgets('Piyasa ve Hava: bütün sekmeler hatasız açılır', (t) async {
+    await t.pumpWidget(MaterialApp(home: PiyasaHavaEkran(simdi: DateTime(2030, 1, 10))));
+    await t.pumpAndSettle();
+    expect(find.text('Piyasa ve Hava'), findsOneWidget);
+    for (final s in PiyasaHavaEkran.sekmeler) {
+      await t.tap(find.text(s));
       await t.pumpAndSettle();
-      expect(find.text(e.key), findsOneWidget);
-      expect(t.takeException(), isNull);
-    });
-  }
+    }
+    expect(t.takeException(), isNull);
+  });
 
-  testWidgets('Hava Durumu: geçmiş gün gösterilmez, konumlar sabit sırada', (t) async {
-    await t.pumpWidget(MaterialApp(home: HavaDurumuEkran(simdi: DateTime(2030, 1, 10))));
+  testWidgets('Hava: geçmiş gün gösterilmez, konumlar sabit sırada', (t) async {
+    await t.pumpWidget(MaterialApp(home: PiyasaHavaEkran(simdi: DateTime(2030, 1, 10))));
     await t.pumpAndSettle();
     expect(find.text('Geçmiş gün'), findsNothing);
     expect(find.text('Suluk ve su hatlarında donma riski.'), findsOneWidget);
@@ -89,21 +84,25 @@ void main() {
     expect(aslim < sekersut, isTrue);
   });
 
-  testWidgets('Ürün Piyasası: önceki kayda göre değişim gösterilir', (t) async {
-    await t.pumpWidget(const MaterialApp(home: UrunPiyasasiEkran()));
+  testWidgets('Ürün: önceki kayda göre değişim gösterilir', (t) async {
+    await t.pumpWidget(const MaterialApp(home: PiyasaHavaEkran()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ürün'));
     await t.pumpAndSettle();
     expect(find.text('+10,0%'), findsOneWidget);
   });
 
-  testWidgets('Hayvancılık Piyasası: değişim yoksa önceki değerden hesaplanır', (t) async {
-    await t.pumpWidget(const MaterialApp(home: HayvancilikPiyasasiEkran()));
+  testWidgets('Hayvancılık: değişim yoksa önceki değerden hesaplanır', (t) async {
+    await t.pumpWidget(const MaterialApp(home: PiyasaHavaEkran()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hayvancılık'));
     await t.pumpAndSettle();
     expect(find.text('+25,0%'), findsOneWidget);
   });
 
   testWidgets('veri yoksa açıklama gösterilir', (t) async {
     UygulamaDosyalari.temizle();
-    await t.pumpWidget(const MaterialApp(home: GirdiFiyatlariEkran()));
+    await t.pumpWidget(const MaterialApp(home: PiyasaHavaEkran()));
     await t.pumpAndSettle();
     expect(find.textContaining('henüz hazırlanmadı'), findsOneWidget);
   });

@@ -7,10 +7,9 @@ import '../tema.dart';
 import '../veri/piyasa_hava.dart';
 import 'bilesenler.dart';
 
-// Piyasa, hava durumu ve kurum duyuruları (17.12.2026 kararı). Veri "Piyasa ve Duyuru Takibi" tablosundan sunucuda her gün
-// 20:15'te hazırlanır (Zamanlanmış İşler › Piyasa, hava durumu ve duyurular). Ekranlar uygulamanın ana temalarına dağıtılır:
-// Ziraat › Ürün Piyasası, Hayvancılık › Hayvancılık Piyasası, Mali › Girdi Fiyatları, Ortak › Hava Durumu ve Duyurular.
-// Satırlar dar tutulur; yana kaydırma gerekmez.
+// Piyasa, hava durumu ve kurum duyuruları (17.12.2026 kararı): Ortak › Piyasa ve Hava menüsünde tek ekran, beş sekme
+// (Hava, Ürün, Hayvancılık, Girdi, Duyuru). Veri "Piyasa ve Duyuru Takibi" tablosundan sunucuda her gün 20:15'te hazırlanır
+// (Zamanlanmış İşler › Piyasa, hava durumu ve duyurular). Satırlar dar tutulur; yana kaydırma gerekmez.
 
 /// Hava durumunda gösterim sırası: çiftlik ve arazi konumları.
 const havaBolgeSirasi = ['Aslım', 'Şekersüt', 'Taşağıl', 'Fidanlık', 'Pangev'];
@@ -42,38 +41,63 @@ String _yuzde(double? v) => v == null ? '' : '${v > 0 ? '+' : ''}${sayi(v, ondal
 
 Color? _degisimRengi(double? v) => v == null || v.abs() < 0.05 ? null : (v > 0 ? Renk.yesil : Renk.kirmizi);
 
-/// Ortak iskelet: veri yoksa açıklama, varsa kaynak notu + içerik.
-class _Iskelet extends StatelessWidget {
-  const _Iskelet({required this.baslik, required this.kaynak, required this.govde});
-  final String baslik, kaynak;
-  final List<Widget> Function(PiyasaHava v) govde;
+/// Ortak › Piyasa ve Hava: tek ekran, sabit genişlikte beş sekme.
+class PiyasaHavaEkran extends StatelessWidget {
+  const PiyasaHavaEkran({super.key, this.simdi});
+
+  /// Testlerde sabit gün.
+  final DateTime? simdi;
+
+  static const sekmeler = ['Hava', 'Ürün', 'Hayvancılık', 'Girdi', 'Duyuru'];
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: VeriDeposu.ben,
         builder: (context, _) {
           final v = PiyasaHava.yukle();
-          return Scaffold(
-            appBar: AppBar(title: Text(baslik), actions: const [TabloGuncelleButonu()]),
-            body: RefreshIndicator(
-              onRefresh: () => VeriDeposu.ben.yenile(),
-              child: ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 24), children: [
-                if (v == null)
-                  const BilgiKutusu(
-                      yazi: 'Piyasa ve hava verisi henüz hazırlanmadı. Sunucu her gün 20:15\'te okur; ilk kurulumda '
-                          'Asistan › Sistem Yönetimi › Zamanlanmış İşler › "Piyasa, hava durumu ve duyurular" işini '
-                          '"Şimdi çalıştır" ile başlatabilirsiniz.')
-                else ...[
-                  BilgiKutusu(yazi: '$kaynak${v.zaman.isEmpty ? '' : ' Son okuma: ${v.zaman}.'}'),
-                  for (final h in v.hatalar) BilgiKutusu(uyari: true, yazi: 'Okunamayan sayfa – $h'),
-                  ...govde(v),
-                ],
-              ]),
+          return DefaultTabController(
+            length: sekmeler.length,
+            child: Scaffold(
+              appBar: AppBar(
+                title: const Text('Piyasa ve Hava'),
+                actions: const [TabloGuncelleButonu()],
+                bottom: TabBar(
+                  labelPadding: EdgeInsets.zero,
+                  labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  labelColor: Colors.white,
+                  unselectedLabelColor: const Color(0xCCFFFFFF),
+                  indicatorColor: Colors.white,
+                  tabs: [for (final s in sekmeler) Tab(text: s)],
+                ),
+              ),
+              body: v == null
+                  ? const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: BilgiKutusu(
+                          yazi: 'Piyasa ve hava verisi henüz hazırlanmadı. Sunucu her gün 20:15\'te okur; ilk kurulumda '
+                              'Asistan › Sistem Yönetimi › Zamanlanmış İşler › "Piyasa, hava durumu ve duyurular" işini '
+                              '"Şimdi çalıştır" ile başlatabilirsiniz.'))
+                  : TabBarView(children: [
+                      _liste(v, _havaKaynak, _hava(v, simdi)),
+                      _liste(v, _urunKaynak, _urun(v)),
+                      _liste(v, _hayvanKaynak, _fiyatlar(v.hayvancilik, 'Hayvancılık fiyatı kaydı bulunmuyor.')),
+                      _liste(v, _girdiKaynak, _fiyatlar(v.girdi, 'Girdi fiyatı kaydı bulunmuyor.')),
+                      _liste(v, _duyuruKaynak, _duyurular(v)),
+                    ]),
             ),
           );
         },
       );
 }
+
+Widget _liste(PiyasaHava v, String kaynak, List<Widget> cocuklar) => RefreshIndicator(
+      onRefresh: () => VeriDeposu.ben.yenile(),
+      child: ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 24), children: [
+        BilgiKutusu(yazi: '$kaynak${v.zaman.isEmpty ? '' : ' Son okuma: ${v.zaman}.'}'),
+        for (final h in v.hatalar) BilgiKutusu(uyari: true, yazi: 'Okunamayan sayfa – $h'),
+        ...cocuklar,
+      ]),
+    );
 
 class _Satir extends StatelessWidget {
   const _Satir(this.etiket, this.deger, {this.renk, this.kalin = false});
@@ -131,160 +155,90 @@ class _Kart extends StatelessWidget {
 Widget _bos(String m) => Padding(padding: const EdgeInsets.only(top: 16), child: Text(m, style: const TextStyle(color: Renk.soluk)));
 
 // ---------------------------------------------------------------------------------------------------------------
-// ORTAK › HAVA DURUMU
+// HAVA
 
-class HavaDurumuEkran extends StatelessWidget {
-  const HavaDurumuEkran({super.key, this.simdi});
+const _havaKaynak = 'Çiftlik ve arazi konumları için sonraki üç günün tahmini (Aslım, Şekersüt, Taşağıl, Fidanlık arazileri ve Pangev). '
+    'Tahminler her akşam 19:37\'de web kaynaklarından alınır; risk değerlendirmesi don, ilaçlama, hasat, fırtına ve sıcak stres '
+    'ölçütlerine göre yapılır. Konumlar Tarla Haritası parsel kayıtlarının merkez noktalarıdır.';
 
-  /// Testlerde sabit gün.
-  final DateTime? simdi;
+List<Widget> _hava(PiyasaHava v, DateTime? simdi) {
+  final bugun = _bugun(simdi);
+  final l = v.hava.where((h) => h.gun.compareTo(bugun) >= 0).toList();
+  if (l.isEmpty) return [_bos('Güncel hava tahmini bulunamadı.')];
+  final gruplar = <String, List<HavaTahmini>>{};
+  for (final h in l) {
+    gruplar.putIfAbsent(h.bolge, () => []).add(h);
+  }
+  int sira(String b) {
+    final i = havaBolgeSirasi.indexOf(b);
+    return i < 0 ? havaBolgeSirasi.length : i;
+  }
 
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Hava Durumu',
-        kaynak: 'Çiftlik ve arazi konumları için sonraki üç günün tahmini (Aslım, Şekersüt, Taşağıl, Fidanlık arazileri ve Pangev). '
-            'Tahminler her akşam 19:37\'de web kaynaklarından alınır; risk değerlendirmesi don, ilaçlama, hasat, fırtına ve sıcak stres '
-            'ölçütlerine göre yapılır. Konumlar Tarla Haritası parsel kayıtlarının merkez noktalarıdır.',
-        govde: (v) {
-          final bugun = _bugun(simdi);
-          final l = v.hava.where((h) => h.gun.compareTo(bugun) >= 0).toList();
-          if (l.isEmpty) return [_bos('Güncel hava tahmini bulunamadı.')];
-          final gruplar = <String, List<HavaTahmini>>{};
-          for (final h in l) {
-            gruplar.putIfAbsent(h.bolge, () => []).add(h);
-          }
-          int sira(String b) {
-            final i = havaBolgeSirasi.indexOf(b);
-            return i < 0 ? havaBolgeSirasi.length : i;
-          }
-
-          final bolgeler = gruplar.keys.toList()..sort((a, b) => sira(a) != sira(b) ? sira(a) - sira(b) : a.compareTo(b));
-          return [
-            for (final b in bolgeler)
-              _Kart(
-                baslik: b,
-                renk: gruplar[b]!.any((h) => h.riskli) ? Renk.amber : null,
-                alt: gruplar[b]!.first.kaynak,
-                cocuklar: [
-                  for (final h in (gruplar[b]!..sort((x, y) => x.gun.compareTo(y.gun)))) ...[
-                    _Satir(
-                      _gunEtiket(h.gun, h.tarih),
-                      '${sayi(h.enDusuk)} / ${sayi(h.enYuksek)} °C · ${sayi(h.yagis, ondalik: 1)} mm'
-                          '${h.olasilik == null ? '' : ' (%${sayi(h.olasilik)})'}',
-                      kalin: true,
-                    ),
-                    _Satir('Rüzgâr / hamle', '${sayi(h.ruzgar)} / ${sayi(h.hamle)} km/sa'),
-                    if (h.risk.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2, bottom: 6),
-                        child: Text(h.risk,
-                            style: TextStyle(fontSize: 12.5, color: h.riskli ? Renk.amber : Renk.yesil, fontWeight: FontWeight.w600)),
-                      ),
-                  ],
-                ],
+  final bolgeler = gruplar.keys.toList()..sort((a, b) => sira(a) != sira(b) ? sira(a) - sira(b) : a.compareTo(b));
+  return [
+    for (final b in bolgeler)
+      _Kart(
+        baslik: b,
+        renk: gruplar[b]!.any((h) => h.riskli) ? Renk.amber : null,
+        alt: gruplar[b]!.first.kaynak,
+        cocuklar: [
+          for (final h in (gruplar[b]!..sort((x, y) => x.gun.compareTo(y.gun)))) ...[
+            _Satir(
+              _gunEtiket(h.gun, h.tarih),
+              '${sayi(h.enDusuk)} / ${sayi(h.enYuksek)} °C · ${sayi(h.yagis, ondalik: 1)} mm'
+                  '${h.olasilik == null ? '' : ' (%${sayi(h.olasilik)})'}',
+              kalin: true,
+            ),
+            _Satir('Rüzgâr / hamle', '${sayi(h.ruzgar)} / ${sayi(h.hamle)} km/sa'),
+            if (h.risk.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2, bottom: 6),
+                child: Text(h.risk,
+                    style: TextStyle(fontSize: 12.5, color: h.riskli ? Renk.amber : Renk.yesil, fontWeight: FontWeight.w600)),
               ),
-          ];
-        },
-      );
+          ],
+        ],
+      ),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// ORTAK › DUYURULAR
+// ÜRÜN (borsa)
 
-class DuyurularEkran extends StatelessWidget {
-  const DuyurularEkran({super.key});
+const _urunKaynak = 'Konya Ticaret Borsası günlük bülteni (her iş günü) ve TMO hububat alım / satış fiyatları (TL/kg). '
+    'Değişim, ürünün bir önceki kaydına göredir.';
 
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Mevzuat ve Duyurular',
-        kaynak: 'Tarım ve Orman Bakanlığı destekleri, TKDK çağrıları, il müdürlüğü hayvan hastalığı duyuruları, zirai mücadele uyarıları, '
-            'şeker pancarı, kuraklık ve su, TARSİM duyuruları. Her cuma taranır; özetler kurum duyurusunun aslıyla teyit edilmelidir.',
-        govde: (v) {
-          final l = v.duyurular..sort((a, b) => b.gun.compareTo(a.gun));
-          if (l.isEmpty) return [_bos('Kayıtlı duyuru bulunmuyor.')];
-          return [
-            for (final d in l)
-              _Kart(
-                baslik: d.konu.isEmpty ? d.kurum : d.konu,
-                alt: [d.kurum, d.tarih].where((x) => x.isNotEmpty).join(' · '),
-                renk: d.onem.toLowerCase() == 'yüksek' ? Renk.kirmizi : null,
-                onTap: Uri.tryParse(d.baglanti)?.hasScheme == true
-                    ? () => launchUrl(Uri.parse(d.baglanti), mode: LaunchMode.externalApplication)
-                    : null,
-                cocuklar: [
-                  if (d.ozet.isNotEmpty) Text(d.ozet, style: const TextStyle(fontSize: 13, color: Renk.yazi, height: 1.35)),
-                  if (d.sonTarih.isNotEmpty) _Satir('Son başvuru / geçerlilik', d.sonTarih, kalin: true),
-                  if (d.onem.isNotEmpty) _Satir('Önem', d.onem, renk: d.onem.toLowerCase() == 'yüksek' ? Renk.kirmizi : null),
-                ],
-              ),
-          ];
-        },
-      );
+List<Widget> _urun(PiyasaHava v) {
+  final g = grupla<BorsaFiyati>(v.borsa, (b) => '${b.borsa} · ${b.urun}', (b) => b.gun);
+  if (g.isEmpty) return [_bos('Borsa fiyatı kaydı bulunmuyor.')];
+  return [
+    for (final (_, l) in g)
+      _Kart(
+        baslik: l.first.urun,
+        alt: '${l.first.borsa} · son bülten ${l.first.tarih}',
+        cocuklar: [
+          _Satir('Ortalama', '${sayi(l.first.ortalama, ondalik: 2)} TL/kg', kalin: true),
+          if (l.first.enAz != null || l.first.enCok != null)
+            _Satir('En az – en çok', '${sayi(l.first.enAz, ondalik: 2)} – ${sayi(l.first.enCok, ondalik: 2)} TL/kg'),
+          if (l.length > 1)
+            _Satir('Önceki kayda göre (${l[1].tarih})', _yuzde(yuzdeDegisim(l.first.ortalama, l[1].ortalama)),
+                renk: _degisimRengi(yuzdeDegisim(l.first.ortalama, l[1].ortalama))),
+          if (l.length > 2) ...[
+            const Divider(height: 14),
+            for (final x in l.skip(1).take(6)) _Satir(x.tarih, '${sayi(x.ortalama, ondalik: 2)} TL/kg'),
+          ],
+        ],
+      ),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// ZİRAAT › ÜRÜN PİYASASI
+// HAYVANCILIK ve GİRDİ
 
-class UrunPiyasasiEkran extends StatelessWidget {
-  const UrunPiyasasiEkran({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Ürün Piyasası',
-        kaynak: 'Konya Ticaret Borsası günlük bülteni (her iş günü) ve TMO hububat alım / satış fiyatları (TL/kg). '
-            'Değişim, ürünün bir önceki kaydına göredir.',
-        govde: (v) {
-          final g = grupla<BorsaFiyati>(v.borsa, (b) => '${b.borsa} · ${b.urun}', (b) => b.gun);
-          if (g.isEmpty) return [_bos('Borsa fiyatı kaydı bulunmuyor.')];
-          return [
-            for (final (_, l) in g)
-              _Kart(
-                baslik: l.first.urun,
-                alt: '${l.first.borsa} · son bülten ${l.first.tarih}',
-                cocuklar: [
-                  _Satir('Ortalama', '${sayi(l.first.ortalama, ondalik: 2)} TL/kg', kalin: true),
-                  if (l.first.enAz != null || l.first.enCok != null)
-                    _Satir('En az – en çok', '${sayi(l.first.enAz, ondalik: 2)} – ${sayi(l.first.enCok, ondalik: 2)} TL/kg'),
-                  if (l.length > 1)
-                    _Satir('Önceki kayda göre (${l[1].tarih})', _yuzde(yuzdeDegisim(l.first.ortalama, l[1].ortalama)),
-                        renk: _degisimRengi(yuzdeDegisim(l.first.ortalama, l[1].ortalama))),
-                  if (l.length > 2) ...[
-                    const Divider(height: 14),
-                    for (final x in l.skip(1).take(6)) _Satir(x.tarih, '${sayi(x.ortalama, ondalik: 2)} TL/kg'),
-                  ],
-                ],
-              ),
-          ];
-        },
-      );
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// HAYVANCILIK › HAYVANCILIK PİYASASI ve MALİ › GİRDİ FİYATLARI
-
-class HayvancilikPiyasasiEkran extends StatelessWidget {
-  const HayvancilikPiyasasiEkran({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Hayvancılık Piyasası',
-        kaynak: 'Ulusal Süt Konseyi çiğ süt tavsiye fiyatı ve destekleri, Et ve Süt Kurumu alım fiyatları ve borsalardaki canlı hayvan '
-            'fiyatları. Her cuma taranır.',
-        govde: (v) => _fiyatlar(v.hayvancilik, 'Hayvancılık fiyatı kaydı bulunmuyor.'),
-      );
-}
-
-class GirdiFiyatlariEkran extends StatelessWidget {
-  const GirdiFiyatlariEkran({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Girdi Fiyatları',
-        kaynak: 'Yem hammaddeleri (arpa, mısır, soya küspesi, saman, yonca; TMO yem satış fiyatı), gübre, motorin ve tarımsal sulama '
-            'elektrik tarifesi. Her cuma taranır; piyasa fiyatıdır, muhasebe alış fiyatı Mali Raporlar\'dadır.',
-        govde: (v) => _fiyatlar(v.girdi, 'Girdi fiyatı kaydı bulunmuyor.'),
-      );
-}
+const _hayvanKaynak = 'Ulusal Süt Konseyi çiğ süt tavsiye fiyatı ve destekleri, Et ve Süt Kurumu alım fiyatları ve borsalardaki '
+    'canlı hayvan fiyatları. Her cuma taranır.';
+const _girdiKaynak = 'Yem hammaddeleri (arpa, mısır, soya küspesi, saman, yonca; TMO yem satış fiyatı), gübre, motorin ve tarımsal '
+    'sulama elektrik tarifesi. Her cuma taranır; piyasa fiyatıdır, muhasebe alış fiyatı Mali Raporlar\'dadır.';
 
 List<Widget> _fiyatlar(List<FiyatKaydi> kayitlar, String bosMesaj) {
   final g = grupla<FiyatKaydi>(kayitlar, (f) => f.kalem, (f) => f.gun);
@@ -307,5 +261,32 @@ List<Widget> _fiyatlar(List<FiyatKaydi> kayitlar, String bosMesaj) {
           ],
         );
       }),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// DUYURU
+
+const _duyuruKaynak = 'Tarım ve Orman Bakanlığı destekleri, TKDK çağrıları, il müdürlüğü hayvan hastalığı duyuruları, zirai mücadele '
+    'uyarıları, şeker pancarı, kuraklık ve su, TARSİM duyuruları. Her cuma taranır; özetler kurum duyurusunun aslıyla teyit edilmelidir.';
+
+List<Widget> _duyurular(PiyasaHava v) {
+  final l = v.duyurular..sort((a, b) => b.gun.compareTo(a.gun));
+  if (l.isEmpty) return [_bos('Kayıtlı duyuru bulunmuyor.')];
+  return [
+    for (final d in l)
+      _Kart(
+        baslik: d.konu.isEmpty ? d.kurum : d.konu,
+        alt: [d.kurum, d.tarih].where((x) => x.isNotEmpty).join(' · '),
+        renk: d.onem.toLowerCase() == 'yüksek' ? Renk.kirmizi : null,
+        onTap: Uri.tryParse(d.baglanti)?.hasScheme == true
+            ? () => launchUrl(Uri.parse(d.baglanti), mode: LaunchMode.externalApplication)
+            : null,
+        cocuklar: [
+          if (d.ozet.isNotEmpty) Text(d.ozet, style: const TextStyle(fontSize: 13, color: Renk.yazi, height: 1.35)),
+          if (d.sonTarih.isNotEmpty) _Satir('Son başvuru / geçerlilik', d.sonTarih, kalin: true),
+          if (d.onem.isNotEmpty) _Satir('Önem', d.onem, renk: d.onem.toLowerCase() == 'yüksek' ? Renk.kirmizi : null),
+        ],
+      ),
   ];
 }

@@ -4,8 +4,8 @@
 // hava durumu her akşam 19:37 (çiftlik ve arazi konumları), Konya Ticaret Borsası günlük bülteni hafta içi 17:43,
 // TMO / hayvancılık / girdi fiyatları ve kurum duyuruları cuma günleri. Tablonun bütün satır ve sütunları okunur.
 //
-// Çıktı: uygulama veri klasöründe "piyasa_hava.json" (uygulama "dosyalar.piyasa_hava" olarak okur). Uygulamada:
-// Ziraat › Ürün Piyasası, Hayvancılık › Hayvancılık Piyasası, Mali › Girdi Fiyatları, Ortak › Hava Durumu ve Duyurular.
+// Çıktı: uygulama veri klasöründe "piyasa_hava.json" (uygulama "dosyalar.piyasa_hava" olarak okur). Uygulamada
+// Ortak › Piyasa ve Hava menüsü (Hava, Ürün, Hayvancılık, Girdi, Duyuru sekmeleri).
 //
 // KVKK: tabloda yalnızca kamuya açık piyasa fiyatı, hava tahmini ve kurum duyurusu bulunur; kişisel veri yoktur.
 

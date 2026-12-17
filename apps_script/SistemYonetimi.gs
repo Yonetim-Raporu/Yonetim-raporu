@@ -276,7 +276,7 @@ var ZI_ISLER_ = [
     kur: [{ gun: 7 }],
     fn: function () { return akEskKapanis_() + ' ' + akIsletmeKapanis_(); } },
   { anahtar: 'piyasa', ad: 'Piyasa, hava durumu ve duyurular', zaman: 'Her gün 20:15',
-    aciklama: '"Piyasa ve Duyuru Takibi" tablosunu okur; Ürün Piyasası (Ziraat), Hayvancılık Piyasası, Girdi Fiyatları (Mali), Hava Durumu ve Duyurular (Ortak) bölümlerinin verisini hazırlar. Tabloyu Claude zamanlanmış görevleri doldurur; yalnızca kamuya açık fiyat, hava ve kurum duyurusu bilgisi içerir.',
+    aciklama: '"Piyasa ve Duyuru Takibi" tablosunu okur; Ortak › Piyasa ve Hava menüsünün (hava durumu, ürün, hayvancılık ve girdi fiyatları, kurum duyuruları) verisini hazırlar. Tabloyu Claude zamanlanmış görevleri doldurur; yalnızca kamuya açık fiyat, hava ve kurum duyurusu bilgisi içerir.',
     kur: [{ gun: 20, dk: 15 }],
     fn: function () { return phGuncelle_(); } }
 ];
