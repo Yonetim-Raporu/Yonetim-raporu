@@ -274,11 +274,21 @@ var ZI_ISLER_ = [
   { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
     aciklama: 'Kapanan ayın ESK_Aylık satırını (maliyet tablosu, ölüm listesi, sap balyası, Esk çalışma) yazar; Şekersüt ve Pangev şube raporlarının aylık özetini (sürü, süt, kesim, ölüm, doğum) Bilgi Bankası\'na işler. Kaynak değiştikçe günceller; gerçekleşen (resmi) ESK satırlarına dokunmaz.',
     kur: [{ gun: 7 }],
-    fn: function () { return akEskKapanis_() + ' ' + akIsletmeKapanis_(); } }
+    fn: function () { return akEskKapanis_() + ' ' + akIsletmeKapanis_(); } },
+  { anahtar: 'piyasa', ad: 'Piyasa, hava durumu ve duyurular', zaman: 'Her gün 20:15',
+    aciklama: '"Piyasa ve Duyuru Takibi" tablosunu okur; Ortak › Piyasa ve Hava menüsünün (hava durumu, ürün, hayvancılık ve girdi fiyatları, kurum duyuruları) verisini hazırlar. Tabloyu Claude zamanlanmış görevleri doldurur; yalnızca kamuya açık fiyat, hava ve kurum duyurusu bilgisi içerir.',
+    kur: [{ gun: 20, dk: 15 }],
+    fn: function () { return phGuncelle_(); } }
 ];
 
 // Uygulama sunucusunda değil, Claude hesabındaki zamanlanmış görevlerle yürüyen işler (bilgi amaçlı; uygulamadan kontrol edilmez).
 var ZI_CLAUDE_ = [
+  { ad: 'Akşam hava durumu uyarısı (çiftlikler ve araziler)', zaman: 'Her gün 19:37',
+    ne: 'Aslım, Şekersüt, Taşağıl, Fidanlık ve Pangev konumları için sonraki üç günün hava tahminini "Piyasa ve Duyuru Takibi" tablosunun Hava Durumu sayfasına yazar; don, ilaçlama, hasat, fırtına ve sıcak stres riskini değerlendirir, risk varsa telefona bildirim gönderir.',
+    durum: 'Tahmin web kaynaklarından okunduğu için Claude\'a bağlıdır. Uygulama veriyi her gün 20:15\'te "Piyasa, hava durumu ve duyurular" işiyle alır.' },
+  { ad: 'Piyasa ve duyuru takibi', zaman: 'Hafta içi 17:43 (cuma: haftalık tarama)',
+    ne: 'Konya Ticaret Borsası günlük bültenini her iş günü; TMO, süt tavsiye fiyatı, Et ve Süt Kurumu, yem, gübre, motorin ve sulama elektriği fiyatlarını ve Bakanlık, TKDK, il müdürlüğü, zirai mücadele, pancar, kuraklık ve TARSİM duyurularını cuma günleri tabloya işler.',
+    durum: 'Web sayfalarının okunup yorumlanmasını gerektirdiğinden Claude\'a bağlıdır.' },
   { ad: 'Drive dosyalarını uygulamaya eşitle', zaman: 'Her gün 06:53 (gerektiğinde elle)',
     ne: 'Drive\'daki yeni ve değişen belgeleri (PDF faturalar, faaliyet raporları, ilk kez gelen dosyalar) inceleyip ESK_Bilgi, Bilgi Bankası\'ndaki diğer kapanan ay özetleri (Aslım, sürü hareketleri, stok sayımı) ve Dersler sayfasına işler; ESK_Aylık satırını faturayla teyit eder.',
     durum: 'Farklı yapıdaki belgelerin yorumlanmasını gerektirdiğinden Claude\'a bağlıdır. ESK_Aylık ay kapanışı uygulama sunucusundadır ("ESK ay kapanışı" işi). Elle çalıştırmak için Claude\'a "Drive eşitlemeyi şimdi çalıştır" yazılması yeterlidir.' }
@@ -307,6 +317,7 @@ function zi_faaliyet(e) { ziCalistir_('faaliyet', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 function zi_satis(e) { ziCalistir_('satis', e); }
 function zi_ortak(e) { ziCalistir_('ortak', e); }
+function zi_piyasa(e) { ziCalistir_('piyasa', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
 function ziCalistir_(anahtar, e, elle) {

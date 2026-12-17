@@ -28,6 +28,7 @@ import 'koordinasyon.dart';
 import 'mali.dart';
 import 'ortak_kaynaklar.dart';
 import 'paylasim.dart';
+import 'piyasa_hava.dart';
 import 'sistem.dart';
 import 'rasyon.dart';
 import 'sureme.dart';
@@ -99,6 +100,8 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Makine ve Bakım', Icons.agriculture, const Color(0xFF5F5E5A), () => ac(_MakineBakim(veri: veri))),
           MenuIkonu('Toprak ve Su Analizleri', Icons.science_outlined, const Color(0xFF0C447C), () => ac(const AnalizlerEkran()),
               rozet: () => suAnalizUyarilari().isEmpty ? null : '${suAnalizUyarilari().length}'),
+          MenuIkonu('Piyasa ve Hava', Icons.cloud_outlined, const Color(0xFF185FA5), () => ac(const PiyasaHavaEkran()),
+              rozet: () => havaRiskSayisi() > 0 ? '${havaRiskSayisi()}' : null),
         ]),
         GrupKarti(baslik: 'Arşiv ve notlar', ikon: Icons.folder_open_outlined, palet: GrupPaleti.mor, ogeler: [
           MenuIkonu('Geçmiş Yıllar', Icons.history_edu_outlined, const Color(0xFF2C7469), () => ac(GecmisEkran(veri: veri))),
