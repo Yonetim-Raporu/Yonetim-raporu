@@ -54,6 +54,7 @@ class PanelDegeri {
     this.bilgi = false,
     this.altKume = false,
     this.karsilastirmaDisi = false,
+    this.ustSinir,
   });
 
   final PanelAlani alan;
@@ -68,6 +69,11 @@ class PanelDegeri {
 
   /// Yalnızca bilgi için gösterilen kaynak (ör. ÇKS beyanı, 17.12.2026 kararı): tutarsızlık hesabına girmez.
   final bool karsilastirmaDisi;
+
+  /// Aralık değeri: kaynak tek bir sayı değil, [deger] ile [ustSinir] arasında bir tutar verir (ör. 602 hesabına bazen
+  /// satış faturası da yazıldığından toplam gelir "net satış − 602" ile "net satış" arasındadır). Diğer kaynaklar bu
+  /// aralıktaysa tutarlı sayılır.
+  final double? ustSinir;
   final String gosterge, birim, ciftlik, kalem, kaynak, not;
   final int yil, ay;
   final double deger, tolerans;
@@ -129,6 +135,12 @@ class PanelSatiri {
 
   bool get tutarsiz {
     if (!karsilastirilir || bilgi || acikAy) return false;
+    final ar = _kiyas.where((d) => d.ustSinir != null).toList();
+    if (ar.isNotEmpty) {
+      final a = ar.first, lo = a.deger < a.ustSinir! ? a.deger : a.ustSinir!, hi = a.deger < a.ustSinir! ? a.ustSinir! : a.deger;
+      final pay = tolerans * (hi.abs() > lo.abs() ? hi.abs() : lo.abs());
+      return _kiyas.any((d) => !identical(d, a) && (d.deger < lo - pay || d.deger > hi + pay));
+    }
     final alt = _kiyas.where((d) => d.altKume).toList();
     if (alt.isNotEmpty) {
       final digerleri = _kiyas.where((d) => !d.altKume).map((d) => d.deger).toList();
@@ -182,7 +194,8 @@ class BirlesikPanel {
         final o = l[i];
         l[i] = PanelDegeri(alan: o.alan, gosterge: o.gosterge, birim: o.birim, ciftlik: o.ciftlik, yil: o.yil, ay: o.ay,
             kaynak: o.kaynak, deger: o.deger + d.deger, kalem: o.kalem, not: o.not, tolerans: o.tolerans, ondalik: o.ondalik,
-            bilgi: o.bilgi, altKume: o.altKume, karsilastirmaDisi: o.karsilastirmaDisi);
+            bilgi: o.bilgi, altKume: o.altKume, karsilastirmaDisi: o.karsilastirmaDisi,
+            ustSinir: o.ustSinir == null && d.ustSinir == null ? null : (o.ustSinir ?? o.deger) + (d.ustSinir ?? d.deger));
       }
     }
     satirlar = [for (final l in g.values) PanelSatiri(l)]
@@ -707,8 +720,12 @@ List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
         // tutarı bilgi olarak gösterilir (18.12.2026 kararı). Eski veride 602 satırı yoksa net satış olduğu gibi alınır.
         final varMi = dn.aylar[a - 1].containsKey('$diger602|1');
         final d602 = dn.ay(a, diger602, 1);
-        l.add(d(cf, dn.yil, a, Bolum.ciftlikSonuclari.ad, dn.ay(a, 'Net satışlar', 1) - d602,
-            varMi ? 'Gelir tablosu net satışlar − 602 Diğer gelirler (maliyet bazlı)' : 'Gelir tablosu net satışlar (maliyet bazlı)'));
+        // 602 hesabına bazen satış faturası da yazıldığından (ör. Aslım Temmuz 2026, 13.875 ₺) karşılaştırma aralıkla
+        // yapılır: SAP tutarı "net satış − 602" ile "net satış" arasındaysa tutarlıdır (18.12.2026 kararı).
+        final net = dn.ay(a, 'Net satışlar', 1);
+        l.add(PanelDegeri(alan: PanelAlani.mali, gosterge: 'Toplam gelir', birim: '₺', ciftlik: cf, yil: dn.yil, ay: a,
+            kaynak: Bolum.ciftlikSonuclari.ad, deger: net - d602, ustSinir: d602 != 0 ? net : null, tolerans: 0.01,
+            not: varMi ? 'Gelir tablosu net satışlar − 602 Diğer gelirler (maliyet bazlı)' : 'Gelir tablosu net satışlar (maliyet bazlı)'));
         if (d602 != 0) {
           l.add(PanelDegeri(alan: PanelAlani.mali, gosterge: 'Toplam gelir', birim: '₺', ciftlik: cf, yil: dn.yil, ay: a,
               kaynak: '${Bolum.ciftlikSonuclari.ad} · 602 Diğer gelirler', deger: d602, tolerans: 0.01, karsilastirmaDisi: true,

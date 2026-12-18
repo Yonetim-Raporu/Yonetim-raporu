@@ -376,6 +376,16 @@ void main() {
     expect(subat.degerler.firstWhere((d) => d.kaynak == Bolum.ciftlikSonuclari.ad).deger, 150);
     expect(subat.degerler.where((d) => d.karsilastirmaDisi).single.deger, 50);
     expect(subat.olasiNeden, contains('602'));
+    // 602'ye satış faturası da yazılabilir: SAP tutarı 150 ile 200 arasındaysa tutarlı, dışındaysa tutarsız.
+    BirlesikPanel ile(double v) => BirlesikPanel(toplamGelirDegerleri(s: s, gg: GelirGider.json({
+          'gelir': [[2026, 2, 'Tarımsal Alan', 'Buğday', '', 'KG', 10, v, v, '']],
+          'gider': [],
+        })));
+    PanelSatiri sub(BirlesikPanel x) => x.satirlar.firstWhere((y) => y.ciftlik == 'Tarımsal Alan' && y.ay == 2);
+    expect(sub(ile(180)).tutarsiz, isFalse);
+    expect(sub(ile(200)).tutarsiz, isFalse);
+    expect(sub(ile(250)).tutarsiz, isTrue);
+    expect(sub(ile(100)).tutarsiz, isTrue);
   });
 
   test('Rasyon dosyası yalnızca plan; ay ortalaması yem tüketimi dosyasıyla karşılaştırılır', () {
