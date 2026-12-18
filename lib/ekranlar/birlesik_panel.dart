@@ -655,7 +655,7 @@ class _VeriZamaniState extends State<_VeriZamani> {
   void initState() {
     super.initState();
     final vd = VeriDeposu.ben;
-    if (vd.link == null || vd.paylasimLinki || vd.sahteGonder != null) return;
+    if (vd.link == null || vd.paylasimLinki) return;
     vd.ziListe().then((j) {
       if (mounted) setState(() => _d = veriBekleyenler(ZamanliIsler.json(j), widget.veri.olusturma));
     }).catchError((_) {});
