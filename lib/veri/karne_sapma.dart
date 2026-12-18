@@ -58,8 +58,15 @@ class Sapma {
     this.alarm = false,
     this.tekSeferlik = false,
     this.detay = const [],
+    this.gosterge = '',
+    this.deger,
   });
   final String ciftlik, baslik;
+
+  /// Göstergenin türü (sutFiyat, sutMaliyet, gider, ortakGider) ve sapma ayındaki değeri (₺/L veya ₺).
+  /// Karar takibinde aynı göstergenin sonraki aylardaki değeriyle karşılaştırılır.
+  final String gosterge;
+  final double? deger;
   final int yil, ay;
   final List<String> nedenler;
 
@@ -282,6 +289,37 @@ List<KarneBolumu> verimlilikKarnesi({
   return out;
 }
 
+/// Sapma göstergesinin verilen aydaki değeri (karar takibi için): süt maliyeti ₺/L, çiftlik gideri ve tarım ortak gideri ₺.
+/// Veri yoksa null döner; yeni rakam üretmez, sapma listesiyle aynı kaynaklardan okur.
+double? sapmaGostergeDegeri({
+  required String gosterge,
+  required String ciftlik,
+  required int yil,
+  required int ay,
+  required CiftlikRaporu muhasebe,
+  MaliyetTakip? mt,
+}) {
+  switch (gosterge) {
+    case 'sutFiyat':
+    case 'sutMaliyet':
+      for (final (c, urun) in kSutCiftlikleri) {
+        if (c != ciftlik) continue;
+        for (final b in muhasebe.birimAylar(urun)) {
+          if (b.yil == yil && b.ayNo == ay && !b.tutarsiz && b.miktar > 0) return b.toplam / b.miktar;
+        }
+      }
+      return null;
+    case 'gider':
+      return muhasebeGideri(muhasebe, ciftlik, yil, ay);
+    case 'ortakGider':
+      for (final o in mt?.ortak ?? const <MtOrtak>[]) {
+        if (o.yil == yil && o.ay == ay) return o.toplam;
+      }
+      return null;
+  }
+  return null;
+}
+
 /// Sapmalar: son [aySayisi] kesin ayda normal seviyenin üstüne çıkan kalemler, nedenleriyle.
 List<Sapma> sapmalar({
   required CiftlikRaporu muhasebe,
@@ -314,6 +352,8 @@ List<Sapma> sapmalar({
           yil: b.yil,
           ay: b.ayNo,
           alarm: true,
+          gosterge: 'sutFiyat',
+          deger: lm,
           baslik: 'Süt maliyeti satış fiyatının üstünde: ${_tl(lm)}/L, satış ${_tl(fiyat)}/L',
           nedenler: ['Litre başına ${_tl(lm - fiyat)} zarar; ${_s(b.miktar, 0)} L için yaklaşık ${_mn((lm - fiyat) * b.miktar)}.'],
         ));
@@ -347,6 +387,8 @@ List<Sapma> sapmalar({
         ciftlik: c,
         yil: b.yil,
         ay: b.ayNo,
+        gosterge: 'sutMaliyet',
+        deger: lm,
         baslik: 'Süt maliyeti ${_tl(lm)}/L; $ortAdi ${_tl(ort)}/L (${_yuzde((lm / ort - 1) * 100)})',
         nedenler: nedenler.isEmpty ? ['Artış bileşenlere dağılmış; tek bir kalem öne çıkmıyor.'] : nedenler,
         detay: [
@@ -408,6 +450,8 @@ List<Sapma> sapmalar({
         ciftlik: c,
         yil: yil,
         ay: m,
+        gosterge: 'gider',
+        deger: g,
         baslik: 'Gider ${_mn(g)}; $ortAdi ${_mn(ort)} (${_yuzde((g / ort - 1) * 100)})',
         nedenler: nedenler.isEmpty
             ? ['Faturalarda öne çıkan bir kalem yok; artış faturasız giderlerde (personel, amortisman, stoktan kullanım) olabilir.']
@@ -433,6 +477,8 @@ List<Sapma> sapmalar({
         yil: o.yil,
         ay: o.ay,
         tekSeferlik: yilSonu,
+        gosterge: 'ortakGider',
+        deger: o.toplam,
         baslik: 'Ortak gider ${_mn(o.toplam)}; dönem ortalaması ${_mn(ort)} (${_yuzde((o.toplam / ort - 1) * 100)})',
         nedenler: [
           for (final (ad, f) in k)

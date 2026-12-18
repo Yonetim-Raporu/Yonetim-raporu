@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../bicim.dart';
@@ -10,6 +9,7 @@ import '../veri/ciftlik_rapor.dart';
 import '../veri/degerlendirme.dart';
 import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
+import '../veri/maliyet_takip.dart' show MaliyetTakip;
 import '../veri/model.dart';
 import 'duyarlilik.dart';
 import 'net_sonuc.dart' show mtKgMaliyetleri;
@@ -22,7 +22,7 @@ const _panoBaglantisi = 'https://claude.ai/artifact/EFRXvUkSAx1uU23NTMhS8B';
 String _mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 2)} mn ₺';
 
 /// Asistan › Yönetim Değerlendirmesi: mevcut durum, sapmaların kaynağına göre sınıflandırılması,
-/// kaldıraç parametreleri, varsayım kaydı ve karar defteri. Rakamlar uygulamanın kendi kaynaklarından gelir.
+/// kaldıraç parametreleri ve sapmaya bağlı kararlar. Rakamlar uygulamanın kendi kaynaklarından gelir.
 class YonetimDegerlendirmesiEkran extends StatefulWidget {
   const YonetimDegerlendirmesiEkran({super.key, required this.veri});
   final RaporVerisi veri;
@@ -34,10 +34,109 @@ class YonetimDegerlendirmesiEkran extends StatefulWidget {
 class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkran> {
   late final Future<CiftlikRaporu?> _muhasebe =
       CiftlikRaporu.yukle().then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
+  List<YonetimKarari>? _kararlar;
+  String? _kararHata;
+
+  @override
+  void initState() {
+    super.initState();
+    _kararlariYukle();
+  }
+
+  Future<void> _kararlariYukle() async {
+    try {
+      final l = await VeriDeposu.ben.kararlar();
+      if (mounted) {
+        setState(() {
+          _kararlar = l;
+          _kararHata = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _kararHata = '$e');
+    }
+  }
+
+  Future<void> _islem(Future<List<YonetimKarari>> Function() f, String mesaj) async {
+    try {
+      final l = await f();
+      if (!mounted) return;
+      setState(() {
+        _kararlar = l;
+        _kararHata = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(mesaj)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// Sapmaya karar: sapmanın bilgisi otomatik gelir; yalnızca karar ve kontrol tarihi girilir.
+  Future<void> _kararVer(Sapma s) async {
+    final t = TextEditingController();
+    final n = DateTime.now();
+    var kontrol = DateTime(n.year, n.month + 2, n.day);
+    final tamam = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, yenile) => AlertDialog(
+          title: const Text('Karar ver'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${s.ciftlik} · ${s.donem}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(s.baslik, style: const TextStyle(fontSize: 13, color: Renk.soluk)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: t,
+                maxLines: 3,
+                minLines: 2,
+                autofocus: true,
+                decoration: const InputDecoration(labelText: 'Alınan karar', helperText: 'KVKK: kişi adı yazılmaz; rol ve birim yazılır.'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final d = await showDatePicker(
+                      context: c, initialDate: kontrol, firstDate: n, lastDate: DateTime(n.year + 3, 12, 31));
+                  if (d != null) yenile(() => kontrol = d);
+                },
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text('Kontrol tarihi: ${tarihKisa(kontrol)}'),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
+          ],
+        ),
+      ),
+    );
+    final karar = t.text.trim();
+    if (tamam != true || karar.isEmpty) return;
+    final g = s.gosterge.isEmpty ? s.baslik : s.gosterge;
+    await _islem(() => VeriDeposu.ben.kararEkle(sapma: s, gosterge: g, karar: karar, kontrol: kontrol), 'Karar kaydedildi.');
+  }
+
+  Future<void> _kararSil(YonetimKarari k) async {
+    final evet = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Kararı sil'),
+        content: Text('"${k.karar}" kararı silinsin mi?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Sil')),
+        ],
+      ),
+    );
+    if (evet == true) await _islem(() => VeriDeposu.ben.kararSil(k.id), 'Karar silindi.');
+  }
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 5,
+        length: 4,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Yönetim Değerlendirmesi'),
@@ -45,8 +144,7 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
               Tab(text: 'Mevcut durum'),
               Tab(text: 'Sapmalar'),
               Tab(text: 'Kaldıraçlar'),
-              Tab(text: 'Varsayımlar'),
-              Tab(text: 'Karar defteri'),
+              Tab(text: 'Kararlar'),
             ]),
           ),
           body: FutureBuilder<CiftlikRaporu?>(
@@ -57,6 +155,7 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
               final r = snap.data;
               final h1 = GelirGiderHavuzu.hesapla(
                   faturalar: v.mali.gelirGider, muhasebe: r, mtKgMaliyet: mtKgMaliyetleri(v), yil: Donem.yil);
+              final mt = maliyetTakipVerisi();
               final sap = r == null || h1.sonMuhasebeAyi == 0
                   ? const <Sapma>[]
                   : sapmalar(
@@ -65,34 +164,19 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
                       faturalar: v.mali.gelirGider,
                       yil: h1.yil,
                       sonAy: h1.sonMuhasebeAyi,
-                      mt: maliyetTakipVerisi(),
+                      mt: mt,
                       tam: v.ciftlikRaporTam,
                       yilIci: true);
               return TabBarView(children: [
                 _MevcutDurum(v: v, h1: h1),
-                _Sapmalar(liste: sapmaSiniflandir(sap)),
+                _Sapmalar(liste: sapmaSiniflandir(sap), kararlar: _kararlar ?? const [], kararVer: _kararVer),
                 _Kaldiraclar(v: v),
-                const _KayitListesi(
-                  anahtar: 'yd_varsayimlar',
-                  aciklama: 'Yerleşik uygulamaları varsayım olarak yazın ve veriyle sınayın. '
-                      'Örnek: "Kaba yemi kendimiz üretmek satın almaktan ucuzdur."',
-                  alanlar: [
-                    ('varsayim', 'Varsayım', null),
-                    ('kanit', 'Sınama verisi / kaynak', null),
-                    ('durum', 'Durum', ['Sınanacak', 'Doğrulandı', 'Çürütüldü']),
-                  ],
-                ),
-                const _KayitListesi(
-                  anahtar: 'yd_kararlar',
-                  aciklama: 'Her stratejik karar gerekçesiyle kaydedilir. KVKK: kişi adı yazılmaz, yalnızca rol ve birim yazılır.',
-                  alanlar: [
-                    ('konu', 'Konu', null),
-                    ('hipotez', 'Hipotez', null),
-                    ('kanit', 'Kanıt (veri kaynağı)', null),
-                    ('karsi', 'Karşı argüman', null),
-                    ('karar', 'Karar', null),
-                    ('gozden', 'Gözden geçirme tarihi', null),
-                  ],
+                _Kararlar(
+                  kararlar: _kararlar,
+                  hata: _kararHata,
+                  yenile: _kararlariYukle,
+                  sil: _kararSil,
+                  sonDeger: (k) => r == null ? null : _sonDeger(k, r, mt, h1.yil, h1.sonMuhasebeAyi),
                 ),
               ]);
             },
@@ -100,6 +184,20 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
         ),
       );
 }
+
+/// Kararın göstergesinin son kesin aydaki değeri (karar ayından sonraki aylar arasında en yenisi).
+(int, int, double)? _sonDeger(YonetimKarari k, CiftlikRaporu r, MaliyetTakip? mt, int yil, int sonAy) {
+  for (var i = 0; i < 24 && sonAy > 0; i++) {
+    final t = DateTime(yil, sonAy - i);
+    if (t.year * 12 + t.month <= k.yil * 12 + k.ay) break;
+    final d = sapmaGostergeDegeri(gosterge: k.gosterge, ciftlik: k.ciftlik, yil: t.year, ay: t.month, muhasebe: r, mt: mt);
+    if (d != null) return (t.year, t.month, d);
+  }
+  return null;
+}
+
+String _degerYaz(String gosterge, double v) =>
+    gosterge.startsWith('sut') ? '${sayi(v, ondalik: 2)} ₺/L' : _mn(v);
 
 class _MevcutDurum extends StatelessWidget {
   const _MevcutDurum({required this.v, required this.h1});
@@ -117,7 +215,7 @@ class _MevcutDurum extends StatelessWidget {
           const Text(
               '1. Dış çevre okunur: jeopolitik riskler, uzun vadeli eğilimler, lokal krizler.\n'
               '2. İç yapı ölçülür: mevcut durum, bilanço, kaldıraç parametreleri.\n'
-              '3. Karar yönetilir: varsayım kaydı, karar defteri, strateji planı (Bütçe ve Hedef).\n'
+              '3. Karar yönetilir: sapmaya bağlı kararlar ve sonuçlarının takibi, strateji planı (Bütçe ve Hedef).\n'
               'Her sapma kaynağına göre ele alınır: kalıcı eğilime yapısal karar, dönemsel dalgalanmaya zamanlama, lokal krize operasyonel müdahale.',
               style: TextStyle(fontSize: 13, height: 1.4)),
           Align(
@@ -168,8 +266,10 @@ class _MevcutDurum extends StatelessWidget {
 }
 
 class _Sapmalar extends StatelessWidget {
-  const _Sapmalar({required this.liste});
+  const _Sapmalar({required this.liste, required this.kararlar, required this.kararVer});
   final List<(Sapma, SapmaTuru)> liste;
+  final List<YonetimKarari> kararlar;
+  final void Function(Sapma) kararVer;
 
   @override
   Widget build(BuildContext context) {
@@ -187,10 +287,112 @@ class _Sapmalar extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(sapmaTuruMudahale[tur]!, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
               for (final (s, t) in liste)
-                if (t == tur) _Satir('${s.ciftlik} · ${s.baslik}', s.donem),
+                if (t == tur) _SapmaSatiri(s: s, karar: kararlar.where((k) => k.sapmaya(s)).firstOrNull, kararVer: kararVer),
             ]),
           ),
     ]);
+  }
+}
+
+class _SapmaSatiri extends StatelessWidget {
+  const _SapmaSatiri({required this.s, required this.karar, required this.kararVer});
+  final Sapma s;
+  final YonetimKarari? karar;
+  final void Function(Sapma) kararVer;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _Satir('${s.ciftlik} · ${s.baslik}', s.donem),
+          if (karar != null)
+            Text('Karar: ${karar!.karar} · kontrol ${tarihKisa(karar!.kontrol)}',
+                style: const TextStyle(fontSize: 12.5, color: Renk.ana, fontWeight: FontWeight.w500))
+          else if (!s.tekSeferlik)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => kararVer(s),
+                icon: const Icon(Icons.gavel_outlined, size: 18),
+                label: const Text('Karar ver'),
+              ),
+            ),
+          const Divider(height: 8),
+        ]),
+      );
+}
+
+/// Kararlar: sapma ayındaki değer ile kararın ardından gelen son kesin ayın değeri yan yana; kontrol tarihi gelenler üstte.
+class _Kararlar extends StatelessWidget {
+  const _Kararlar({required this.kararlar, required this.hata, required this.yenile, required this.sil, required this.sonDeger});
+  final List<YonetimKarari>? kararlar;
+  final String? hata;
+  final Future<void> Function() yenile;
+  final void Function(YonetimKarari) sil;
+  final (int, int, double)? Function(YonetimKarari) sonDeger;
+
+  @override
+  Widget build(BuildContext context) {
+    if (kararlar == null) {
+      if (hata == null) return const Center(child: CircularProgressIndicator());
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Kararlar yüklenemedi: $hata', textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            FilledButton.icon(onPressed: yenile, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene')),
+          ]),
+        ),
+      );
+    }
+    final bugun = DateTime.now();
+    final l = [...kararlar!]..sort((a, b) => a.kontrol.compareTo(b.kontrol));
+    return RefreshIndicator(
+      onRefresh: yenile,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Sapmalar sekmesinde "Karar ver" ile kaydedilir. Kontrol tarihi gelen kararlar üstte; '
+            'sapma ayındaki değer ile kararın ardından gelen son kesin ay karşılaştırılır.',
+            style: TextStyle(fontSize: 12.5, color: Renk.soluk)),
+        const SizedBox(height: 8),
+        if (l.isEmpty)
+          const Padding(padding: EdgeInsets.all(24), child: Text('Henüz kayıtlı karar yok.', textAlign: TextAlign.center)),
+        for (final k in l) _KararKarti(k: k, son: sonDeger(k), geldi: !k.kontrol.isAfter(bugun), sil: () => sil(k)),
+      ]),
+    );
+  }
+}
+
+class _KararKarti extends StatelessWidget {
+  const _KararKarti({required this.k, required this.son, required this.geldi, required this.sil});
+  final YonetimKarari k;
+  final (int, int, double)? son;
+  final bool geldi;
+  final VoidCallback sil;
+
+  @override
+  Widget build(BuildContext context) {
+    final once = k.deger, s = son;
+    final fark = once != null && once != 0 && s != null ? (s.$3 / once - 1) * 100 : null;
+    return Panel(
+      baslik: '${k.ciftlik} · ${raporAylari[(k.ay - 1).clamp(0, 11)]} ${k.yil}',
+      eylem: IconButton(icon: const Icon(Icons.delete_outline, size: 20), tooltip: 'Sil', onPressed: sil),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(k.baslik, style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
+        const SizedBox(height: 4),
+        Text(k.karar, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        if (once != null) _Satir('Sapma ayındaki değer', _degerYaz(k.gosterge, once)),
+        if (s != null)
+          _Satir('Son kesin ay (${raporAylari[s.$2 - 1]} ${s.$1})',
+              '${_degerYaz(k.gosterge, s.$3)}${fark == null ? '' : ' (${fark >= 0 ? '+' : '−'}%${sayi(fark.abs(), ondalik: 1)})'}',
+              renk: fark == null ? null : (fark <= 0 ? Renk.yesil : Renk.kirmizi))
+        else
+          const _Satir('Son kesin ay', 'Karardan sonra kesinleşmiş ay yok'),
+        _Satir('Kontrol tarihi', geldi ? '${tarihKisa(k.kontrol)} · kontrol zamanı geldi' : tarihKisa(k.kontrol),
+            renk: geldi ? Renk.turuncu : null),
+      ]),
+    );
   }
 }
 
@@ -212,97 +414,6 @@ class _Kaldiraclar extends StatelessWidget {
       ),
     ]);
   }
-}
-
-/// Telefonda (SharedPreferences) yıl bazında tutulan basit kayıt listesi.
-class _KayitListesi extends StatefulWidget {
-  const _KayitListesi({required this.anahtar, required this.aciklama, required this.alanlar});
-  final String anahtar, aciklama;
-  final List<(String, String, List<String>?)> alanlar;
-
-  @override
-  State<_KayitListesi> createState() => _KayitListesiState();
-}
-
-class _KayitListesiState extends State<_KayitListesi> {
-  List<DegerlendirmeKaydi> _l = [];
-  String get _anahtar => '${widget.anahtar}_${Donem.yil}';
-
-  @override
-  void initState() {
-    super.initState();
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _l = DegerlendirmeKaydi.listeOku(p.getString(_anahtar)));
-    });
-  }
-
-  Future<void> _yaz() async => (await SharedPreferences.getInstance()).setString(_anahtar, DegerlendirmeKaydi.listeYaz(_l));
-
-  Future<void> _duzenle([int? i]) async {
-    final eski = i == null ? null : _l[i];
-    final t = {for (final a in widget.alanlar) a.$1: TextEditingController(text: eski?[a.$1] ?? '')};
-    final secim = {for (final a in widget.alanlar) if (a.$3 != null) a.$1: (eski?[a.$1] ?? '').isEmpty ? a.$3!.first : eski![a.$1]};
-    final tamam = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, yenile) => AlertDialog(
-          title: Text(i == null ? 'Yeni kayıt' : 'Kaydı düzenle'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final a in widget.alanlar)
-                a.$3 == null
-                    ? TextField(controller: t[a.$1], maxLines: null, decoration: InputDecoration(labelText: a.$2))
-                    : DropdownButtonFormField<String>(
-                        initialValue: secim[a.$1],
-                        decoration: InputDecoration(labelText: a.$2),
-                        items: [for (final o in a.$3!) DropdownMenuItem(value: o, child: Text(o))],
-                        onChanged: (x) => yenile(() => secim[a.$1] = x ?? a.$3!.first),
-                      ),
-            ]),
-          ),
-          actions: [
-            if (i != null) TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Sil')),
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Vazgeç')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaydet')),
-          ],
-        ),
-      ),
-    );
-    if (tamam == null) return;
-    setState(() {
-      if (tamam) {
-        final k = DegerlendirmeKaydi({
-          for (final a in widget.alanlar) a.$1: a.$3 == null ? t[a.$1]!.text.trim() : secim[a.$1]!,
-        });
-        if (i == null) {
-          _l.add(k);
-        } else {
-          _l[i] = k;
-        }
-      } else if (i != null) {
-        _l.removeAt(i);
-      }
-    });
-    await _yaz();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: FloatingActionButton(onPressed: _duzenle, child: const Icon(Icons.add)),
-        body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 88), children: [
-          Text(widget.aciklama, style: const TextStyle(fontSize: 12.5, color: Renk.soluk)),
-          const SizedBox(height: 8),
-          for (var i = 0; i < _l.length; i++)
-            Panel(
-              baslik: _l[i][widget.alanlar.first.$1],
-              eylem: IconButton(icon: const Icon(Icons.edit_outlined, size: 20), onPressed: () => _duzenle(i)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (final a in widget.alanlar.skip(1))
-                  if (_l[i][a.$1].isNotEmpty) _Satir(a.$2, _l[i][a.$1]),
-              ]),
-            ),
-        ]),
-      );
 }
 
 class _Satir extends StatelessWidget {

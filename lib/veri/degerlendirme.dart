@@ -1,8 +1,6 @@
-// Yönetim Değerlendirmesi: sapmaların kaynağına göre sınıflandırılması ile varsayım kaydı ve karar defteri.
+// Yönetim Değerlendirmesi: sapmaların kaynağına göre sınıflandırılması ve sapmaya bağlı kararlar.
 // Sınıflandırma, uygulamanın kendi sapma listesinden yapılır; yeni rakam üretmez.
-// KVKK: yalnızca çiftlik/kalem düzeyinde bilgi; kayıtlar yalnızca telefonda tutulur, kişi adı yazılmaz.
-
-import 'dart:convert';
+// KVKK: yalnızca çiftlik/kalem düzeyinde bilgi; kararlar sunucuda (yonetim_kararlari.json) tutulur, kişi adı yazılmaz.
 
 import 'karne_sapma.dart';
 
@@ -22,6 +20,10 @@ const sapmaTuruMudahale = {
   SapmaTuru.tekSeferlik: 'Eğilimi bozmaz; izlenir.',
 };
 
+/// Kalem: sapmanın gösterge türü (ör. süt maliyeti); yoksa başlık. Başlık rakam içerdiğinden tek başına
+/// aylar arasında eşleşmez (18.12.2026 düzeltmesi).
+String _kalem(Sapma s) => s.gosterge.isEmpty ? s.baslik : s.gosterge;
+
 /// Kural: aynı çiftlik ve kalemde 3 veya daha fazla ayda tekrarlanan sapma kalıcıdır; aynı ayda aynı kalem
 /// iki veya daha fazla çiftlikte görülüyorsa dönemsel / geneldir; diğerleri lokaldir.
 List<(Sapma, SapmaTuru)> sapmaSiniflandir(List<Sapma> liste) {
@@ -29,8 +31,8 @@ List<(Sapma, SapmaTuru)> sapmaSiniflandir(List<Sapma> liste) {
   final ciftlikler = <(String, int, int), Set<String>>{};
   for (final s in liste) {
     if (s.tekSeferlik) continue;
-    aylar.putIfAbsent((s.ciftlik, s.baslik), () => {}).add(s.yil * 12 + s.ay);
-    ciftlikler.putIfAbsent((s.baslik, s.yil, s.ay), () => {}).add(s.ciftlik);
+    aylar.putIfAbsent((s.ciftlik, _kalem(s)), () => {}).add(s.yil * 12 + s.ay);
+    ciftlikler.putIfAbsent((_kalem(s), s.yil, s.ay), () => {}).add(s.ciftlik);
   }
   return [
     for (final s in liste)
@@ -38,33 +40,49 @@ List<(Sapma, SapmaTuru)> sapmaSiniflandir(List<Sapma> liste) {
         s,
         s.tekSeferlik
             ? SapmaTuru.tekSeferlik
-            : aylar[(s.ciftlik, s.baslik)]!.length >= 3
+            : aylar[(s.ciftlik, _kalem(s))]!.length >= 3
                 ? SapmaTuru.kalici
-                : ciftlikler[(s.baslik, s.yil, s.ay)]!.length >= 2
+                : ciftlikler[(_kalem(s), s.yil, s.ay)]!.length >= 2
                     ? SapmaTuru.donemsel
                     : SapmaTuru.lokal,
       ),
   ];
 }
 
-/// Karar defteri veya varsayım kaydı satırı: alan adı → metin.
-class DegerlendirmeKaydi {
-  DegerlendirmeKaydi(this.alanlar);
-  final Map<String, String> alanlar;
+/// Sapmaya bağlı yönetim kararı: sapmanın çiftliği, göstergesi, dönemi ve değeri ile alınan karar ve kontrol tarihi.
+class YonetimKarari {
+  const YonetimKarari({
+    required this.id,
+    required this.ciftlik,
+    required this.gosterge,
+    required this.yil,
+    required this.ay,
+    required this.baslik,
+    required this.karar,
+    required this.kontrol,
+    this.deger,
+  });
+  final String id, ciftlik, gosterge, baslik, karar;
+  final int yil, ay;
+  final double? deger;
+  final DateTime kontrol;
 
-  String operator [](String a) => alanlar[a] ?? '';
+  /// Aynı sapmaya (çiftlik, gösterge, dönem) ait mi?
+  bool sapmaya(Sapma s) => s.ciftlik == ciftlik && _kalem(s) == gosterge && s.yil == yil && s.ay == ay;
 
-  static List<DegerlendirmeKaydi> listeOku(String? metin) {
-    if (metin == null || metin.isEmpty) return [];
-    try {
-      return [
-        for (final x in jsonDecode(metin) as List)
-          DegerlendirmeKaydi({for (final e in (x as Map).entries) '${e.key}': '${e.value}'}),
+  static List<YonetimKarari> liste(Object? j) => [
+        for (final x in j is List ? j : const [])
+          if (x is Map && DateTime.tryParse('${x['kontrol']}') != null)
+            YonetimKarari(
+              id: '${x['id'] ?? ''}',
+              ciftlik: '${x['ciftlik'] ?? ''}',
+              gosterge: '${x['gosterge'] ?? ''}',
+              yil: x['yil'] is num ? (x['yil'] as num).toInt() : 0,
+              ay: x['ay'] is num ? (x['ay'] as num).toInt() : 0,
+              baslik: '${x['baslik'] ?? ''}',
+              karar: '${x['karar'] ?? ''}',
+              kontrol: DateTime.parse('${x['kontrol']}'),
+              deger: x['deger'] is num ? (x['deger'] as num).toDouble() : null,
+            ),
       ];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  static String listeYaz(List<DegerlendirmeKaydi> l) => jsonEncode([for (final k in l) k.alanlar]);
 }
