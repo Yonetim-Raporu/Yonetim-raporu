@@ -64,7 +64,7 @@ class AsistanEkran extends StatelessWidget {
                 onTap: () => ac(GostergeRehberiEkran(veri: veri)),
                 child: const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(children: [Icon(Icons.search), SizedBox(width: 10), Text('Gösterge Rehberi: gösterge ara')]),
+                  child: Row(children: [Icon(Icons.search), SizedBox(width: 10), Expanded(child: Text('Gösterge ara', overflow: TextOverflow.ellipsis))]),
                 ),
               ),
             ),
