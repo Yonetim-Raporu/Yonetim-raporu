@@ -17,6 +17,7 @@ import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
 import 'gelisim.dart';
+import 'gosterge_rehberi.dart';
 import 'kokpit.dart';
 import 'veri_kontrol.dart';
 import 'gunce.dart';
@@ -52,6 +53,22 @@ class AsistanEkran extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
+        if (sahip)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Material(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(24),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(24),
+                onTap: () => ac(GostergeRehberiEkran(veri: veri)),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(children: [Icon(Icons.search), SizedBox(width: 10), Expanded(child: Text('Gösterge ara', overflow: TextOverflow.ellipsis))]),
+                ),
+              ),
+            ),
+          ),
         GrupKarti(baslik: 'Yönetim', ikon: Icons.work_outline, palet: GrupPaleti.yesil, ogeler: [
           MenuIkonu(sahip ? 'Yönetim Kokpiti' : 'Yönetim Özeti', Icons.speed_outlined, const Color(0xFF0F6E56),
               () => ac(KokpitEkran(veri: veri, sahip: sahip))),
