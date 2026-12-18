@@ -302,8 +302,9 @@ Future<KaynakEnvanterOzet?> get _yilOzeti => _yilOzetleri.putIfAbsent(
         .catchError((Object _) => null));
 
 class VeriKalitesiEkran extends StatefulWidget {
-  const VeriKalitesiEkran({super.key, required this.veri});
+  const VeriKalitesiEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<VeriKalitesiEkran> createState() => _VeriKalitesiEkranState();
@@ -321,7 +322,7 @@ class _VeriKalitesiEkranState extends State<VeriKalitesiEkran> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Veri Kalitesi'), actions: const [TabloGuncelleButonu()]),
+        appBar: widget.gomulu ? null : AppBar(title: const Text('Veri Kalitesi'), actions: const [TabloGuncelleButonu()]),
         body: ListenableBuilder(
           listenable: VeriDeposu.ben,
           builder: (context, _) => FutureBuilder<CiftlikRaporu?>(

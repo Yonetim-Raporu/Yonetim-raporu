@@ -35,7 +35,8 @@ List<String> _ciftlikler(KoordineliTur? t, OrtakVeriMerkezi m) {
 
 /// Koordinasyon Merkezi ekranı.
 class KoordinasyonEkran extends StatefulWidget {
-  const KoordinasyonEkran({super.key, this.ciftlik, this.donem});
+  const KoordinasyonEkran({super.key, this.ciftlik, this.donem, this.gomulu = false});
+  final bool gomulu;
   final String? ciftlik;
   final OrtakAy? donem;
 
@@ -52,18 +53,14 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
   Widget build(BuildContext context) => DefaultTabController(
         length: 5,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Koordinasyon Merkezi'),
-            actions: [IconButton(tooltip: 'Bölümleri yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-              Tab(text: 'Çapraz Analiz'),
-              Tab(text: 'Mutabakat'),
-              Tab(text: 'Yıl Sonu Kapanış'),
-              Tab(text: 'Bölümler'),
-              Tab(text: 'Kaynak Kuralları'),
-            ]),
-          ),
-          body: FutureBuilder<OrtakVeriMerkezi>(
+          appBar: widget.gomulu
+              ? null
+              : AppBar(
+                  title: const Text('Koordinasyon Merkezi'),
+                  actions: [IconButton(tooltip: 'Bölümleri yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
+                  bottom: _sekmeler,
+                ),
+          body: _sar(FutureBuilder<OrtakVeriMerkezi>(
             future: _f,
             builder: (context, s) {
               if (s.hasError) return HataGovde(mesaj: '${s.error}', yenile: _yenile);
@@ -87,9 +84,19 @@ class _KoordinasyonEkranState extends State<KoordinasyonEkran> {
                 const _Kurallar(),
               ]);
             },
-          ),
+          )),
         ),
       );
+
+  static const _sekmeler = TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+    Tab(text: 'Çapraz Analiz'),
+    Tab(text: 'Mutabakat'),
+    Tab(text: 'Yıl Sonu Kapanış'),
+    Tab(text: 'Bölümler'),
+    Tab(text: 'Kaynak Kuralları'),
+  ]);
+
+  Widget _sar(Widget g) => widget.gomulu ? gomuluSekmeler(sekmeler: _sekmeler, govde: g) : g;
 }
 
 /// Çiftlik ve ay seçimiyle bütün bölümler arası analizler.
