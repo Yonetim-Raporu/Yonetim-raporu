@@ -162,6 +162,15 @@ class KalemFarki {
   double get fark => sonra - once;
 }
 
+/// Muhasebe "Satış" sayfasının bir satırı. Teşvik / prim satırlarında malzeme adı yazılmaz.
+class CrSatisSatiri {
+  const CrSatisSatiri(this.uy, this.yil, this.ay, this.tesvik, this.ad, this.kg, this.tl);
+  final String uy, ad;
+  final int yil, ay;
+  final bool tesvik;
+  final double kg, tl;
+}
+
 class CiftlikRaporu {
   CiftlikRaporu({
     required this.baslik,
@@ -174,9 +183,13 @@ class CiftlikRaporu {
     required this.tesvik,
     this.mt,
     this.senaryo,
+    this.satis = const [],
   });
 
   final String baslik, kaynak, donem;
+
+  /// Muhasebenin "Satış" sayfası (Çiftlik Raporları, gizli ham veri): üretim yeri × ay × malzeme, net kg ve net tutar.
+  final List<CrSatisSatiri> satis;
   final List<GelirKalemi> gelir;
   final List<AylikSonuc> aylik;
   final List<BirimAy> birim;
@@ -209,6 +222,12 @@ class CiftlikRaporu {
       tesvik: {for (final x in l('tesvik')) (x['yil'] as int, x['kalem'] as String): (x['tutar'] as num).toDouble()},
       mt: maliyetTakip == null ? null : MaliyetTakip.coz(maliyetTakip),
       senaryo: Senaryo.json(j['senaryo'] as Map<String, dynamic>?),
+      satis: [
+        for (final x in (j['satisDetay'] as List?) ?? const [])
+          if (x is List && x.length >= 7 && x[1] is num && x[2] is num)
+            CrSatisSatiri('${x[0]}', (x[1] as num).toInt(), (x[2] as num).toInt(), x[3] == 'teşvik / prim', '${x[4]}',
+                x[5] is num ? (x[5] as num).toDouble() : 0, x[6] is num ? (x[6] as num).toDouble() : 0),
+      ],
     );
   }
 
@@ -251,6 +270,7 @@ class CiftlikRaporu {
         tesvik: {for (final e in tesvik.entries) if (e.key.$1 == yil) e.key: e.value},
         mt: mt,
         senaryo: senaryo,
+        satis: [for (final x in satis) if (x.yil == yil) x],
       );
 
   /// Seçicide gösterilen çiftlikler (dosyadaki sırayla, toplamlar başta).
