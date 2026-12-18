@@ -805,5 +805,26 @@ String panelTutarsizJson(BirlesikPanel p) {
           'neYapilmali': s.neYapilmali,
         },
     ],
+    // Denge sekmesi: tutmayan ve verisi eksik denge satırları.
+    'denge': [
+      for (final d in p.denge)
+        if (d.tutarsiz || d.eksik.isNotEmpty)
+          {
+            'tur': d.tur,
+            'ciftlik': d.ciftlik,
+            'kalem': d.kalem,
+            'donem': d.donem,
+            'kaynak': d.kaynak,
+            'birim': d.birim,
+            'acilisAdi': d.acilisAdi,
+            'acilis': d.acilis,
+            'hareketler': [for (final h in d.hareketler) {'ad': h.$1, 'miktar': h.$2}],
+            'kapanisAdi': d.kapanisAdi,
+            'kapanis': d.kapanis,
+            'fark': d.fark,
+            'eksik': d.eksik,
+            'not': d.not,
+          },
+    ],
   });
 }

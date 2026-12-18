@@ -33,7 +33,7 @@ enum Bolum {
   ciftlikSonuclari('Çiftlik Sonuçları', '2026 Yılı Çiftlik Raporları – gelir tabloları ve satılan mamul maliyeti'),
   maliyetTakip('Maliyet Takip', 'ÇİFTLİKLER : MALİYET TAKİP 2026'),
   muhasebe('Muhasebe gider ve yem kayıtları', '2026 Yılı Çiftlik Raporları – gider raporu ve yem tüketim detayı'),
-  gunlukRapor('Günlük raporlar', 'Canlı Hayvan Güncel Özet ve şube günlük raporları'),
+  gunlukRapor('Günlük raporlar', 'Şube günlük raporları'),
   saglikVeteriner('Sağlık ve Veteriner', 'SAĞLIK RAPORLARI hastalık arşivi'),
   makineBakim('Makine ve Bakım', 'Bakım Onarım Kayıtları (onaylı)'),
   suruHareketleri('Sürü Hareketleri', 'SÜRÜ HAREKETLERİ tablosu (aylık doğum, kesim, ölüm)'),

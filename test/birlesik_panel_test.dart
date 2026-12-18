@@ -453,7 +453,7 @@ void main() {
     final s = BirlesikPanel([v(ad, 'Günlük raporlar', 302), v(ad, Bolum.suruEnvanteri.ad, 290)]).satirlar.single;
     expect(s.esas!.kaynak, Bolum.suruEnvanteri.ad);
     expect(s.farkliKaynaklar.single.kaynak, 'Günlük raporlar');
-    expect(s.neYapilmali, contains('Canlı Hayvan Güncel Özet'));
+    expect(s.neYapilmali, contains('Şube günlük raporları'));
     // Resmi kaynağı olmayan gösterge: öncelik sırası (muhasebe önce, Maliyet Takip sonra).
     final u = BirlesikPanel([v('Ürün satış miktarı', Bolum.maliyetTakip.ad, 55600), v('Ürün satış miktarı', 'Çiftlik Sonuçları', 1435600),
       v('Ürün satış miktarı', 'Mali Raporlar gelir dökümü', 1435600)]).satirlar.single;
@@ -469,5 +469,14 @@ void main() {
     expect(j['tutarsiz'], 1);
     expect(j['karsilastirilan'], 1);
     expect((j['satirlar'] as List).single['donem'], 'Kasım 2026');
+    final dj = jsonDecode(panelTutarsizJson(BirlesikPanel(const [], denge: const [
+      DengeSatiri(tur: 'Sürü dengesi', ciftlik: 'Şekersüt', yil: 2026, ay: 11, kaynak: 'SAP', birim: 'baş',
+          acilis: 1750, hareketler: [('Tüketim', -6)], kapanis: 1844),
+      DengeSatiri(tur: 'Sürü dengesi', ciftlik: 'Pan-Gev', yil: 2026, ay: 11, kaynak: 'SAP', birim: 'baş',
+          acilis: 300, hareketler: [('Doğum', 5)], kapanis: 305),
+    ]))) as Map;
+    final d = (dj['denge'] as List).single as Map;
+    expect(d['ciftlik'], 'Şekersüt');
+    expect(d['fark'], 100);
   });
 }
