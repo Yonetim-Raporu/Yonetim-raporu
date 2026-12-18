@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/servis/birlesik_panel_servisi.dart';
 import 'package:yonetim_raporu/veri/birlesik_panel.dart';
@@ -10,6 +12,7 @@ import 'package:yonetim_raporu/veri/faaliyet_raporu.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
+import 'package:yonetim_raporu/veri/ciftlik_rapor.dart';
 import 'package:yonetim_raporu/veri/gelir_gider.dart';
 import 'package:yonetim_raporu/veri/senaryo.dart';
 import 'package:yonetim_raporu/veri/uretim_karlilik.dart';
@@ -170,6 +173,24 @@ void main() {
     expect(f.degerler.length, 3);
     expect(f.tutarsiz, isTrue);
     expect(f.olasiNeden, contains('alacak belgelerini'));
+  });
+
+  test('Ürün satışı: muhasebe satış detayı (Çiftlik Raporları › Satış) aylık olarak SAP satış raporuyla karşılaştırılır', () {
+    final r = CiftlikRaporu.coz(jsonEncode({
+      'baslik': 'b', 'kaynak': 'k', 'donem': 'd', 'gelir': [], 'aylik': [], 'birim': [], 'tarim': [], 'tesvik': [],
+      'satisDetay': [
+        ['1611', 2026, 10, 'ürün', 'PATATES', 1954747, 26389084.5],
+        ['1613', 2026, 10, 'teşvik / prim', '', 0, 720544],
+      ],
+    }));
+    final gg = GelirGider(teslimMiktari: true, gelir: [GelirSatiri(2026, 10, 'Tarımsal Alan', 'Patates', 'x', 'KG', 1954747, 26389084.5, 0)]);
+    final p = BirlesikPanel(urunSatisDegerleri(rapor: r, gg: gg));
+    final gelir = p.satirlar.firstWhere((x) => x.gosterge == 'Ürün satış geliri' && x.kalem == 'Patates' && x.ay == 10);
+    expect(gelir.degerler.length, 2);
+    expect(gelir.tutarsiz, isFalse);
+    final kg = p.satirlar.firstWhere((x) => x.gosterge == 'Ürün satış miktarı' && x.kalem == 'Patates' && x.ay == 10);
+    expect(kg.tutarsiz, isFalse);
+    expect(r.satis.where((x) => x.tesvik).single.ad, '');
   });
 
   test('Sürü dengesi: ay başı + girenler − çıkanlar = ay sonu; ay geçişi ve eksik ay başı', () {

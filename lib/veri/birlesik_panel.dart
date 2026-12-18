@@ -546,6 +546,13 @@ List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? 
     if (t.satisKg > 0) l.add(d('Ürün satış miktarı', 'kg', u, t.yil, 0, Bolum.ciftlikSonuclari.ad, t.satisKg, not));
     if (t.satisTl > 0) l.add(d('Ürün satış geliri', '₺', u, t.yil, 0, Bolum.ciftlikSonuclari.ad, t.satisTl, not));
   }
+  // Muhasebe satış detayı (Çiftlik Raporları › Satış): aylık, ürün bazında; SAP satış raporuyla karşılaştırılır (18.12.2026).
+  for (final x in rapor?.satis ?? const <CrSatisSatiri>[]) {
+    final u = x.tesvik ? null : panelUrunu(x.ad);
+    if (u == null) continue;
+    if (x.kg > 0) l.add(d('Ürün satış miktarı', 'kg', u, x.yil, x.ay, Bolum.ciftlikSonuclari.ad, x.kg, 'Muhasebe satış detayı (net kg)'));
+    if (x.tl != 0) l.add(d('Ürün satış geliri', '₺', u, x.yil, x.ay, Bolum.ciftlikSonuclari.ad, x.tl, 'Muhasebe satış detayı (net tutar)'));
+  }
   for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
     final u = panelUrunu(g.urun);
     if (u == null) continue;
