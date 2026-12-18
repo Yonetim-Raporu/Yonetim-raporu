@@ -6,6 +6,7 @@ import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/birlesik_panel.dart';
+import 'bilesenler.dart';
 import '../veri/denge.dart';
 import '../veri/guncelleme_izleme.dart';
 import '../veri/model.dart';
@@ -14,8 +15,9 @@ import '../veri/sistem.dart';
 /// Birleşik Panel: Hayvancılık, Tarım ve Mali göstergeleri tek ekranda; aynı verinin bütün kaynak dosyalardaki
 /// değerleri yan yana, farklı olanlar kırmızı. Eski menüler yerinde durur; bu ekran yalnızca okur.
 class BirlesikPanelEkran extends StatefulWidget {
-  const BirlesikPanelEkran({super.key, required this.veri});
+  const BirlesikPanelEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<BirlesikPanelEkran> createState() => _BirlesikPanelEkranState();
@@ -43,25 +45,14 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
         child: Scaffold(
-          appBar: AppBar(
-            title: Text('Birleşik Panel · $_yil'),
-            actions: [IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-            bottom: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-              const Tab(text: 'Göstergeler'),
-              const Tab(text: 'Denge'),
-              const Tab(text: 'Veri tazeliği'),
-              Tab(
-                child: ListenableBuilder(
-                  listenable: PanelDegisiklikServisi.ben,
-                  builder: (_, __) {
-                    final n = PanelDegisiklikServisi.ben.gorulmemis;
-                    return Text(n > 0 ? 'Değişiklikler ($n)' : 'Değişiklikler');
-                  },
+          appBar: widget.gomulu
+              ? null
+              : AppBar(
+                  title: Text('Birleşik Panel · $_yil'),
+                  actions: [IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh))],
+                  bottom: _sekmeler(),
                 ),
-              ),
-            ]),
-          ),
-          body: FutureBuilder<BirlesikPanel>(
+          body: _sar(FutureBuilder<BirlesikPanel>(
             future: _f,
             builder: (context, s) {
               if (s.connectionState != ConnectionState.done) {
@@ -89,9 +80,37 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
                 Expanded(child: TabBarView(children: [_gostergeler(p), _dengeler(p), _tazelik(p), const _Degisiklikler()])),
               ]);
             },
-          ),
+          )),
         ),
       );
+
+  PreferredSizeWidget _sekmeler() => TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+        const Tab(text: 'Göstergeler'),
+        const Tab(text: 'Denge'),
+        const Tab(text: 'Veri tazeliği'),
+        Tab(
+          child: ListenableBuilder(
+            listenable: PanelDegisiklikServisi.ben,
+            builder: (_, __) {
+              final n = PanelDegisiklikServisi.ben.gorulmemis;
+              return Text(n > 0 ? 'Değişiklikler ($n)' : 'Değişiklikler');
+            },
+          ),
+        ),
+      ]);
+
+  /// Gömülü görünümde sekme çubuğunun yanında yenileme düğmesi de yer alır.
+  Widget _sar(Widget g) => widget.gomulu
+      ? gomuluSekmeler(
+          sekmeler: PreferredSize(
+            preferredSize: const Size.fromHeight(48),
+            child: Row(children: [
+              Expanded(child: _sekmeler()),
+              IconButton(tooltip: 'Kaynakları yeniden oku', onPressed: _yenile, icon: const Icon(Icons.refresh, color: Colors.white)),
+            ]),
+          ),
+          govde: g)
+      : g;
 
   Widget _gostergeler(BirlesikPanel p) {
     final l = p.suz(alan: _alan, ciftlik: _ciftlik, yil: _yil, ay: _ay, yalnizTutarsiz: _yalnizTutarsiz);

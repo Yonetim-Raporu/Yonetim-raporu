@@ -11,19 +11,17 @@ import 'ciftlik_rapor.dart';
 import 'esk.dart';
 import 'gecmis.dart';
 import 'genel_soru.dart';
-import 'veri_kalitesi.dart';
 import 'bildirimler.dart';
-import 'birlesik_panel.dart';
 import '../servis/birlesik_panel_servisi.dart';
 import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
 import 'gelisim.dart';
 import 'kokpit.dart';
+import 'veri_kontrol.dart';
 import 'gunce.dart';
 import 'kaynak_merkezi.dart';
 import 'kilit.dart';
-import 'koordinasyon.dart';
 import 'mali.dart';
 import 'ortak_kaynaklar.dart';
 import 'paylasim.dart';
@@ -55,9 +53,6 @@ class AsistanEkran extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: [
         GrupKarti(baslik: 'Yönetim', ikon: Icons.work_outline, palet: GrupPaleti.yesil, ogeler: [
-          if (sahip)
-            MenuIkonu('Birleşik Panel', Icons.dashboard_outlined, const Color(0xFF0C447C), () => ac(BirlesikPanelEkran(veri: veri)),
-                rozet: () => PanelDegisiklikServisi.ben.gorulmemis > 0 ? '${PanelDegisiklikServisi.ben.gorulmemis}' : null),
           MenuIkonu(sahip ? 'Yönetim Kokpiti' : 'Yönetim Özeti', Icons.speed_outlined, const Color(0xFF0F6E56),
               () => ac(KokpitEkran(veri: veri, sahip: sahip))),
           if (sahip)
@@ -67,8 +62,11 @@ class AsistanEkran extends StatelessWidget {
             MenuIkonu('Bildirimler', Icons.notifications_none, const Color(0xFF185FA5), () => ac(BildirimlerEkran(veri: veri)),
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
           if (sahip)
-            MenuIkonu('Veri Denetimi', Icons.hub_outlined, const Color(0xFF2C7469), () => ac(_VeriDenetimi(veri: veri)),
-                rozet: () => eskiKaynak > 0 ? '$eskiKaynak' : null),
+            MenuIkonu('Veri Kontrol Merkezi', Icons.fact_check_outlined, const Color(0xFF0C447C), () => ac(VeriKontrolEkran(veri: veri)),
+                rozet: () {
+                  final n = PanelDegisiklikServisi.ben.gorulmemis + eskiKaynak;
+                  return n > 0 ? '$n' : null;
+                }),
           MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
           if (sahip) MenuIkonu('Sistem Yönetimi', Icons.tune_outlined, const Color(0xFF185FA5), () => ac(const _SistemYonetimi())),
@@ -230,28 +228,6 @@ class _AltMenu extends StatelessWidget {
 }
 
 void _git(BuildContext context, Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
-
-/// Veri Denetimi: bölümler arası çapraz analiz ve mutabakat (Koordinasyon Merkezi) ile kaynak güncelliği (Veri Kalitesi).
-class _VeriDenetimi extends StatelessWidget {
-  const _VeriDenetimi({required this.veri});
-  final RaporVerisi veri;
-
-  @override
-  Widget build(BuildContext context) {
-    final eski = veri.kaynakTarihleri.where((k) => k.eski).length;
-    return _AltMenu(
-      baslik: 'Veri Denetimi',
-      ikon: Icons.hub_outlined,
-      aciklama: 'Koordinasyon Merkezi göstergeleri resmi kaynaklarla karşılaştırır; Veri Kalitesi kaynak dosyaların güncelliğini, '
-          'eksik ayları ve açık konuları gösterir. Bölümler arası çelişkiler her iki ekranda aynı listedir.',
-      ogeler: [
-        MenuIkonu('Koordinasyon Merkezi', Icons.hub_outlined, const Color(0xFF2C7469), () => _git(context, const KoordinasyonEkran())),
-        MenuIkonu('Veri Kalitesi', Icons.fact_check_outlined, const Color(0xFFA8622B), () => _git(context, VeriKalitesiEkran(veri: veri)),
-            rozet: () => eski > 0 ? '$eski' : null),
-      ],
-    );
-  }
-}
 
 /// Sistem Yönetimi: Drive kaynakları ve sunucu işleri (yalnızca uygulama sahibine özel).
 class _SistemYonetimi extends StatelessWidget {
