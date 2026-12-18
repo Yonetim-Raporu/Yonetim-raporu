@@ -80,6 +80,12 @@ class DengeSatiri {
 
 /// Sürü dengesi satırları. [merkez] SAP ay sonu varlığı için; [mb51] canlı hayvan hareketleri için (yoksa SAP satırı
 /// şube raporunun hareketleriyle kurulur).
+/// Bilinen ve açıklanmış sürü dengesi farkları (çiftlik|yıl|ay → not).
+const suruDengesiAciklamalari = {
+  'Şekersüt|2026|7': 'Açıklama: İthal Holstein besi danaları Temmuz 2026\'da Fethiye şube raporuna eklendi; '
+      'giriş hareketi olarak yazılmadığından fark bu nedenle oluşur (rapor düzeni değişikliği).',
+};
+
 List<DengeSatiri> suruDengesi({SuruEnvanteri? suru, OrtakVeriMerkezi? merkez, Mb51Ozet? mb51}) {
   final l = <DengeSatiri>[];
   const tur = 'Sürü dengesi', kaynak = 'Şube günlük raporu';
@@ -105,8 +111,12 @@ List<DengeSatiri> suruDengesi({SuruEnvanteri? suru, OrtakVeriMerkezi? merkez, Mb
     for (final a in e.value.entries) {
       final (y, m) = a.key;
       final d = a.value;
-      final ilk = d['ilk'], son = d['son'];
-      final h = hareket(d);
+      // Ay başı: önceki ayın son raporundaki mevcut. Ayın 1'inin gün sonu sayısı o günün hareketlerini zaten
+      // içerdiğinden kullanılmaz (hareketler iki kez sayılırdı); önceki ay yoksa mecburen o sayı alınır.
+      final (oy, om) = m == 1 ? (y - 1, 12) : (y, m - 1);
+      final onceki = e.value[(oy, om)]?['son'];
+      final ilk = onceki ?? d['ilk'], son = d['son'];
+      final aciklama = suruDengesiAciklamalari['$c|$y|$m'];
       l.add(DengeSatiri(
         tur: tur,
         ciftlik: c,
@@ -115,30 +125,13 @@ List<DengeSatiri> suruDengesi({SuruEnvanteri? suru, OrtakVeriMerkezi? merkez, Mb
         kaynak: kaynak,
         birim: 'baş',
         acilis: ilk,
-        acilisAdi: 'Ay başı mevcudu',
-        hareketler: h,
+        acilisAdi: onceki != null ? '${_aylar[om - 1]} sonu mevcudu' : 'Ay başı mevcudu (ayın ilk raporu)',
+        hareketler: hareket(d),
         kapanis: son,
         kapanisAdi: 'Ay sonu mevcudu',
         eksik: ilk == null || son == null ? 'Raporda ay başı / ay sonu mevcudu girilmemiş; yalnızca hareketler var.' : '',
+        not: aciklama ?? '',
       ));
-      // Ay geçişi: bu ayın sonu = sonraki ayın başı.
-      final s = e.value[m == 12 ? (y + 1, 1) : (y, m + 1)];
-      if (son != null && s?['ilk'] != null) {
-        final (ny, nm) = m == 12 ? (y + 1, 1) : (y, m + 1);
-        l.add(DengeSatiri(
-          tur: tur,
-          ciftlik: c,
-          yil: ny,
-          ay: nm,
-          kaynak: '$kaynak (ay geçişi)',
-          birim: 'baş',
-          acilis: son,
-          acilisAdi: '${_aylar[m - 1]} sonu mevcudu',
-          kapanis: s!['ilk'],
-          kapanisAdi: '${_aylar[nm - 1]} başı mevcudu',
-          not: 'İki ay arasında kayıtsız hareket olmamalı.',
-        ));
-      }
     }
   }
   // SAP: önceki ay sonu ± hareketler = ay sonu.
@@ -161,21 +154,24 @@ List<DengeSatiri> suruDengesi({SuruEnvanteri? suru, OrtakVeriMerkezi? merkez, Mb
         final d = gunluk[c]?[(a.yil, a.ay)];
         final mbVar = mh.isNotEmpty;
         if (!mbVar && d == null) continue;
+        // MB51 dökümündeki canlı hayvan hareketleri doğum, kesim ve nakilleri tam içermediğinden (18.12.2026 incelemesi)
+        // şube raporu varsa hareketler şube raporundan alınır; MB51 yalnızca şube raporu olmayan aylarda kullanılır.
+        final subeden = d != null;
         l.add(DengeSatiri(
           tur: tur,
           ciftlik: c,
           yil: a.yil,
           ay: a.ay,
-          kaynak: mbVar ? 'SAP (envanter + MB51 canlı hayvan hareketleri)' : 'SAP envanteri + şube raporu hareketleri',
+          kaynak: subeden ? 'SAP envanteri + şube raporu hareketleri' : 'SAP (envanter + MB51 canlı hayvan hareketleri)',
           birim: 'baş',
           acilis: once.deger,
           acilisAdi: 'SAP önceki ay sonu',
-          hareketler: mbVar ? [for (final e in mh.entries) (e.key, e.value)] : hareket(d!),
+          hareketler: subeden ? hareket(d) : [for (final x in mh.entries) (x.key, x.value)],
           kapanis: simdi.deger,
           kapanisAdi: 'SAP ay sonu',
-          not: mbVar
-              ? 'SAP\'taki canlı hayvan malzeme hareketleri.'
-              : 'SAP hareket dökümü (MB51 özeti) henüz yok; hareketler şube raporundan alındı. Fark, iki kaynağın hareketlerinin uyuşmadığını gösterir.',
+          not: subeden
+              ? 'Hareketler şube günlük raporlarından; fark, SAP envanteri ile şube kayıtlarının uyuşmadığını gösterir.'
+              : 'SAP\'taki canlı hayvan malzeme hareketleri (şube raporu yok).',
         ));
       }
     }

@@ -192,12 +192,13 @@ void main() {
     expect(r.satis.where((x) => x.tesvik).single.ad, '');
   });
 
-  test('Sürü dengesi: ay başı + girenler − çıkanlar = ay sonu; ay geçişi ve eksik ay başı', () {
+  test('Sürü dengesi: önceki ay sonu + girenler − çıkanlar = ay sonu; eksik ay başı', () {
     final s = SuruEnvanteri.json({
       'gunluk': {
         'Şekersüt': {
           '2026-10': {'ilk': 1826, 'son': 1799, 'dogum': 26, 'olum': 10, 'kesim': 41},
           '2026-11': {'ilk': 1797, 'son': 1846, 'dogum': 69, 'olum': 21},
+          '2026-07': {'ilk': 1208, 'son': 1775, 'dogum': 40, 'olum': 4, 'kesim': 44},
         },
         'Pan-Gev': {
           '2026-10': {'ilk': 287, 'son': 283, 'dogum': 8, 'kesim': 12},
@@ -208,15 +209,16 @@ void main() {
       },
     });
     final l = suruDengesi(suru: s);
-    DengeSatiri bul(String c, int ay, {bool gecis = false}) =>
-        l.firstWhere((d) => d.ciftlik == c && d.ay == ay && d.kaynak.contains('ay geçişi') == gecis);
+    DengeSatiri bul(String c, int ay) => l.firstWhere((d) => d.ciftlik == c && d.ay == ay);
     final ek = bul('Şekersüt', 10);
-    expect(ek.beklenen, 1801);
+    expect(ek.beklenen, 1801); // önceki ay yok: ayın ilk raporu
     expect(ek.fark, -2);
     expect(ek.tutarsiz, isTrue);
-    expect(bul('Şekersüt', 11).fark, 1);
-    final gecis = bul('Şekersüt', 11, gecis: true);
-    expect((gecis.acilis, gecis.kapanis, gecis.fark), (1799.0, 1797.0, -2.0));
+    // Ay başı = önceki ay sonu (1799); ayın 1'inin gün sonu sayısı (1797) kullanılmaz.
+    final kas = bul('Şekersüt', 11);
+    expect((kas.acilis, kas.acilisAdi, kas.fark), (1799.0, 'Ekim sonu mevcudu', -1.0));
+    expect(l.where((d) => d.kaynak.contains('ay geçişi')), isEmpty);
+    expect(bul('Şekersüt', 7).not, contains('Holstein'));
     expect(bul('Pan-Gev', 10).tutarsiz, isFalse);
     final aslim = bul('Aslım', 10);
     expect(aslim.hesaplanir, isFalse);
