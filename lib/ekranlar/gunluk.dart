@@ -26,14 +26,14 @@ class _GunlukEkranState extends State<GunlukEkran> {
   @override
   Widget build(BuildContext context) {
     final v = widget.veri;
-    // Özet ve günlük süt verisinin yanında şube günlük raporu olan günler.
-    final gunler = {...v.gunler, for (final d in v.detay) gunu(d.tarih)}.toList()
-      ..sort((a, b) => b.compareTo(a));
+    final gunler = v.gunler;
     if (gunler.isEmpty) {
       return const BosDurum(
           ikon: Icons.event_busy, yazi: 'Raporda henüz canlı hayvan verisi yok.');
     }
-    final gun = (_gun != null && gunler.contains(_gun)) ? _gun! : gunler.first;
+    final gun = (_gun != null && gunler.contains(_gun))
+        ? _gun!
+        : (v.sonGun != null && gunler.contains(v.sonGun) ? v.sonGun! : gunler.first);
 
     final oz = gunlukHayvanOzeti(v, gun);
     final farklar = ozetSubeFarklari(v, gun);
@@ -69,8 +69,8 @@ class _GunlukEkranState extends State<GunlukEkran> {
           const BilgiKutusu(
             uyari: true,
             yazi: 'Canlı Hayvan Güncel Özet dosyası bu gün için henüz '
-                'hazırlanmadı; göstergeler şube günlük raporlarından alındı. '
-                'Toplam personel özet dosyası hazırlandığında gösterilir.',
+                'hazırlanmadı. Göstergeler şube günlük raporlarından alındı; '
+                'toplam personel özet dosyası hazırlandığında gösterilir.',
           ),
         if (farklar != null) _KaynakKontrolu(farklar: farklar),
         const BolumBasligi('Çiftliklerimiz', ikon: Icons.home_work_outlined),

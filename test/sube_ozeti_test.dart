@@ -14,6 +14,8 @@ void main() {
         DetaySatir(t, 'Fethiye Şube', 'performans gostert', 'calisan pers.says.', 42),
         DetaySatir(t, 'Fethiye Şube', 'performans gostert', 'taşeron (tarım)', 2),
         DetaySatir(t, 'Fethiye Şube', 'disiler', 'bugun dogan buzagi', 2),
+        DetaySatir(t, 'Fethiye Şube', 'erkekler', 'holstein dana', 238),
+        DetaySatir(t, 'Fethiye Şube', 'erkekler', 'dısardan alınan (ithal)', 558),
         DetaySatir(t, 'Fethiye Şube', '', 'genel toplam', 1840),
         DetaySatir(t, 'ESK-Taşağıl Çiftliği', 'HAYVAN SAYISI', 'İthal Besi Danası', 3843),
         DetaySatir(t, 'ESK-Taşağıl Çiftliği', 'SÜRÜDEN ÇIKANLAR', 'Kesilen İthal Besi Danası', 7),
@@ -32,18 +34,17 @@ void main() {
     detay: [...sube(g1, sagilan: 423), ...sube(g2, sagilan: 423)],
   );
 
-  test('Özet yoksa şube raporlarından kurulur', () {
+  test('Özet dosyası yoksa şube raporlarından; personel gösterilmez', () {
     final oz = gunlukHayvanOzeti(v, g2);
     expect(oz.subeRaporundan, isTrue);
-    expect(oz.ozetGunu, isNotNull);
+    expect(oz.personelGunu, isNull);
     final f = oz.bul('Fethiye Şube')!;
-    expect(f.hayvan, 1840);
+    expect(f.hayvan, 1044); // 1840 − Holstein besi 796
+    expect(oz.bul('Fethiye Şube Holstein Besi')!.hayvan, 796);
     expect(f.sagilan, 423);
     expect(f.sut, 9878);
     expect(f.dogan, 2);
     expect(f.yavruAtma, 1);
-    expect(f.personel, 40);
-    expect(f.taseron, 2);
     final esk = oz.bul(eskBesi)!;
     expect(esk.hayvan, 3843);
     expect(esk.kesilenDana, 7);
@@ -56,10 +57,27 @@ void main() {
     expect(g.personel, isNull); // "Diğer" personel şube raporunda yok
   });
 
-  test('Özet varsa özet kullanılır', () {
+  test('Özet dosyası varsa da sayılar şube raporundan, personel özetten', () {
     final oz = gunlukHayvanOzeti(v, g1);
     expect(oz.subeRaporundan, isFalse);
-    expect(oz.bul('Fethiye Şube')!.hayvan, 1045);
+    expect(oz.personelGunu, g1);
+    final f = oz.bul('Fethiye Şube')!;
+    expect(f.hayvan, 1044);
+    expect(f.sagilan, 423);
+    expect(f.sut, 9878);
+    expect(f.personel, 40);
+    expect(f.taseron, 2);
+    expect(gunlukGostergeler(v, g1).personel, 40);
+    expect(v.sonGun, g2);
+    expect(v.ozetDosyasi.length, 3);
+  });
+
+  test('Haftalık dönemde personel son özet dosyası gününden', () {
+    final oz = canliHayvanOzeti(v, g1, g2);
+    expect(oz.ozetGunu, g2);
+    expect(oz.personelGunu, g1);
+    expect(oz.toplam.personel, 40);
+    expect(oz.toplam.hayvan, 1840);
   });
 
   test('İki kaynak karşılaştırılır; yalnızca farklar listelenir', () {
