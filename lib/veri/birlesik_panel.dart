@@ -153,6 +153,86 @@ class PanelSatiri {
 
   /// Bilinen olası farklılık nedeni (kararı kullanıcıya bırakan açıklama).
   String get olasiNeden => panelOlasiNeden(gosterge, kalem, [for (final d in degerler) d.kaynak]);
+
+  /// Esas kaynak: göstergenin resmi kaynağı satırda varsa o, yoksa öncelik sırasındaki ilk kaynak.
+  PanelDegeri? get esas {
+    if (_kiyas.isEmpty) return null;
+    for (final g in ortakGostergeler) {
+      if (g.ad == gosterge) {
+        for (final d in _kiyas) {
+          if (d.kaynak == g.resmi.ad) return d;
+        }
+      }
+    }
+    int sira(PanelDegeri d) {
+      final i = panelKaynakOnceligi.indexWhere((k) => d.kaynak.startsWith(k));
+      return i < 0 ? panelKaynakOnceligi.length : i;
+    }
+
+    final l = [..._kiyas]..sort((a, b) => sira(a).compareTo(sira(b)));
+    return l.first;
+  }
+
+  /// Esas kaynaktan farklı olan (düzeltilmesi gereken) kaynaklar.
+  List<PanelDegeri> get farkliKaynaklar {
+    final e = esas;
+    if (e == null) return const [];
+    final lo = e.ustSinir == null ? e.deger : (e.deger < e.ustSinir! ? e.deger : e.ustSinir!);
+    final hi = e.ustSinir == null ? e.deger : (e.deger < e.ustSinir! ? e.ustSinir! : e.deger);
+    final l = <PanelDegeri>[];
+    for (final d in _kiyas) {
+      if (identical(d, e)) continue;
+      final pay = tolerans * (d.deger.abs() > hi.abs() ? d.deger.abs() : hi.abs());
+      final fark = d.altKume ? d.deger > hi + pay : (tolerans == 0 ? (d.deger < lo || d.deger > hi) : (d.deger < lo - pay || d.deger > hi + pay));
+      if (fark) l.add(d);
+    }
+    return l;
+  }
+
+  /// Tutarsız satır için yapılacak iş: esas kaynak ve düzeltilmesi gereken kaynakların sorumlu dosyası (18.12.2026 kararı).
+  String get neYapilmali {
+    final e = esas;
+    if (e == null) return '';
+    final f = farkliKaynaklar;
+    if (f.isEmpty) return 'Esas kaynak: ${e.kaynak}. Kaynaklar arasındaki fark küçük; ay kapanışında yeniden kontrol edilmeli.';
+    final isler = [for (final d in f) '${d.kaynak} → ${panelKaynakSorumlusu(d.kaynak)} kontrol edilip düzeltilmeli'];
+    return 'Esas kaynak: ${e.kaynak}. ${isler.join('; ')}.';
+  }
+}
+
+/// Resmi kaynağı tanımlı olmayan göstergelerde esas kaynak öncelik sırası (muhasebe ve SAP önce, el ile tutulan dosyalar sonra).
+const panelKaynakOnceligi = [
+  'Çiftlik Sonuçları',
+  'Mali Raporlar gelir dökümü',
+  'Sürü Envanteri',
+  'Muhasebe gider ve yem kayıtları',
+  'SAP rasyon tüketimi',
+  'Tarımsal Faaliyet',
+  'Günlük raporlar',
+  'Yem tüketimi dosyası',
+  'Kantar kayıtları',
+  'Sağlık ve Veteriner',
+  'Sürü Hareketleri',
+  'Sayım Tutanakları',
+  'Faaliyet raporu',
+  'Maliyet Takip',
+  'Satış faturaları',
+];
+
+/// Kaynağın dayandığı dosya ya da kayıt (rol düzeyinde; kişi adı içermez).
+String panelKaynakSorumlusu(String k) {
+  for (final b in Bolum.values) {
+    if (k == b.ad || k.startsWith('${b.ad} ·')) return '"${b.kaynak}"';
+  }
+  if (k == 'Mali Raporlar gelir dökümü') return 'SAP satış raporu (Mali Raporlar klasörü)';
+  if (k == 'Satış faturaları') return 'ÇİFTLİKLER SATIŞ klasöründeki e-fatura PDF\'leri (eksik fatura olabilir)';
+  if (k == yemTuketimiKaynagi) return 'aylık YEM TÜKETİMİ dosyası';
+  if (k == faaliyetKaynagi) return 'aylık faaliyet raporu';
+  if (k == 'Süt kontrol dosyası') return 'süt kontrol dosyası';
+  if (k == sapRasyonKaynagi) return 'SAP besi-düve yem tüketimi kaydı';
+  if (k == 'Kantar kayıtları') return 'kantar kayıtları';
+  if (k.startsWith('Tarımsal Faaliyet')) return 'Tarımsal Faaliyet dosyası';
+  return k;
 }
 
 String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {

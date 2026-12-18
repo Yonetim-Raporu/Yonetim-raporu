@@ -467,4 +467,20 @@ void main() {
     expect(p.satirlar.firstWhere((s) => s.ay == 12).acikAy, isTrue);
     expect(p.satirlar.firstWhere((s) => s.ay == 11).tutarsiz, isTrue);
   });
+
+  test('Ne yapılmalı: esas kaynak ve düzeltilecek kaynaklar', () {
+    PanelDegeri v(String g, String k, double d, {double tol = 0.03}) => PanelDegeri(
+        alan: PanelAlani.hayvancilik, gosterge: g, birim: 'baş', ciftlik: 'Pan-Gev', yil: 2026, ay: 8, kaynak: k, deger: d, tolerans: tol);
+    final ad = gostergeTanimi(G.hayvan).ad;
+    final s = BirlesikPanel([v(ad, 'Günlük raporlar', 302), v(ad, Bolum.suruEnvanteri.ad, 290)]).satirlar.single;
+    expect(s.esas!.kaynak, Bolum.suruEnvanteri.ad);
+    expect(s.farkliKaynaklar.single.kaynak, 'Günlük raporlar');
+    expect(s.neYapilmali, contains('Canlı Hayvan Güncel Özet'));
+    // Resmi kaynağı olmayan gösterge: öncelik sırası (muhasebe önce, satış faturaları sonra).
+    final u = BirlesikPanel([v('Ürün satış miktarı', 'Satış faturaları', 55600), v('Ürün satış miktarı', 'Çiftlik Sonuçları', 1435600),
+      v('Ürün satış miktarı', 'Mali Raporlar gelir dökümü', 1435600)]).satirlar.single;
+    expect(u.esas!.kaynak, 'Çiftlik Sonuçları');
+    expect(u.farkliKaynaklar.map((d) => d.kaynak), ['Satış faturaları']);
+    expect(u.neYapilmali, contains('e-fatura'));
+  });
 }
