@@ -147,12 +147,12 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
   if (gosterge == 'Üretim' && kalem == 'Şeker pancarı' && kaynaklar.contains('Kantar kayıtları')) {
     return 'Kantar kayıtları brüt teslim tonajıdır; Tarımsal Faaliyet dosyası fabrika firesi düşülmüş net tonaj olabilir.';
   }
+  if (gosterge == sutSatisFiyati && kaynaklar.contains(Bolum.maliyetTakip.ad)) {
+    return 'Maliyet Takip fiyatı SAP\'deki alacak belgelerini (süt satışından düşülen tutarlar) içermiyor olabilir.';
+  }
   if ((gosterge == 'Süt satış geliri' || gosterge == sutSatisFiyati) && kaynaklar.contains('Mali Raporlar gelir dökümü') &&
       kaynaklar.contains(Bolum.ciftlikSonuclari.ad)) {
     return 'SAP satış raporu fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı ya da alacak belgesi ayrı ayda kaydedilmiş olabilir.';
-  }
-  if (gosterge == sutSatisFiyati && kaynaklar.contains(Bolum.maliyetTakip.ad)) {
-    return 'Maliyet Takip fiyatı SAP\'deki alacak belgelerini (süt satışından düşülen tutarlar) içermiyor olabilir.';
   }
   if (gosterge == 'Toplam gelir') {
     return 'Gelir tablosu 602-Diğer gelirleri (destek, sigorta vb.) ve grup içi satışları da içerir; Mali Raporlar '
