@@ -698,6 +698,8 @@ function doPost(e) {
     if (govde.tur === 'hasatDurumu') return json_(hasatDurumuKaydet_(govde));
     // Yönetim Değerlendirmesi: sapmaya bağlı kararlar (Kararlar.gs)
     if (/^karar(Liste|Ekle|Sil)$/.test(String(govde.tur))) return json_(kararYonet_(govde));
+    // Birleşik Panel tutarsızlık listesi (uygulamada hesaplanır; kontrol için sunucuya yazılır)
+    if (govde.tur === 'panelKaydet') return json_(panelKaydet_(govde));
     if (govde.tur === 'acilisKaydet') return json_(acilisKaydet_(govde));
     if (govde.tur === 'ayKapat') return json_(ayKapat_(govde));
     // Yıl arşivi (yalnızca sahibi)
