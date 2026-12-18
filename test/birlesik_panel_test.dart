@@ -337,6 +337,7 @@ void main() {
                 {'ay_no': 1, 'Net satışlar|1': 100, 'Satışların maliyeti|1': 40, 'Faaliyet giderleri|1': 10, 'Faaliyet dışı net|1': 5, 'Dönem net kârı/zararı|1': 55,
                  'Net satışlar|2': 300, 'Satışların maliyeti|2': 200, 'Faaliyet giderleri|2': 10, 'Faaliyet dışı net|2': 5, 'Dönem net kârı/zararı|2': 95},
                 {'ay_no': 2, 'Net satışlar|1': 200, 'Diğer gelirler (602)|1': 50, 'Satışların maliyeti|1': 50, 'Faaliyet giderleri|1': 0, 'Faaliyet dışı net|1': 0, 'Dönem net kârı/zararı|1': 120,
+                 'Finansman giderleri|2': 25,
                  'Net satışlar|2': 200, 'Satışların maliyeti|2': 50, 'Faaliyet giderleri|2': 0, 'Faaliyet dışı net|2': 0, 'Dönem net kârı/zararı|2': 150},
               ],
             },
@@ -351,6 +352,7 @@ void main() {
     expect(bul('Piyasa bazlı', 1).fark, 0);
     expect(bul('Maliyet bazlı', 2).fark, -30); // tablo 120 yazıyor, hesap 150
     expect(bul('Maliyet bazlı', 2).tutarsiz, isTrue);
+    expect(bul('Piyasa bazlı', 2).fark, 25); // 66-Finansman giderleri dengeye girer: 200 − 50 − 25 = 125 ≠ 150
     final yil = bul('Maliyet bazlı', 0);
     expect((yil.acilis, yil.kapanis, yil.beklenen), (300.0, 175.0, 205.0));
     expect(yil.ciftlik, 'Tarımsal Alan');

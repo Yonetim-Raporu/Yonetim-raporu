@@ -297,6 +297,7 @@ List<DengeSatiri> karZararDengesi(Senaryo? s) {
               hareketler: [
                 ('Satışların maliyeti', -v('Satışların maliyeti')),
                 ('Faaliyet giderleri', -v('Faaliyet giderleri')),
+                ('Finansman giderleri', -v('Finansman giderleri')),
                 ('Faaliyet dışı net', v('Faaliyet dışı net')),
               ],
               kapanis: v('Dönem net kârı/zararı'),
