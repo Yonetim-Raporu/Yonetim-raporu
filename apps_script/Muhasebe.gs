@@ -545,6 +545,8 @@ function crSenaryo_(g, n) {
       KAL.forEach(function (k) { o[k + '|1'] = Math.round(seri(s, k, y)[i]); o[k + '|2'] = Math.round(seri(s + ' 2', k, y)[i]); });
       // 602-Diğer gelirler (destek, sigorta vb.): SAP satış raporunda yer almaz; panel karşılaştırmasında net satıştan düşülür (18.12.2026).
       o['Diğer gelirler (602)|1'] = Math.round(d602(s, y)[i]); o['Diğer gelirler (602)|2'] = Math.round(d602(s + ' 2', y)[i]);
+      // 66-Finansman giderleri: kâr/zarar dengesinde ayrı kalem (18.12.2026; 2025'te dengeyi bozan eksik kalem).
+      o['Finansman giderleri|1'] = Math.round(ham(s, K['Finansman giderleri'], y)[i]); o['Finansman giderleri|2'] = Math.round(ham(s + ' 2', K['Finansman giderleri'], y)[i]);
       l.push(o);
     }
     return { ay_sayisi: m, aylik: l };
