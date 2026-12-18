@@ -192,7 +192,7 @@ bool yiginKalem(String ad) {
 }
 
 /// Yem dengesi: önceki ay sayımı ± SAP MB51 hareketleri = bu ay sayımı. Yığın kalemlerde (silaj, balya, melas) sayım
-/// tahmini olduğundan tolerans %10; diğerlerinde %1. Rasyon dosyası varsa rasyona göre beklenen aylık tüketim notta
+/// tahmini olduğundan tolerans %10; çuvallı / paketli kalemlerde sayım adetle yapıldığından %5 (18.12.2026 kararı). Rasyon dosyası varsa rasyona göre beklenen aylık tüketim notta
 /// gösterilir ve rasyonda kullanılıp SAP'ta tüketim kaydı olmayan kalem uyarılır.
 List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb51, List<RsOzet> rasyonlar = const []}) {
   final l = <DengeSatiri>[];
@@ -227,11 +227,11 @@ List<DengeSatiri> yemDengesi({List<StokSayimi> sayimlar = const [], Mb51Ozet? mb
         final ad = yeni?.ad ?? eski?.ad ?? mb51?.malzeme[kod]?.$1 ?? kod;
         final birim = (yeni?.birim.isNotEmpty ?? false) ? yeni!.birim : (eski?.birim ?? 'KG');
         final ust = [a ?? 0, k ?? 0].reduce((x, y) => x > y ? x : y);
-        final oran = yiginKalem(ad) ? 0.10 : 0.01;
+        final oran = yiginKalem(ad) ? 0.10 : 0.05;
         final rb = beklenen['${dengeUretimYerleri[uy]}|${s.yil}|${s.ay}']?[rasyonAnahtari(ad)];
         final notlar = [
           'Üretim yeri $uy',
-          if (yiginKalem(ad)) 'Yığın kalem: sayım tahmini, tolerans %10',
+          yiginKalem(ad) ? 'Yığın kalem: sayım tahmini, tolerans %10' : 'Çuvallı / paketli kalem: tolerans %5',
           if (rb != null && rb > 0) 'Rasyona göre beklenen tüketim ${sayi(rb)} ${birim.isEmpty ? 'KG' : birim}',
           if (rb != null && rb > 0 && mb51 != null && !mb51.bos && !mh.containsKey(tuketimGrubu))
             'Uyarı: Rasyonda kullanılıyor, SAP\'ta bu ay tüketim kaydı yok',
