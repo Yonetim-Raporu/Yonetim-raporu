@@ -61,7 +61,8 @@ function sfPdfler_() {
     var s = y.getFolders();
     while (s.hasNext()) {
       var k = s.next(), m = /^(.+?)\s+SATI[ŞS]I\s*$/i.exec(k.getName());
-      if (m) sfGez_(k, l, m[1].trim().normalize('NFC'));
+      // SÜT SATIŞI klasörü güncel tutulmadığından okunmaz; süt satışı SAP satış raporundan (Mali.gs) alınır (18.12.2026 kararı).
+      if (m && !/^S[ÜU]T$/i.test(m[1].trim().normalize('NFC'))) sfGez_(k, l, m[1].trim().normalize('NFC'));
     }
   });
   return l;

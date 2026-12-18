@@ -106,19 +106,19 @@ class BirlesikPanelServisi {
       if (v != null) ...yemDengesi(sayimlar: [v.stokSayimi, ...v.stokSayimlari], mb51: mb51, rasyonlar: merkez.rasyon?.aylar ?? const []),
       ...karZararDengesi(rapor?.senaryo),
     ];
-    return BirlesikPanel(sutFiyatiDuzenle([
+    return BirlesikPanel([
       ...merkezDegerleri(merkez, sapAylari: sapAylari),
       ...rasyonSapDegerleri(sap: rsap, tuketimler: merkez.rasyon?.tuketimler ?? const []),
       ...yemTuketimiDegerleri(merkez.rasyon?.tuketimler ?? const []),
       ...faaliyetDegerleri(faaliyet),
       ...sutKontrolSagilanDegerleri(ortak),
       if (v != null) ...suruOrtalamaDegerleri(v.suruHareketleri),
-      ...sutSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
+      ...sutSatisDegerleri(rapor: rapor, gg: gg),
       ...urunSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
       ...tarimDegerleri(tf: v?.tarimsalUretim, ortak: ortak, mt: mt, mtYili: mtYili, cks: v?.cks ?? const []),
       ...degerlemeDegerleri(rapor?.senaryo),
       ...toplamGelirDegerleri(s: rapor?.senaryo, gg: gg),
-    ]), hatalar: hatalar, denge: denge);
+    ], hatalar: hatalar, denge: denge);
   }
 }
 
