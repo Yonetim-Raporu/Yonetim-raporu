@@ -11,7 +11,6 @@
 /// tedarikçi, fatura numarası ve personel bilgisi alınmaz.
 library;
 
-import '../bicim.dart' show sayi;
 import 'ciftlik_rapor.dart';
 import 'denge.dart';
 import 'gelir_gider.dart';
@@ -22,7 +21,6 @@ import 'ortak_kaynaklar.dart';
 import 'rasyon.dart' show RsOzet;
 import 'rasyon_sap.dart';
 import 'faaliyet_raporu.dart';
-import 'satis_fatura.dart';
 import 'senaryo.dart';
 import 'stok_suru.dart' show SuruHareketleri;
 import 'uretim_karlilik.dart';
@@ -210,13 +208,11 @@ const panelKaynakOnceligi = [
   'Tarımsal Faaliyet',
   'Günlük raporlar',
   'Yem tüketimi dosyası',
-  'Kantar kayıtları',
   'Sağlık ve Veteriner',
   'Sürü Hareketleri',
   'Sayım Tutanakları',
   'Faaliyet raporu',
   'Maliyet Takip',
-  'Satış faturaları',
 ];
 
 /// Kaynağın dayandığı dosya ya da kayıt (rol düzeyinde; kişi adı içermez).
@@ -225,20 +221,15 @@ String panelKaynakSorumlusu(String k) {
     if (k == b.ad || k.startsWith('${b.ad} ·')) return '"${b.kaynak}"';
   }
   if (k == 'Mali Raporlar gelir dökümü') return 'SAP satış raporu (Mali Raporlar klasörü)';
-  if (k == 'Satış faturaları') return 'ÇİFTLİKLER SATIŞ klasöründeki e-fatura PDF\'leri (eksik fatura olabilir)';
   if (k == yemTuketimiKaynagi) return 'aylık YEM TÜKETİMİ dosyası';
   if (k == faaliyetKaynagi) return 'aylık faaliyet raporu';
   if (k == 'Süt kontrol dosyası') return 'süt kontrol dosyası';
   if (k == sapRasyonKaynagi) return 'SAP besi-düve yem tüketimi kaydı';
-  if (k == 'Kantar kayıtları') return 'kantar kayıtları';
   if (k.startsWith('Tarımsal Faaliyet')) return 'Tarımsal Faaliyet dosyası';
   return k;
 }
 
 String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
-  if (gosterge == 'Üretim' && kalem == 'Şeker pancarı' && kaynaklar.contains('Kantar kayıtları')) {
-    return 'Kantar kayıtları brüt teslim tonajıdır; Tarımsal Faaliyet dosyası fabrika firesi düşülmüş net tonaj olabilir.';
-  }
   if (gosterge == sutSatisFiyati && kaynaklar.contains(Bolum.maliyetTakip.ad)) {
     return 'Maliyet Takip fiyatı SAP\'deki alacak belgelerini (süt satışından düşülen tutarlar) içermiyor olabilir.';
   }
@@ -620,9 +611,10 @@ List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, GelirGider? gg}) {
   return l;
 }
 
-/// Tarım ürün satışları (Mali): aylık Mali Raporlar dökümü ↔ satış faturaları; yıllık Çiftlik Sonuçları ↔ Mali
-/// Raporlar (Çiftlik Sonuçları'nın kapsadığı aylarla). Faturada tarla / işletme yazmadığından "Tüm çiftlikler".
-List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? fatura, GelirGider? gg}) {
+/// Tarım ürün satışları (Mali): aylık muhasebe satış detayı ↔ Mali Raporlar dökümü; yıllık Çiftlik Sonuçları ↔ Mali
+/// Raporlar (Çiftlik Sonuçları'nın kapsadığı aylarla). ÇİFTLİKLER SATIŞ e-faturaları güncel tutulmadığından
+/// kullanılmaz (18.12.2026 kararı).
+List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, GelirGider? gg}) {
   final l = <PanelDegeri>[];
   const tum = 'Tüm çiftlikler';
   PanelDegeri d(String g, String birim, String u, int y, int a, String k, double v, String not) => PanelDegeri(
@@ -660,12 +652,6 @@ List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? 
       if (g.net != 0) l.add(d('Ürün satış geliri', '₺', u, g.yil, 0, 'Mali Raporlar gelir dökümü', g.net, not));
     }
   }
-  for (final a in fatura?.urunler ?? const <UrunSatisAy>[]) {
-    final u = panelUrunu(a.urun);
-    if (u == null) continue;
-    if (a.miktar > 0) l.add(d('Ürün satış miktarı', 'kg', u, a.yil, a.ay, 'Satış faturaları', a.miktar, 'e-fatura'));
-    if (a.tutar > 0) l.add(d('Ürün satış geliri', '₺', u, a.yil, a.ay, 'Satış faturaları', a.tutar, 'e-fatura'));
-  }
   return l;
 }
 
@@ -696,14 +682,13 @@ List<PanelDegeri> tarimDegerleri({
     }
   }
   if (ortak != null) {
-    // Kantar kayıtları: işletmenin kendi üretimi (dış alım hariç); hasat yılı kaydın ayından.
+    // Kantar kayıtları panelde gösterilmez (18.12.2026 kararı); yalnızca ÖZET satırının hasat yılını bulmak için okunur.
     final yilBul = <String, int>{};
     for (final x in ortak.liste('kabaYem', 'kantar')) {
       if (x['disAlim'] == true) continue;
       final ay = '${x['ay'] ?? ''}', y = int.tryParse(ay.split('-').first);
       final c = panelCiftligi('${x['ciftlik'] ?? ''}'), u = panelUrunu('${x['urun'] ?? ''}'), kg = sayiAl(x['kg']);
       if (y == null || y < 2000 || c == null || u == null || kg == null || kg <= 0) continue;
-      l.add(d(uretim, 'kg', c, u, y, 'Kantar kayıtları', kg, 'Kaba Yem Alımı ve Üretim İcmali kantar fişleri', 0.01));
       final ky = '$c|$u';
       if (y > (yilBul[ky] ?? 0)) yilBul[ky] = y;
     }

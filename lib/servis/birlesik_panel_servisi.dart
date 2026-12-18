@@ -18,7 +18,6 @@ import '../veri/model.dart';
 import '../veri/ortak_kaynaklar.dart';
 import '../veri/rasyon_sap.dart';
 import '../veri/faaliyet_raporu.dart';
-import '../veri/satis_fatura.dart';
 import 'donem.dart';
 import 'koordinasyon_servisi.dart';
 import 'veri_servisi.dart';
@@ -85,7 +84,6 @@ class BirlesikPanelServisi {
     } catch (e) {
       hatalar['Çiftlik Sonuçları'] = '$e';
     }
-    final fatura = dene('Satış faturaları', SutSatisFaturalari.yukle);
     final ortak = dene('Ortak drive kaynakları', OrtakKaynaklar.yukle);
     final mt = rapor?.mt ??
         dene('Maliyet Takip', () {
@@ -114,7 +112,7 @@ class BirlesikPanelServisi {
       ...sutKontrolSagilanDegerleri(ortak),
       if (v != null) ...suruOrtalamaDegerleri(v.suruHareketleri),
       ...sutSatisDegerleri(rapor: rapor, gg: gg),
-      ...urunSatisDegerleri(rapor: rapor, fatura: fatura, gg: gg),
+      ...urunSatisDegerleri(rapor: rapor, gg: gg),
       ...tarimDegerleri(tf: v?.tarimsalUretim, ortak: ortak, mt: mt, mtYili: mtYili, cks: v?.cks ?? const []),
       ...degerlemeDegerleri(rapor?.senaryo),
       ...toplamGelirDegerleri(s: rapor?.senaryo, gg: gg),

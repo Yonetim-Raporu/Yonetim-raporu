@@ -81,7 +81,6 @@ class AsistanEkran extends StatelessWidget {
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
-          MenuIkonu('Satışlar', Icons.sell_outlined, const Color(0xFF854F0B), () => ac(const SatislarEkran())),
           if (sahip) MenuIkonu('Bütçe ve Hedef', Icons.flag_outlined, const Color(0xFF854F0B), () => ac(const ButceEkran())),
         ]),
         GrupKarti(baslik: 'Ziraat', ikon: Icons.grass_outlined, palet: GrupPaleti.cimen, ogeler: [

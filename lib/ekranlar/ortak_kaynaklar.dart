@@ -5,7 +5,6 @@ import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ortak_kaynaklar.dart';
-import '../veri/satis_fatura.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl;
 
@@ -403,62 +402,6 @@ class AnalizlerEkran extends StatelessWidget {
                   renk: RegExp(r'^(ÇOK AZ|AZ)$').hasMatch(metinAl(d['degerlendirme']).toUpperCase()) ? Renk.amber : null),
           ],
         ),
-    ]);
-  }
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// SATIŞLAR (süt hariç; süt satışı Mali Raporlar ve Yönetim Özeti'nde)
-
-class SatislarEkran extends StatelessWidget {
-  const SatislarEkran({super.key});
-
-  @override
-  Widget build(BuildContext context) => _Iskelet(
-        baslik: 'Satışlar',
-        sekmeler: const ['Ürün satışları'],
-        kaynak: 'Kaynak: ÇİFTLİKLER SATIŞ ortak drive\'ı – buğday, patates, yonca, hurda ve diğer ürün klasörlerindeki e-faturalar '
-            '(Zamanlanmış İşler › Satış faturaları) ve kontrol için TMO\'ya satılan buğday tablosu. Faturada tarla / işletme '
-            'yazmadığından ürün bazında gösterilir. Süt satışları Mali Raporlar\'dadır. Alıcı bilgisi alınmaz.',
-        govde: (v) => [_satis(v)],
-      );
-
-  Widget _satis(OrtakKaynaklar v) {
-    final sf = SutSatisFaturalari.yukle();
-    final l = [for (final u in sf?.urunler ?? const <UrunSatisAy>[]) if (u.yil == Donem.yil) u];
-    final tmo = haritalar(v.bolum('satislar')['tmoBugday']).where((x) => _yilinda(x['tarih'])).toList();
-    final gruplar = <String, List<UrunSatisAy>>{};
-    for (final u in l) {
-      gruplar.putIfAbsent(u.urun, () => []).add(u);
-    }
-    final adlar = gruplar.keys.toList()..sort();
-    final faturaBugdayKg = (gruplar['BUĞDAY'] ?? const <UrunSatisAy>[]).fold<double>(0, (a, u) => a + u.miktar);
-    final tmoKg = tmo.fold<double>(0, (a, x) => a + (sayiAl(x['kg']) ?? 0));
-    return Column(children: [
-      if (adlar.isEmpty) _bos('${Donem.yil} yılına ait ürün satış faturası bulunamadı.'),
-      for (final ad in adlar)
-        _Kart(
-          baslik: ad,
-          alt: 'Toplam ${_kg(gruplar[ad]!.fold<double>(0, (a, u) => a + u.miktar))} · '
-              '${tl(gruplar[ad]!.fold<double>(0, (a, u) => a + u.tutar))}',
-          cocuklar: [
-            for (final u in (gruplar[ad]!..sort((a, b) => a.ay.compareTo(b.ay))))
-              _Satir('${_ayAdlari[u.ay - 1]} ${u.yil}',
-                  '${_kg(u.miktar)}${u.fiyat == null ? '' : ' · ${sayi(u.fiyat, ondalik: 2)} TL/kg'}'),
-          ],
-        ),
-      if (tmo.isNotEmpty)
-        _Kart(
-          baslik: 'Kontrol: TMO buğday teslim tablosu',
-          renk: (tmoKg - faturaBugdayKg).abs() > 1 ? Renk.amber : null,
-          cocuklar: [
-            _Satir('Tablodaki teslim', _kg(tmoKg)),
-            _Satir('Faturalardaki buğday', _kg(faturaBugdayKg)),
-            _Satir('Fark', _kg(tmoKg - faturaBugdayKg), kalin: true),
-            _Satir('Tablodaki tutar', tl(tmo.fold<double>(0, (a, x) => a + (sayiAl(x['tutar']) ?? 0)))),
-          ],
-        ),
-      if ((sf?.okunamadiUrun ?? 0) > 0) BilgiKutusu(uyari: true, yazi: '${sf!.okunamadiUrun} ürün faturası okunamadı.'),
     ]);
   }
 }

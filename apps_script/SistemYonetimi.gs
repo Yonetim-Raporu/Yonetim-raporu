@@ -263,12 +263,8 @@ var ZI_ISLER_ = [
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
     fn: function () { var r = kmTara_(true); return (r && r.mesaj) || 'Tamamlandı.'; } },
-  { anahtar: 'satis', ad: 'Satış faturaları', zaman: 'Her gün 06:00',
-    aciklama: 'ÇİFTLİKLER SATIŞ klasöründeki yeni e-fatura PDF\'lerini okur: süt için Şekersüt ve Pan-Gev aylık satış miktarı ve fiyatı (teslim + fiyat farkı faturaları); buğday, yonca, patates, hurda vb. için ürün bazında aylık satış miktarı, tutarı ve ortalama fiyatı. Alıcı bilgisi kaydedilmez.',
-    kur: [{ gun: 6 }],
-    fn: function () { return sfGuncelle_(); } },
   { anahtar: 'ortak', ad: 'Ortak drive kaynakları', zaman: 'Her gün 06:30',
-    aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporlarını yazı tanımayla okur; TMO buğday tablosunu satış faturalarıyla karşılaştırma için okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
+    aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporlarını yazı tanımayla okur; TMO buğday teslim tablosunu okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
     kur: [{ gun: 6, dk: 30 }],
     fn: function () { return okGuncelle_(); } },
   { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
@@ -315,7 +311,6 @@ function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_rasyonsap(e) { ziCalistir_('rasyonsap', e); }
 function zi_faaliyet(e) { ziCalistir_('faaliyet', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
-function zi_satis(e) { ziCalistir_('satis', e); }
 function zi_ortak(e) { ziCalistir_('ortak', e); }
 function zi_piyasa(e) { ziCalistir_('piyasa', e); }
 
