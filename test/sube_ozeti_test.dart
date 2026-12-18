@@ -67,6 +67,7 @@ void main() {
     expect(f.map((x) => '${x.isletme}|${x.gosterge}|${x.ozet}|${x.sube}'), [
       'Fethiye|Toplam hayvan|1841.0|1840.0',
       'Fethiye|Sağılan hayvan|425.0|423.0',
+      'Fethiye|Süt üretimi|10030.0|9878.0',
     ]);
   });
 

@@ -393,8 +393,8 @@ class KaynakFarki {
 }
 
 /// Aynı gün için özet dosyası ile şube günlük raporu arasındaki farklar.
-/// Karşılaştırılan: hayvan, sağılan, personel (özette girilmişse), doğan,
-/// kayıp, kesim/satış. Süt, iki dosyada farklı tanımlandığı için dışarıda.
+/// Karşılaştırılan: hayvan, sağılan, süt, personel (özette girilmişse),
+/// doğan, kayıp, kesim/satış.
 /// İki kaynaktan biri o gün yoksa null.
 List<KaynakFarki>? ozetSubeFarklari(RaporVerisi v, DateTime gun) {
   final oz = [for (final o in v.ozet) if (ayniGun(o.tarih, gun)) o];
@@ -421,6 +421,7 @@ List<KaynakFarki>? ozetSubeFarklari(RaporVerisi v, DateTime gun) {
 
     if (b.contains('hayvan')) ekle('Toplam hayvan', t((x) => x.hayvan), s.hayvan);
     if (b.contains('sagilan')) ekle('Sağılan hayvan', t((x) => x.sagilan), s.sagilan);
+    if (b.contains('sut')) ekle('Süt üretimi', t((x) => x.sut), s.sut);
     final ozPersonel = t((x) => x.personel + x.taseron);
     if (b.contains('personel') && ozPersonel > 0) {
       ekle('Personel (taşeron dahil)', ozPersonel, s.personel + s.taseron);
