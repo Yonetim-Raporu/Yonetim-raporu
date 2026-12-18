@@ -314,7 +314,7 @@ void main() {
               'aylik': [
                 {'ay_no': 1, 'Net satışlar|1': 100, 'Satışların maliyeti|1': 40, 'Faaliyet giderleri|1': 10, 'Faaliyet dışı net|1': 5, 'Dönem net kârı/zararı|1': 55,
                  'Net satışlar|2': 300, 'Satışların maliyeti|2': 200, 'Faaliyet giderleri|2': 10, 'Faaliyet dışı net|2': 5, 'Dönem net kârı/zararı|2': 95},
-                {'ay_no': 2, 'Net satışlar|1': 200, 'Satışların maliyeti|1': 50, 'Faaliyet giderleri|1': 0, 'Faaliyet dışı net|1': 0, 'Dönem net kârı/zararı|1': 120,
+                {'ay_no': 2, 'Net satışlar|1': 200, 'Diğer gelirler (602)|1': 50, 'Satışların maliyeti|1': 50, 'Faaliyet giderleri|1': 0, 'Faaliyet dışı net|1': 0, 'Dönem net kârı/zararı|1': 120,
                  'Net satışlar|2': 200, 'Satışların maliyeti|2': 50, 'Faaliyet giderleri|2': 0, 'Faaliyet dışı net|2': 0, 'Dönem net kârı/zararı|2': 150},
               ],
             },
@@ -349,8 +349,11 @@ void main() {
     final p = BirlesikPanel(toplamGelirDegerleri(s: s, gg: gg));
     final ocak = p.satirlar.firstWhere((x) => x.ciftlik == 'Tarımsal Alan' && x.ay == 1);
     expect(ocak.tutarsiz, isFalse);
+    // Şubat: net satış 200 − 602 Diğer gelirler 50 = 150 = Mali Raporlar; 602 bilgi olarak gösterilir.
     final subat = p.satirlar.firstWhere((x) => x.ciftlik == 'Tarımsal Alan' && x.ay == 2);
-    expect(subat.tutarsiz, isTrue);
+    expect(subat.tutarsiz, isFalse);
+    expect(subat.degerler.firstWhere((d) => d.kaynak == Bolum.ciftlikSonuclari.ad).deger, 150);
+    expect(subat.degerler.where((d) => d.karsilastirmaDisi).single.deger, 50);
     expect(subat.olasiNeden, contains('602'));
   });
 
