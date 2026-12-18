@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../servis/donem.dart';
-import '../servis/veri_servisi.dart';
 import '../bicim.dart';
 import '../tema.dart';
 import '../veri/model.dart';

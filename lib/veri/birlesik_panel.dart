@@ -11,7 +11,6 @@
 /// tedarikçi, fatura numarası ve personel bilgisi alınmaz.
 library;
 
-import '../bicim.dart' show sayi;
 import 'ciftlik_rapor.dart';
 import 'denge.dart';
 import 'gelir_gider.dart';
@@ -209,7 +208,6 @@ const panelKaynakOnceligi = [
   'Tarımsal Faaliyet',
   'Günlük raporlar',
   'Yem tüketimi dosyası',
-  'Kantar kayıtları',
   'Sağlık ve Veteriner',
   'Sürü Hareketleri',
   'Sayım Tutanakları',
@@ -227,15 +225,11 @@ String panelKaynakSorumlusu(String k) {
   if (k == faaliyetKaynagi) return 'aylık faaliyet raporu';
   if (k == 'Süt kontrol dosyası') return 'süt kontrol dosyası';
   if (k == sapRasyonKaynagi) return 'SAP besi-düve yem tüketimi kaydı';
-  if (k == 'Kantar kayıtları') return 'kantar kayıtları';
   if (k.startsWith('Tarımsal Faaliyet')) return 'Tarımsal Faaliyet dosyası';
   return k;
 }
 
 String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
-  if (gosterge == 'Üretim' && kalem == 'Şeker pancarı' && kaynaklar.contains('Kantar kayıtları')) {
-    return 'Kantar kayıtları brüt teslim tonajıdır; Tarımsal Faaliyet dosyası fabrika firesi düşülmüş net tonaj olabilir.';
-  }
   if (gosterge == sutSatisFiyati && kaynaklar.contains(Bolum.maliyetTakip.ad)) {
     return 'Maliyet Takip fiyatı SAP\'deki alacak belgelerini (süt satışından düşülen tutarlar) içermiyor olabilir.';
   }
@@ -688,14 +682,13 @@ List<PanelDegeri> tarimDegerleri({
     }
   }
   if (ortak != null) {
-    // Kantar kayıtları: işletmenin kendi üretimi (dış alım hariç); hasat yılı kaydın ayından.
+    // Kantar kayıtları panelde gösterilmez (18.12.2026 kararı); yalnızca ÖZET satırının hasat yılını bulmak için okunur.
     final yilBul = <String, int>{};
     for (final x in ortak.liste('kabaYem', 'kantar')) {
       if (x['disAlim'] == true) continue;
       final ay = '${x['ay'] ?? ''}', y = int.tryParse(ay.split('-').first);
       final c = panelCiftligi('${x['ciftlik'] ?? ''}'), u = panelUrunu('${x['urun'] ?? ''}'), kg = sayiAl(x['kg']);
       if (y == null || y < 2000 || c == null || u == null || kg == null || kg <= 0) continue;
-      l.add(d(uretim, 'kg', c, u, y, 'Kantar kayıtları', kg, 'Kaba Yem Alımı ve Üretim İcmali kantar fişleri', 0.01));
       final ky = '$c|$u';
       if (y > (yilBul[ky] ?? 0)) yilBul[ky] = y;
     }

@@ -431,7 +431,7 @@ class _SutFiyatPaneli extends StatelessWidget {
     final sa = gg.sutAylari();
     String tl(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs(), ondalik: 2)} ₺';
     final satirlar = <Widget>[];
-    for (final e in kSutFaturaUrun.entries) {
+    for (final e in const {'Şekersüt': kSekersut, 'Pan-Gev': kPangev}.entries) {
       final aylar = [for (final x in sa.entries) if (x.key.$1 == e.key && x.value.$2 > 0) (x.key.$2, x.key.$3, x.value.$1, x.value.$2)]
         ..sort((a, b) => (a.$1 * 12 + a.$2).compareTo(b.$1 * 12 + b.$2));
       if (aylar.isEmpty) continue;
