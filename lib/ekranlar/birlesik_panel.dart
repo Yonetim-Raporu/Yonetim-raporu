@@ -547,6 +547,11 @@ class _SatirKarti extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: Text('Olası neden: ${s.olasiNeden}', style: const TextStyle(fontSize: 11.5, color: Renk.soluk, fontStyle: FontStyle.italic)),
           ),
+        if (kirmizi && s.neYapilmali.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('Ne yapılmalı: ${s.neYapilmali}', style: const TextStyle(fontSize: 11.5, color: Renk.yazi, fontWeight: FontWeight.w600)),
+          ),
       ]),
     );
   }
