@@ -476,11 +476,11 @@ void main() {
     expect(s.esas!.kaynak, Bolum.suruEnvanteri.ad);
     expect(s.farkliKaynaklar.single.kaynak, 'Günlük raporlar');
     expect(s.neYapilmali, contains('Canlı Hayvan Güncel Özet'));
-    // Resmi kaynağı olmayan gösterge: öncelik sırası (muhasebe önce, satış faturaları sonra).
-    final u = BirlesikPanel([v('Ürün satış miktarı', 'Satış faturaları', 55600), v('Ürün satış miktarı', 'Çiftlik Sonuçları', 1435600),
+    // Resmi kaynağı olmayan gösterge: öncelik sırası (muhasebe önce, Maliyet Takip sonra).
+    final u = BirlesikPanel([v('Ürün satış miktarı', Bolum.maliyetTakip.ad, 55600), v('Ürün satış miktarı', 'Çiftlik Sonuçları', 1435600),
       v('Ürün satış miktarı', 'Mali Raporlar gelir dökümü', 1435600)]).satirlar.single;
     expect(u.esas!.kaynak, 'Çiftlik Sonuçları');
-    expect(u.farkliKaynaklar.map((d) => d.kaynak), ['Satış faturaları']);
-    expect(u.neYapilmali, contains('e-fatura'));
+    expect(u.farkliKaynaklar.map((d) => d.kaynak), [Bolum.maliyetTakip.ad]);
+    expect(u.neYapilmali, contains('MALİYET TAKİP'));
   });
 }

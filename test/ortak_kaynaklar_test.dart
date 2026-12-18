@@ -113,12 +113,6 @@ void main() {
     Donem.secili.value = 2030;
     UygulamaDosyalari.guncelle({
       'ortak_kaynaklar': jsonEncode(_ornek()),
-      'satis_fatura': jsonEncode({
-        'aylar': [],
-        'urunler': [
-          {'urun': 'BUĞDAY', 'yil': 2030, 'ay': 8, 'miktar': 29660, 'tutar': 496805, 'fiyat': 16.75},
-        ],
-      }),
     });
   });
   tearDown(() {
@@ -152,7 +146,6 @@ void main() {
     'Kaba Yem Dengesi': const KabaYemEkran(),
     'Besi ve Kesim': const BesiKesimEkran(),
     'Toprak ve Su Analizleri': const AnalizlerEkran(),
-    'Satışlar': const SatislarEkran(),
     'Makine Parkı ve Yakıt': const MakineParkiEkran(),
     'Süt ve Sürü Kontrol': const SutSuruKontrolEkran(),
     'Bütçe ve Hedef': const ButceEkran(),
@@ -184,16 +177,9 @@ void main() {
     expect(find.textContaining('olası veri hatası'), findsOneWidget);
   });
 
-  testWidgets('Satışlar: fatura ve TMO tablosu aynıysa kontrol farkı sıfırdır', (t) async {
-    await t.pumpWidget(const MaterialApp(home: SatislarEkran()));
-    await t.pumpAndSettle();
-    expect(find.text('BUĞDAY'), findsOneWidget);
-    expect(find.text('0 kg'), findsOneWidget);
-  });
-
   testWidgets('veri yoksa açıklama gösterilir', (t) async {
     UygulamaDosyalari.temizle();
-    await t.pumpWidget(const MaterialApp(home: SatislarEkran()));
+    await t.pumpWidget(const MaterialApp(home: KabaYemEkran()));
     await t.pumpAndSettle();
     expect(find.textContaining('henüz hazırlanmadı'), findsOneWidget);
   });

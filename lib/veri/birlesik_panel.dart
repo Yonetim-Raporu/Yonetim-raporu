@@ -22,7 +22,6 @@ import 'ortak_kaynaklar.dart';
 import 'rasyon.dart' show RsOzet;
 import 'rasyon_sap.dart';
 import 'faaliyet_raporu.dart';
-import 'satis_fatura.dart';
 import 'senaryo.dart';
 import 'stok_suru.dart' show SuruHareketleri;
 import 'uretim_karlilik.dart';
@@ -216,7 +215,6 @@ const panelKaynakOnceligi = [
   'Sayım Tutanakları',
   'Faaliyet raporu',
   'Maliyet Takip',
-  'Satış faturaları',
 ];
 
 /// Kaynağın dayandığı dosya ya da kayıt (rol düzeyinde; kişi adı içermez).
@@ -225,7 +223,6 @@ String panelKaynakSorumlusu(String k) {
     if (k == b.ad || k.startsWith('${b.ad} ·')) return '"${b.kaynak}"';
   }
   if (k == 'Mali Raporlar gelir dökümü') return 'SAP satış raporu (Mali Raporlar klasörü)';
-  if (k == 'Satış faturaları') return 'ÇİFTLİKLER SATIŞ klasöründeki e-fatura PDF\'leri (eksik fatura olabilir)';
   if (k == yemTuketimiKaynagi) return 'aylık YEM TÜKETİMİ dosyası';
   if (k == faaliyetKaynagi) return 'aylık faaliyet raporu';
   if (k == 'Süt kontrol dosyası') return 'süt kontrol dosyası';
@@ -620,9 +617,10 @@ List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, GelirGider? gg}) {
   return l;
 }
 
-/// Tarım ürün satışları (Mali): aylık Mali Raporlar dökümü ↔ satış faturaları; yıllık Çiftlik Sonuçları ↔ Mali
-/// Raporlar (Çiftlik Sonuçları'nın kapsadığı aylarla). Faturada tarla / işletme yazmadığından "Tüm çiftlikler".
-List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? fatura, GelirGider? gg}) {
+/// Tarım ürün satışları (Mali): aylık muhasebe satış detayı ↔ Mali Raporlar dökümü; yıllık Çiftlik Sonuçları ↔ Mali
+/// Raporlar (Çiftlik Sonuçları'nın kapsadığı aylarla). ÇİFTLİKLER SATIŞ e-faturaları güncel tutulmadığından
+/// kullanılmaz (18.12.2026 kararı).
+List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, GelirGider? gg}) {
   final l = <PanelDegeri>[];
   const tum = 'Tüm çiftlikler';
   PanelDegeri d(String g, String birim, String u, int y, int a, String k, double v, String not) => PanelDegeri(
@@ -659,12 +657,6 @@ List<PanelDegeri> urunSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? 
       if (_katla(g.birim) == 'kg' && g.miktar > 0) l.add(d('Ürün satış miktarı', 'kg', u, g.yil, 0, 'Mali Raporlar gelir dökümü', g.miktar, not));
       if (g.net != 0) l.add(d('Ürün satış geliri', '₺', u, g.yil, 0, 'Mali Raporlar gelir dökümü', g.net, not));
     }
-  }
-  for (final a in fatura?.urunler ?? const <UrunSatisAy>[]) {
-    final u = panelUrunu(a.urun);
-    if (u == null) continue;
-    if (a.miktar > 0) l.add(d('Ürün satış miktarı', 'kg', u, a.yil, a.ay, 'Satış faturaları', a.miktar, 'e-fatura'));
-    if (a.tutar > 0) l.add(d('Ürün satış geliri', '₺', u, a.yil, a.ay, 'Satış faturaları', a.tutar, 'e-fatura'));
   }
   return l;
 }
