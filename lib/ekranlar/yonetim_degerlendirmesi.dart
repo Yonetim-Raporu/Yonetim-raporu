@@ -5,6 +5,7 @@ import '../bicim.dart';
 import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import 'bilesenler.dart';
 import '../veri/ciftlik_rapor.dart';
 import '../veri/degerlendirme.dart';
 import '../veri/havuz.dart';
@@ -24,8 +25,9 @@ String _mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 2)}
 /// Asistan › Yönetim Değerlendirmesi: mevcut durum, sapmaların kaynağına göre sınıflandırılması,
 /// kaldıraç parametreleri ve sapmaya bağlı kararlar. Rakamlar uygulamanın kendi kaynaklarından gelir.
 class YonetimDegerlendirmesiEkran extends StatefulWidget {
-  const YonetimDegerlendirmesiEkran({super.key, required this.veri});
+  const YonetimDegerlendirmesiEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<YonetimDegerlendirmesiEkran> createState() => _YonetimDegerlendirmesiEkranState();
@@ -138,16 +140,8 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
   Widget build(BuildContext context) => DefaultTabController(
         length: 4,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Yönetim Değerlendirmesi'),
-            bottom: const TabBar(isScrollable: true, tabs: [
-              Tab(text: 'Mevcut durum'),
-              Tab(text: 'Sapmalar'),
-              Tab(text: 'Kaldıraçlar'),
-              Tab(text: 'Kararlar'),
-            ]),
-          ),
-          body: FutureBuilder<CiftlikRaporu?>(
+          appBar: widget.gomulu ? null : AppBar(title: const Text('Yönetim Değerlendirmesi'), bottom: _sekmeler),
+          body: _sar(FutureBuilder<CiftlikRaporu?>(
             future: _muhasebe,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
@@ -180,9 +174,18 @@ class _YonetimDegerlendirmesiEkranState extends State<YonetimDegerlendirmesiEkra
                 ),
               ]);
             },
-          ),
+          )),
         ),
       );
+
+  static const _sekmeler = TabBar(isScrollable: true, tabs: [
+    Tab(text: 'Mevcut durum'),
+    Tab(text: 'Sapmalar'),
+    Tab(text: 'Kaldıraçlar'),
+    Tab(text: 'Kararlar'),
+  ]);
+
+  Widget _sar(Widget g) => widget.gomulu ? gomuluSekmeler(sekmeler: _sekmeler, govde: g) : g;
 }
 
 /// Kararın göstergesinin son kesin aydaki değeri (karar ayından sonraki aylar arasında en yenisi).

@@ -12,17 +12,14 @@ import 'esk.dart';
 import 'gecmis.dart';
 import 'genel_soru.dart';
 import 'veri_kalitesi.dart';
-import 'yonetim_degerlendirmesi.dart';
-import 'yonetim_ozeti.dart';
 import 'bildirimler.dart';
 import 'birlesik_panel.dart';
 import '../servis/birlesik_panel_servisi.dart';
 import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
-import 'kritik.dart';
 import 'gelisim.dart';
-import 'strateji.dart';
+import 'kokpit.dart';
 import 'gunce.dart';
 import 'kaynak_merkezi.dart';
 import 'kilit.dart';
@@ -61,17 +58,11 @@ class AsistanEkran extends StatelessWidget {
           if (sahip)
             MenuIkonu('Birleşik Panel', Icons.dashboard_outlined, const Color(0xFF0C447C), () => ac(BirlesikPanelEkran(veri: veri)),
                 rozet: () => PanelDegisiklikServisi.ben.gorulmemis > 0 ? '${PanelDegisiklikServisi.ben.gorulmemis}' : null),
-          MenuIkonu('Yönetim Özeti', Icons.bar_chart_rounded, const Color(0xFF0F6E56), () => ac(YonetimOzetiEkran(veri: veri))),
-          if (sahip)
-            MenuIkonu('Yönetim Değerlendirmesi', Icons.account_tree_outlined, const Color(0xFF0F6E56),
-                () => ac(YonetimDegerlendirmesiEkran(veri: veri))),
-          if (sahip) MenuIkonu('Kritik Göstergeler', Icons.track_changes, const Color(0xFFA32D2D), () => ac(KritikEkran(veri: veri))),
+          MenuIkonu(sahip ? 'Yönetim Kokpiti' : 'Yönetim Özeti', Icons.speed_outlined, const Color(0xFF0F6E56),
+              () => ac(KokpitEkran(veri: veri, sahip: sahip))),
           if (sahip)
             MenuIkonu('Yönetici Gelişimi', Icons.explore_outlined, const Color(0xFF534AB7),
                 () => ac(KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
-          if (sahip)
-            MenuIkonu('Strateji ve Sunum', Icons.flag_outlined, const Color(0xFF854F0B),
-                () => ac(KilitKapisi(baslik: 'Strateji ve Sunum', child: StratejiEkran(veri: veri)))),
           if (sahip)
             MenuIkonu('Bildirimler', Icons.notifications_none, const Color(0xFF185FA5), () => ac(BildirimlerEkran(veri: veri)),
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
@@ -85,7 +76,6 @@ class AsistanEkran extends StatelessWidget {
         GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
-          if (sahip) MenuIkonu('Bütçe ve Hedef', Icons.flag_outlined, const Color(0xFF854F0B), () => ac(const ButceEkran())),
         ]),
         GrupKarti(baslik: 'Ziraat', ikon: Icons.grass_outlined, palet: GrupPaleti.cimen, ogeler: [
           MenuIkonu('Ürün Takibi', Icons.insights_outlined, const Color(0xFF3B6D11), () => ac(UretimKarlilikEkran(veri: veri))),

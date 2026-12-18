@@ -3,14 +3,16 @@ import 'package:flutter/material.dart';
 import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import 'bilesenler.dart';
 import '../veri/kritik.dart';
 import '../veri/model.dart';
 
 /// Kritik Göstergeler: teknik göstergelerin ayrı ayrı takibi, kayıtların çapraz kontrolü ve
 /// süreç düzeltmeleri. Yalnızca uygulama sahibine özeldir; paylaşılmaz ve gönderilmez.
 class KritikEkran extends StatefulWidget {
-  const KritikEkran({super.key, required this.veri});
+  const KritikEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<KritikEkran> createState() => _KritikEkranState();
@@ -21,11 +23,14 @@ class _KritikEkranState extends State<KritikEkran> {
   Widget build(BuildContext context) => DefaultTabController(
         length: 3,
         child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Kritik Göstergeler'),
-            bottom: const TabBar(tabs: [Tab(text: 'Göstergeler'), Tab(text: 'Çapraz kontrol'), Tab(text: 'Düzeltmeler')]),
-          ),
-          body: ListenableBuilder(
+          appBar: widget.gomulu ? null : AppBar(title: const Text('Kritik Göstergeler'), bottom: _sekmeler),
+          body: widget.gomulu ? gomuluSekmeler(sekmeler: _sekmeler, govde: _govde()) : _govde(),
+        ),
+      );
+
+  static const _sekmeler = TabBar(tabs: [Tab(text: 'Göstergeler'), Tab(text: 'Çapraz kontrol'), Tab(text: 'Düzeltmeler')]);
+
+  Widget _govde() => ListenableBuilder(
             listenable: VeriDeposu.ben,
             builder: (context, _) => FutureBuilder<({KritikSonuc sonuc, DateTime zaman})>(
               // Yönetici Gelişimi ile aynı hesap: ikisi her zaman aynı sonucu gösterir.
@@ -41,9 +46,7 @@ class _KritikEkranState extends State<KritikEkran> {
                 ]);
               },
             ),
-          ),
-        ),
-      );
+          );
 }
 
 (Color, Color, String) _renk(KDurum d) => switch (d) {

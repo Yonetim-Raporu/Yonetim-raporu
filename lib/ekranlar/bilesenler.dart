@@ -792,3 +792,9 @@ class _MenuIkonuGorunum extends StatelessWidget {
     );
   }
 }
+
+/// Başka bir ekranın içinde (ör. Yönetim Kokpiti) gösterilen sekmeli ekranlarda sekme çubuğu gövdenin üstüne alınır.
+Widget gomuluSekmeler({required PreferredSizeWidget sekmeler, required Widget govde}) => Column(children: [
+      Material(color: Renk.ana, child: sekmeler),
+      Expanded(child: govde),
+    ]);

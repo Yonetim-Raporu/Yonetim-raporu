@@ -36,8 +36,9 @@ Color _renk(double v) => v >= 0 ? Renk.yesil : Renk.kirmizi;
 /// Asistan › Yönetim Özeti: piramidin tepesi. Konsolide net sonuç (iki değerleme), kollar,
 /// alarmlar, verimlilik karnesi, sapmalar ve veri kalitesi tek ekranda.
 class YonetimOzetiEkran extends StatefulWidget {
-  const YonetimOzetiEkran({super.key, required this.veri});
+  const YonetimOzetiEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<YonetimOzetiEkran> createState() => _YonetimOzetiEkranState();
@@ -49,7 +50,7 @@ class _YonetimOzetiEkranState extends State<YonetimOzetiEkran> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Yönetim Özeti'), actions: const [TabloGuncelleButonu()]),
+        appBar: widget.gomulu ? null : AppBar(title: const Text('Yönetim Özeti'), actions: const [TabloGuncelleButonu()]),
         body: ListenableBuilder(
           listenable: Listenable.merge([VeriDeposu.ben, BildirimServisi.ben]),
           builder: (context, _) => FutureBuilder<CiftlikRaporu?>(

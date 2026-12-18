@@ -8,10 +8,13 @@ import '../tema.dart';
 /// İlk açılışta PIN oluşturulur; sonraki açılışlarda sorulur. Bu, omuz üstünden
 /// bakışa karşı yerel bir kilittir; cihaz kilidi yerine geçmez.
 class KilitKapisi extends StatefulWidget {
-  const KilitKapisi({super.key, required this.baslik, required this.child});
+  const KilitKapisi({super.key, required this.baslik, required this.child, this.gomulu = false});
 
   final String baslik;
   final Widget child;
+
+  /// Başka bir ekranın içinde gösterilir (kendi başlık çubuğu olmadan).
+  final bool gomulu;
 
   /// Testlerde kilit atlanır.
   @visibleForTesting
@@ -95,7 +98,7 @@ class _KilitKapisiState extends State<KilitKapisi> {
     if (_acik) return widget.child;
     final ilk = _kayitliPin == null;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.baslik)),
+      appBar: widget.gomulu ? null : AppBar(title: Text(widget.baslik)),
       body: _yukleniyor
           ? const Center(child: CircularProgressIndicator())
           : ListView(
