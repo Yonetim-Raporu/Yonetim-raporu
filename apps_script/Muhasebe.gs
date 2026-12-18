@@ -534,11 +534,17 @@ function crSenaryo_(g, n) {
       : ac(aylar[0]) + '–' + ac(aylar[aylar.length - 1]) + ' sütunları (' + CR_AY_ADLARI_[aylar[0] - 1] + '–' + CR_AY_ADLARI_[aylar[aylar.length - 1] - 1] + ' ' + (yil % 100) + ')';
     return '“' + sayfa + '” sayfası · “' + satir + '” satırı · ' + s;
   }
+  function d602(s, y) {
+    var k = Object.keys(g[s] || {}).filter(function (a) { return /^602\b/.test(a); })[0];
+    return k ? ham(s, k, y) : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  }
   function donem(s, y, m) {
     var l = [];
     for (var i = 0; i < m; i++) {
       var o = { ay_no: i + 1 };
       KAL.forEach(function (k) { o[k + '|1'] = Math.round(seri(s, k, y)[i]); o[k + '|2'] = Math.round(seri(s + ' 2', k, y)[i]); });
+      // 602-Diğer gelirler (destek, sigorta vb.): SAP satış raporunda yer almaz; panel karşılaştırmasında net satıştan düşülür (18.12.2026).
+      o['Diğer gelirler (602)|1'] = Math.round(d602(s, y)[i]); o['Diğer gelirler (602)|2'] = Math.round(d602(s + ' 2', y)[i]);
       l.push(o);
     }
     return { ay_sayisi: m, aylik: l };

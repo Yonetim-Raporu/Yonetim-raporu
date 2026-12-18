@@ -155,8 +155,8 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
     return 'SAP satış raporu fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı ya da alacak belgesi ayrı ayda kaydedilmiş olabilir.';
   }
   if (gosterge == 'Toplam gelir') {
-    return 'Gelir tablosu 602-Diğer gelirleri (destek, sigorta vb.) ve grup içi satışları da içerir; Mali Raporlar '
-        'yalnızca kesilen satış faturalarını. Fatura ile muhasebe kaydı farklı aylara düşmüş olabilir.';
+    return 'Gelir tablosundaki 602-Diğer gelirler (destek, sigorta vb.) karşılaştırmada net satıştan düşülür; kalan fark '
+        'grup içi satışlardan ya da fatura ile muhasebe kaydının farklı aylara düşmesinden kaynaklanabilir.';
   }
   if (gosterge == rasyonaTabiHayvan) {
     return 'Rasyon yalnızca rasyonla beslenen grupları sayar; sütle beslenen buzağılar, revirdeki ve ayrı grubu olmayan '
@@ -684,6 +684,8 @@ List<PanelDegeri> degerlemeDegerleri(Senaryo? s) {
 
 /// Toplam gelir: Çiftlik Raporları gelir tablosu (net satışlar, maliyet bazlı) ile Mali Raporlar gelir dökümü
 /// (kesilen satış faturaları) çiftlik × ay. Birim toplamı satırı (kBirimToplami) ESK-Taşağıl hariçtir.
+const diger602 = 'Diğer gelirler (602)';
+
 List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
   final l = <PanelDegeri>[];
   PanelDegeri d(String c, int y, int a, String k, double v, String not) => PanelDegeri(
@@ -694,7 +696,17 @@ List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
     for (final dn in c.donemler.values) {
       yillar.add(dn.yil);
       for (final a in dn.doluAylar) {
-        l.add(d(cf, dn.yil, a, Bolum.ciftlikSonuclari.ad, dn.ay(a, 'Net satışlar', 1), 'Gelir tablosu net satışlar (maliyet bazlı)'));
+        // 602-Diğer gelirler (destek, sigorta vb.) SAP satış raporunda yer almaz: karşılaştırmada net satıştan düşülür,
+        // tutarı bilgi olarak gösterilir (18.12.2026 kararı). Eski veride 602 satırı yoksa net satış olduğu gibi alınır.
+        final varMi = dn.aylar[a - 1].containsKey('$diger602|1');
+        final d602 = dn.ay(a, diger602, 1);
+        l.add(d(cf, dn.yil, a, Bolum.ciftlikSonuclari.ad, dn.ay(a, 'Net satışlar', 1) - d602,
+            varMi ? 'Gelir tablosu net satışlar − 602 Diğer gelirler (maliyet bazlı)' : 'Gelir tablosu net satışlar (maliyet bazlı)'));
+        if (d602 != 0) {
+          l.add(PanelDegeri(alan: PanelAlani.mali, gosterge: 'Toplam gelir', birim: '₺', ciftlik: cf, yil: dn.yil, ay: a,
+              kaynak: '${Bolum.ciftlikSonuclari.ad} · 602 Diğer gelirler', deger: d602, tolerans: 0.01, karsilastirmaDisi: true,
+              not: 'Destek, sigorta vb. fatura dışı gelirler (bilgi; karşılaştırmaya girmez)'));
+        }
       }
     }
   }
