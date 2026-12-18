@@ -469,5 +469,14 @@ void main() {
     expect(j['tutarsiz'], 1);
     expect(j['karsilastirilan'], 1);
     expect((j['satirlar'] as List).single['donem'], 'Kasım 2026');
+    final dj = jsonDecode(panelTutarsizJson(BirlesikPanel(const [], denge: const [
+      DengeSatiri(tur: 'Sürü dengesi', ciftlik: 'Şekersüt', yil: 2026, ay: 11, kaynak: 'SAP', birim: 'baş',
+          acilis: 1750, hareketler: [('Tüketim', -6)], kapanis: 1844),
+      DengeSatiri(tur: 'Sürü dengesi', ciftlik: 'Pan-Gev', yil: 2026, ay: 11, kaynak: 'SAP', birim: 'baş',
+          acilis: 300, hareketler: [('Doğum', 5)], kapanis: 305),
+    ]))) as Map;
+    final d = (dj['denge'] as List).single as Map;
+    expect(d['ciftlik'], 'Şekersüt');
+    expect(d['fark'], 100);
   });
 }
