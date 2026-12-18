@@ -193,7 +193,8 @@ function maliUretCekirdek_(gider, gelir, linkGider, linkGelir, bugun) {
   var bg = gelir[0].map(maliS_);
   function kol2() { for (var a = 0; a < arguments.length; a++) { var i = bg.indexOf(arguments[a]); if (i >= 0) return i; } throw new Error('Sütun bulunamadı: ' + Array.prototype.join.call(arguments, ', ')); }
   var cl = { org: kol2('Satış organizasyonu'), tarih: kol2('Faturalama tarihi'), musteri: kol2('Ad 1'), ia: kol2('İş alanı'), mlz: kol2('Malzeme  tnm', 'Malzeme tnm'),
-    mkt: kol2('Faturalanan miktar'), brm: kol2('Satış ölçü birimi'), net: kol2('Matrah'), brut: kol2('KDV dahil tutar(TRY)') };
+    mkt: kol2('Faturalanan miktar'), brm: kol2('Satış ölçü birimi'), net: kol2('Matrah'), brut: kol2('KDV dahil tutar(TRY)'),
+    tur: bg.indexOf('Faturalama türü') };
   var L = {}, nl = 0, iade = [0, 0];
   for (var h = 1; h < gelir.length; h++) {
     var rl = gelir[h];
@@ -206,7 +207,10 @@ function maliUretCekirdek_(gider, gelir, linkGider, linkGelir, bugun) {
     var kl = [tl.getFullYear(), tl.getMonth() + 1, MALI_URETIM_YERI_[maliS_(rl[cl.ia])] || 'Diğer birim', maliGelirUrun_(rl[cl.mlz]), maliHesapG_(rl[cl.musteri]),
       maliUst_(rl[cl.brm]), tl.getDate()];
     var kls = JSON.stringify(kl), w = L[kls] || (L[kls] = { k: kl, v: [0, 0, 0] });
-    w.v[0] += maliSayi_(rl[cl.mkt]) || 0; w.v[1] += net; w.v[2] += maliSayi_(rl[cl.brut]) || 0;
+    // Borç / alacak dekontlarının (ZL2 fiyat farkı, ZG2 alacak belgesi) miktarı teslim edilmiş malı tekrar taşır;
+    // miktara yalnızca asıl faturalar eklenir, tutar hepsinden alınır (18.12.2026: süt satışı SAP satış raporundan).
+    var dekont = cl.tur >= 0 && /^Z[LG]\d/i.test(maliS_(rl[cl.tur]));
+    w.v[0] += dekont ? 0 : (maliSayi_(rl[cl.mkt]) || 0); w.v[1] += net; w.v[2] += maliSayi_(rl[cl.brut]) || 0;
   }
   function r2(x, d) { var p = Math.pow(10, d); return Math.round(x * p) / p; }
   var gList = Object.keys(G).map(function (k) { return G[k]; }).sort(function (a, b) { return maliKarsilastir_(a.k, b.k); });
@@ -215,7 +219,7 @@ function maliUretCekirdek_(gider, gelir, linkGider, linkGelir, bugun) {
   gList.concat(lList).forEach(function (x) { aylar[x.k[0] * 100 + x.k[1]] = true; });
   var ak = Object.keys(aylar).map(Number).sort(function (a, b) { return a - b; });
   var gg = {
-    surum: 2, donem: ak.length ? MALI_AY_[ak[0] % 100 - 1] + '–' + MALI_AY_[ak[ak.length - 1] % 100 - 1] + ' ' + Math.floor(ak[ak.length - 1] / 100) : '',
+    surum: cl.tur >= 0 ? 3 : 2, donem: ak.length ? MALI_AY_[ak[0] % 100 - 1] + '–' + MALI_AY_[ak[ak.length - 1] % 100 - 1] + ' ' + Math.floor(ak[ak.length - 1] / 100) : '',
     kdv: 'hariç', kaynakGider: 'aylık gider tablosu', kaynakGelir: 'aylık gelir satış tablosu', linkGider: linkGider, linkGelir: linkGelir,
     satirGider: ng, satirGelir: nl, iadeAdet: iade[0], iadeTutar: r2(iade[1], 2),
     gider: gList.map(function (x) { return [x.k[0], x.k[1], x.k[2], x.k[3], x.k[4], r2(x.v[0], 2), r2(x.v[1], 2), x.k[5]]; }),

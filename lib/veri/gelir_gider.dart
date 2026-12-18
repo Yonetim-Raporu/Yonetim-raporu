@@ -78,8 +78,11 @@ class GelirGider {
     this.iadeTutar = 0,
     this.gider = const [],
     this.gelir = const [],
+    this.teslimMiktari = false,
   });
 
+  /// Gelir miktarı yalnızca asıl faturalardan (fiyat farkı ve alacak dekontlarının miktarı hariç; sunucu sürüm 3).
+  final bool teslimMiktari;
   final String donem, kaynakGider, kaynakGelir, linkGider, linkGelir;
   final int satirGider, satirGelir, iadeAdet;
   final double iadeTutar;
@@ -87,6 +90,18 @@ class GelirGider {
   final List<GelirSatiri> gelir;
 
   bool get bos => gider.isEmpty && gelir.isEmpty;
+
+  /// Çiğ süt satışı (SAP satış raporu): çiftlik × ay → (tutar, litre). Tutar fiyat farkı ve alacak belgeleri dahil (KDV hariç);
+  /// litre yalnızca teslim faturaları, ve yalnızca [teslimMiktari] ise anlamlıdır.
+  Map<(String, int, int), (double, double)> sutAylari() {
+    final m = <(String, int, int), (double, double)>{};
+    for (final g in gelir) {
+      if (g.urun != 'Çiğ süt') continue;
+      final o = m[(g.ciftlik, g.yil, g.ay)] ?? (0, 0);
+      m[(g.ciftlik, g.yil, g.ay)] = (o.$1 + g.net, o.$2 + g.miktar);
+    }
+    return m;
+  }
 
   /// Satırlarda gün bilgisi var mı (günlük / haftalık görünüm için).
   bool get gunVar => gider.any((x) => x.gun > 0) || gelir.any((x) => x.gun > 0);
@@ -116,6 +131,7 @@ class GelirGider {
       iadeTutar: _d(j['iadeTutar']),
       gider: l('gider', GiderSatiri.oku),
       gelir: l('gelir', GelirSatiri.oku),
+      teslimMiktari: j['surum'] is num && (j['surum'] as num) >= 3,
     );
   }
 

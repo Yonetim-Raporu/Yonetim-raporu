@@ -11,7 +11,6 @@ import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
 import 'package:yonetim_raporu/veri/gelir_gider.dart';
-import 'package:yonetim_raporu/veri/satis_fatura.dart';
 import 'package:yonetim_raporu/veri/senaryo.dart';
 import 'package:yonetim_raporu/veri/uretim_karlilik.dart';
 
@@ -145,23 +144,32 @@ void main() {
     expect(bugday.tutarsiz, isFalse);
   });
 
-  test('Süt satışı: faturanın ara toplamı okunur ve muhasebe ile karşılaştırılır', () {
-    final a = SutSatisAy.json({'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 10, 'litre': 97670, 'tutar': 3026520, 'kesin': true});
-    expect(a.tutar, 3026520);
-    final l = sutSatisDegerleri(fatura: SutSatisFaturalari([a]));
-    expect(l.where((d) => d.gosterge == 'Süt satış geliri').single.deger, 3026520);
-    expect(l.where((d) => d.gosterge == 'Süt satışı').single.alan, PanelAlani.hayvancilik);
-    // Fiyat: faturalar (teslim + fiyat farkı) ile Maliyet Takip karşılaştırılır; muhasebe fiyatı yalnızca bilgi.
-    final e = SutSatisAy.json({'ciftlik': 'Şekersüt', 'yil': 2026, 'ay': 9, 'litre': 100, 'bazFiyat': 28.2, 'farkFiyat': 1.55, 'fiyat': 29.75, 'kesin': true});
+  test('Süt satışı SAP satış raporundan: net tutar, teslim litresi, fiyat; Maliyet Takip ile karşılaştırılır', () {
+    GelirSatiri g(String c, int ay, double l, double t) => GelirSatiri(2026, ay, c, 'Çiğ süt', 'x', 'L', l, t, 0);
+    final gg = GelirGider(teslimMiktari: true, gelir: [
+      g('Şekersüt', 11, 298084, 9240604), g('Şekersüt', 11, 0, 1788504), g('Şekersüt', 11, 0, -852394.5),
+      g('Pan-Gev', 11, 84731, 2626661), g('Pan-Gev', 11, 0, 508386),
+      g('Şekersüt', 9, 325992, 9192974.4), g('Şekersüt', 9, 0, -342319.8), g('Şekersüt', 9, 0, 505287.6),
+    ]);
+    final l = sutSatisDegerleri(gg: gg);
+    double v(String gs, String c, int ay) => l.where((d) => d.gosterge == gs && d.ciftlik == c && d.ay == ay).single.deger;
+    expect(v('Süt satış geliri', 'Şekersüt', 11), closeTo(10176713.5, 0.01));
+    expect(v('Süt satışı', 'Şekersüt', 11), 298084);
+    expect(v(sutSatisFiyati, 'Şekersüt', 11), closeTo(34.14, 0.005));
+    expect(v(sutSatisFiyati, 'Pan-Gev', 11), closeTo(37.00, 0.005));
+    // Eski veri (dekont miktarı litreyi şişirir): litre ve fiyat alınmaz, tutar alınır.
+    final eski = sutSatisDegerleri(gg: GelirGider(gelir: gg.gelir));
+    expect(eski.map((d) => d.gosterge).toSet(), {'Süt satış geliri'});
+    // Eylül: SAP 28,70 = muhasebe; Maliyet Takip 29,75 alacak belgesini düşmüyor.
     final m = OrtakVeriMerkezi([
       Olgu(G.sutFiyat, 'Şekersüt', 2026, 9, 28.70, Bolum.ciftlikSonuclari),
       Olgu(G.sutFiyat, 'Şekersüt', 2026, 9, 29.75, Bolum.maliyetTakip),
     ]);
-    final p = BirlesikPanel(sutFiyatiDuzenle([...merkezDegerleri(m), ...sutSatisDegerleri(fatura: SutSatisFaturalari([e]))]));
-    final f = p.satirlar.firstWhere((s) => s.gosterge == sutSatisFiyati);
+    final p = BirlesikPanel([...merkezDegerleri(m), ...l]);
+    final f = p.satirlar.firstWhere((s) => s.gosterge == sutSatisFiyati && s.ciftlik == 'Şekersüt' && s.ay == 9);
     expect(f.degerler.length, 3);
-    expect(f.tutarsiz, isFalse);
-    expect(f.degerler.firstWhere((d) => d.kaynak == 'Satış faturaları').not, contains('fiyat farkı'));
+    expect(f.tutarsiz, isTrue);
+    expect(f.olasiNeden, contains('alacak belgelerini'));
   });
 
   test('Sürü dengesi: ay başı + girenler − çıkanlar = ay sonu; ay geçişi ve eksik ay başı', () {

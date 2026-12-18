@@ -147,8 +147,12 @@ String panelOlasiNeden(String gosterge, String kalem, List<String> kaynaklar) {
   if (gosterge == 'Üretim' && kalem == 'Şeker pancarı' && kaynaklar.contains('Kantar kayıtları')) {
     return 'Kantar kayıtları brüt teslim tonajıdır; Tarımsal Faaliyet dosyası fabrika firesi düşülmüş net tonaj olabilir.';
   }
-  if (gosterge == 'Süt satış geliri' && kaynaklar.contains('Satış faturaları')) {
-    return 'Satış faturaları fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı faturaları ayrı ayda kaydedilmiş olabilir.';
+  if (gosterge == sutSatisFiyati && kaynaklar.contains(Bolum.maliyetTakip.ad)) {
+    return 'Maliyet Takip fiyatı SAP\'deki alacak belgelerini (süt satışından düşülen tutarlar) içermiyor olabilir.';
+  }
+  if ((gosterge == 'Süt satış geliri' || gosterge == sutSatisFiyati) && kaynaklar.contains('Mali Raporlar gelir dökümü') &&
+      kaynaklar.contains(Bolum.ciftlikSonuclari.ad)) {
+    return 'SAP satış raporu fatura tarihine, muhasebe ise kayıt dönemine göre toplanır; fiyat farkı ya da alacak belgesi ayrı ayda kaydedilmiş olabilir.';
   }
   if (gosterge == 'Toplam gelir') {
     return 'Gelir tablosu 602-Diğer gelirleri (destek, sigorta vb.) ve grup içi satışları da içerir; Mali Raporlar '
@@ -484,26 +488,11 @@ List<PanelDegeri> rasyonSapDegerleri({RasyonSap? sap, List<RsOzet> tuketimler = 
 
 const sutSatisFiyati = 'Süt satış fiyatı';
 
-/// Süt satış fiyatı (17.12.2026 kararı): fiyat, fiyat farkı faturalarıyla sonradan güncellenir. Satış faturası olan
-/// aylarda karşılaştırma faturalar (teslim + fiyat farkı) ile Maliyet Takip arasında yapılır; muhasebe (Çiftlik
-/// Sonuçları) fiyatı, fiyat farkı farklı aya kaydedilebildiğinden yalnızca bilgi olarak gösterilir.
-List<PanelDegeri> sutFiyatiDuzenle(List<PanelDegeri> l) {
-  final faturali = {for (final d in l) if (d.gosterge == sutSatisFiyati && d.kaynak == 'Satış faturaları') d.anahtar};
-  return [
-    for (final d in l)
-      if (d.gosterge == sutSatisFiyati && d.kaynak == Bolum.ciftlikSonuclari.ad && faturali.contains(d.anahtar))
-        PanelDegeri(alan: d.alan, gosterge: d.gosterge, birim: d.birim, ciftlik: d.ciftlik, yil: d.yil, ay: d.ay, kaynak: d.kaynak,
-            deger: d.deger, kalem: d.kalem, tolerans: d.tolerans, ondalik: d.ondalik, karsilastirmaDisi: true,
-            not: 'Muhasebe kaydı (bilgi): fiyat farkı faturası farklı aya kaydedilmiş olabilir')
-      else
-        d
-  ];
-}
-
-/// Süt satışı: Çiftlik Sonuçları (muhasebe), satış faturaları ve Mali Raporlar gelir dökümü.
-/// Mali Raporlar dökümündeki süt miktarı alınmaz: fiyat farkı faturası satırları aynı litreyi bir kez daha taşıdığı
-/// için miktar şişkin görünür (tutar doğrudur).
-List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? fatura, GelirGider? gg}) {
+/// Süt satışı (18.12.2026 kararı): SAP satış raporu (Mali Raporlar gelir dökümü) ana kaynaktır; ÇİFTLİKLER SATIŞ › SÜT
+/// SATIŞI e-faturaları güncel tutulmadığından kullanılmaz. Tutar: teslim faturaları + fiyat farkı − alacak belgeleri
+/// (KDV hariç); litre: yalnızca teslim faturaları (sunucu sürüm 3; eski veride dekont miktarı litreyi şişirdiğinden
+/// litre ve fiyat alınmaz); fiyat = tutar / litre. Çiftlik Sonuçları (muhasebe) ile karşılaştırılır.
+List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, GelirGider? gg}) {
   final l = <PanelDegeri>[];
   PanelDegeri d(String g, String birim, String c, int y, int a, String k, double v, String not) => PanelDegeri(
       alan: g == 'Süt satış geliri' ? PanelAlani.mali : PanelAlani.hayvancilik,
@@ -522,25 +511,18 @@ List<PanelDegeri> sutSatisDegerleri({CiftlikRaporu? rapor, SutSatisFaturalari? f
     if (b.satisMiktar > 0) l.add(d('Süt satışı', 'L', c, b.yil, b.ayNo, Bolum.ciftlikSonuclari.ad, b.satisMiktar, 'Satılan mamul maliyeti satış miktarı'));
     if (b.satisTl > 0) l.add(d('Süt satış geliri', '₺', c, b.yil, b.ayNo, Bolum.ciftlikSonuclari.ad, b.satisTl, 'Gelir tablosu'));
   }
-  for (final a in fatura?.aylar ?? const <SutSatisAy>[]) {
-    final c = koordinasyonCiftligi(a.ciftlik);
+  const k = 'Mali Raporlar gelir dökümü';
+  for (final e in (gg?.sutAylari() ?? const {}).entries) {
+    final (ad, y, a) = e.key;
+    final (tutar, litre) = e.value;
+    final c = koordinasyonCiftligi(ad);
     if (c == null) continue;
-    final not = a.kesin ? 'Ayın bütün teslim faturaları' : 'Ay içindeki faturalar (eksik gün olabilir)';
-    if (a.litre > 0) l.add(d('Süt satışı', 'L', c, a.yil, a.ay, 'Satış faturaları', a.litre, not));
-    if ((a.tutar ?? 0) > 0) l.add(d('Süt satış geliri', '₺', c, a.yil, a.ay, 'Satış faturaları', a.tutar!, not));
-    // Fiyat: teslim faturaları + o ayın fiyat farkı faturaları (fiyat sonradan güncellenir).
-    if (a.fiyat case final f? when f > 0) {
-      l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: sutSatisFiyati, birim: '₺/L', ciftlik: c, yil: a.yil, ay: a.ay,
-          kaynak: 'Satış faturaları', deger: f, tolerans: 0.03, ondalik: 2,
-          not: 'Teslim ${sayi(a.bazFiyat, ondalik: 2)} ₺ + fiyat farkı ${sayi(a.farkFiyat, ondalik: 2)} ₺${a.kesin ? '' : ' (eksik gün olabilir)'}'));
+    if (tutar != 0) l.add(d('Süt satış geliri', '₺', c, y, a, k, tutar, 'SAP satış raporu (KDV hariç; fiyat farkı ve alacak belgeleri dahil)'));
+    if (gg!.teslimMiktari && litre > 0) {
+      l.add(d('Süt satışı', 'L', c, y, a, k, litre, 'SAP satış raporu: teslim faturaları'));
+      l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: sutSatisFiyati, birim: '₺/L', ciftlik: c, yil: y, ay: a, kaynak: k,
+          deger: tutar / litre, tolerans: 0.03, ondalik: 2, not: 'SAP satış raporu: net tutar / teslim litresi'));
     }
-  }
-  for (final g in gg?.gelir ?? const <GelirSatiri>[]) {
-    final u = _katla(g.urun);
-    if (!u.contains('sut')) continue;
-    final c = koordinasyonCiftligi(g.ciftlik);
-    if (c == null || g.net == 0) continue;
-    l.add(d('Süt satış geliri', '₺', c, g.yil, g.ay, 'Mali Raporlar gelir dökümü', g.net, 'SAP gelir dökümü (KDV hariç)'));
   }
   return l;
 }
