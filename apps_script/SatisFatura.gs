@@ -17,7 +17,7 @@ var SF_YIL_KLASOR_ = '1HUbmo58hdTfMsP8zU130pDcEFmC6W2I2';   // ÇİFTLİKLER SAT
 var SF_KAYIT_ = 'satis_fatura_kayit.json';                    // dosya kimliği → ayrıştırılmış fatura (metin yok)
 var SF_SONUC_ = 'satis_fatura.json';                          // uygulamanın okuduğu aylık özet
 var SF_PARTI_ = 40;                                           // bir çalışmada en çok okunacak yeni PDF
-var SF_SURUM_ = 4;                                            // okuyucu sürümü: hata kaydı eski sürümdense dosya yeniden denenir
+var SF_SURUM_ = 5;                                            // okuyucu sürümü: hata kaydı ya da süt dışı ürün kaydı eski sürümdense dosya yeniden okunur
 
 /** Zamanlanmış iş: yeni / değişen PDF'leri okur, aylık özeti yazar. Okunacak dosya kalırsa 1 dakika sonra devam eder. */
 function sfGuncelle_() {
@@ -25,12 +25,13 @@ function sfGuncelle_() {
   var kayit = kmJsonOku_(SF_KAYIT_, {}), dosyalar = sfPdfler_(), yeni = 0, hata = 0, kalan = 0, bas = Date.now();
   dosyalar.forEach(function (d) {
     var k = kayit[d.id];
-    if (k && k.g === d.g && (!k.hata || k.s === SF_SURUM_)) return;
+    // Süt dışı ürün kayıtları sürüm 5'te yeniden okunur (nakliye faturası ayıklaması, 18.12.2026).
+    if (k && k.g === d.g && (k.hata ? k.s === SF_SURUM_ : !k.u || k.s === SF_SURUM_)) return;
     if (yeni >= SF_PARTI_ || Date.now() - bas > 4 * 60 * 1000) { kalan++; return; }
     yeni++;
     try {
       var t = sfMetin_(d.dosya);
-      kayit[d.id] = d.urun === 'SÜT' ? { g: d.g, f: sfAyristir_(t) } : { g: d.g, u: d.urun, f: sfAyristirUrun_(t) };
+      kayit[d.id] = d.urun === 'SÜT' ? { g: d.g, f: sfAyristir_(t) } : { g: d.g, u: d.urun, s: SF_SURUM_, f: sfAyristirUrun_(t) };
     }
     catch (e) { kayit[d.id] = { g: d.g, s: SF_SURUM_, hata: String(e && e.message || e).slice(0, 200) }; hata++; }
   });
@@ -136,6 +137,8 @@ function sfAyristirUrun_(t) {
   t = String(t).replace(/\u00a0/g, ' ');
   var tm = /Fatura Tarihi:?\s*(\d{1,2})\s*[-.\/]\s*(\d{1,2})\s*[-.\/]\s*(\d{4})/i.exec(t);
   if (!tm) return { atla: true };   // e-irsaliye, banka dekontu vb.
+  // Ürün klasörüne konan nakliye (taşıma) faturası ürün satışı değildir (ör. Ekim 2026 patates: 0,60 ₺/kg nakliye faturası).
+  if (/NAKL[İI]YE|NAVLUN|TA[ŞS]IMA\s*(BEDEL|H[İI]ZMET|[ÜU]CRET)/i.test(t)) return { atla: true, nakliye: true };
   var tarih = tm[3] + '-' + ('0' + tm[2]).slice(-2) + '-' + ('0' + tm[1]).slice(-2);
   var no = (/Fatura No\s*([A-Z0-9]{10,20})/i.exec(t) || [])[1] || '';
   var ara = /Ara Toplam\s*(?:TL\s*)?([\d.]+,\d{2})/i.exec(t);
