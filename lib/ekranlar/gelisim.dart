@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../bicim.dart';
 import '../servis/kritik_servisi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
@@ -10,6 +11,7 @@ import '../veri/model.dart';
 import '../veri/ozel.dart';
 import '../veri/tarla.dart';
 import 'bilesenler.dart';
+import 'parsel_secim_haritasi.dart';
 
 /// Yönetici Gelişimi: kişisel liderlik boyutları (Durum), teknik konuların takibi (Yönlendirme), gruplara göre
 /// öz eleştiri ve kayıtlar. Yalnızca sahibine özeldir; PIN arkasındadır, paylaşılmaz ve gönderilmez.
@@ -24,6 +26,9 @@ class GelisimEkran extends StatefulWidget {
 class _GelisimEkranState extends State<GelisimEkran> {
   late Future<(OzelVeri, KritikSonuc?)> _f = _yukle();
   SahaKapsami? _saha;
+
+  /// İşletme → sınırı çizilmiş parseller (tarla kontrolünde haritadan seçim için).
+  Map<String, List<TarlaParsel>> _sahaHarita = const {};
   List<String> _gostergeler = const [];
 
   /// Tarla haritasından içinde bulunulan sezonun ekili parselleri (ekim dışı alanlar hariç).
@@ -36,6 +41,9 @@ class _GelisimEkranState extends State<GelisimEkran> {
       final s = l.where((x) => x.sezon == ad).firstOrNull;
       if (s == null) return SahaKapsami(ad, const {});
       final m = <String, List<String>>{};
+      _sahaHarita = {
+        for (final c in s.ciftlikler) c.ad: [for (final x in c.parseller) if (x.koord.length > 2) x]
+      };
       for (final c in s.ciftlikler) {
         final p = [
           for (final x in c.parseller)
@@ -69,7 +77,7 @@ class _GelisimEkranState extends State<GelisimEkran> {
       isScrollControlled: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (_) => _KayitFormu(tur: tur, saha: _saha, gostergeler: _gostergeler),
+      builder: (_) => _KayitFormu(tur: tur, saha: _saha, harita: _sahaHarita, gostergeler: _gostergeler),
     );
     if (tamam == true && mounted) {
       bildir(context, 'Kaydedildi.');
@@ -624,9 +632,10 @@ class _Kayitlar extends StatelessWidget {
 String _tarihMetin(DateTime d) => '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
 class _KayitFormu extends StatefulWidget {
-  const _KayitFormu({this.tur = 'Karar', this.saha, this.gostergeler = const []});
+  const _KayitFormu({this.tur = 'Karar', this.saha, this.harita = const {}, this.gostergeler = const []});
   final String tur;
   final SahaKapsami? saha;
+  final Map<String, List<TarlaParsel>> harita;
   final List<String> gostergeler;
   @override
   State<_KayitFormu> createState() => _KayitFormuState();
@@ -660,6 +669,14 @@ class _KayitFormuState extends State<_KayitFormu> {
   late String _ciftlik = _ciftlikler.first, _tarla = _tarimCiftlikleri.first;
   String _bolum = 'Her ikisi', _uzman = uzmanliklar.first, _paydas = paydaslar.first, _gosterge = '';
   final Set<String> _parseller = {};
+
+  /// Parsel düğmesi: ad · ürün ve alan (ör. "1. parsel · Buğday 120 da").
+  String _parselEtiketi(String ad) {
+    final p = (widget.harita[_tarla] ?? const <TarlaParsel>[]).where((x) => x.ad == ad).firstOrNull;
+    if (p == null) return ad;
+    final da = (p.beyan ?? 0) > 0 ? p.beyan! : p.urunler.fold(0.0, (t, u) => t + u.$2);
+    return '$ad · ${p.urunCinsi}${da > 0 ? ' ${sayi(da, ondalik: da % 1 == 0 ? 0 : 1)} da' : ''}';
+  }
   bool get _gb => _tur == 'Alınan geri bildirim';
   bool get _etkilesim => !(_tur == 'Karar' || _tur == 'Açık konu' || _tur == 'Üst yönetime öneri' || _tur == 'Üst yönetim talebi' || _gb);
 
@@ -792,10 +809,16 @@ class _KayitFormuState extends State<_KayitFormu> {
                           : _parseller.addAll(widget.saha!.parseller[_tarla]!)),
                       child: const Text('Tümü')),
                 ]),
+                ParselSecimHaritasi(
+                  parseller: widget.harita[_tarla] ?? const [],
+                  secilebilir: widget.saha!.parseller[_tarla]!.toSet(),
+                  secili: {..._parseller},
+                  degisti: (p) => setState(() => _parseller.contains(p) ? _parseller.remove(p) : _parseller.add(p)),
+                ),
                 Wrap(spacing: 6, runSpacing: 2, children: [
                   for (final p in widget.saha!.parseller[_tarla]!)
                     FilterChip(
-                      label: Text(p),
+                      label: Text(_parselEtiketi(p)),
                       selected: _parseller.contains(p),
                       visualDensity: VisualDensity.compact,
                       onSelected: (x) => setState(() => x ? _parseller.add(p) : _parseller.remove(p)),
