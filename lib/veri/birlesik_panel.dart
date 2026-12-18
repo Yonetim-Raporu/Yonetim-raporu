@@ -23,7 +23,6 @@ import 'model.dart' show CksParsel;
 import 'ortak_kaynaklar.dart';
 import 'rasyon.dart' show RsOzet;
 import 'rasyon_sap.dart';
-import 'faaliyet_raporu.dart';
 import 'senaryo.dart';
 import 'stok_suru.dart' show SuruHareketleri;
 import 'uretim_karlilik.dart';
@@ -214,7 +213,6 @@ const panelKaynakOnceligi = [
   'Sağlık ve Veteriner',
   'Sürü Hareketleri',
   'Sayım Tutanakları',
-  'Faaliyet raporu',
   'Maliyet Takip',
 ];
 
@@ -225,7 +223,6 @@ String panelKaynakSorumlusu(String k) {
   }
   if (k == 'Mali Raporlar gelir dökümü') return 'SAP satış raporu (Mali Raporlar klasörü)';
   if (k == yemTuketimiKaynagi) return 'aylık YEM TÜKETİMİ dosyası';
-  if (k == faaliyetKaynagi) return 'aylık faaliyet raporu';
   if (k == 'Süt kontrol dosyası') return 'süt kontrol dosyası';
   if (k == sapRasyonKaynagi) return 'SAP besi-düve yem tüketimi kaydı';
   if (k.startsWith('Tarımsal Faaliyet')) return 'Tarımsal Faaliyet dosyası';
@@ -468,7 +465,6 @@ List<PanelDegeri> suruOrtalamaDegerleri(SuruHareketleri sh) => [
 const rasyonaTabiSagmalHaric = 'Rasyona tabi hayvan (sağmal hariç)';
 const hayvanOrtalamasi = 'Hayvan sayısı (ay ortalaması)';
 const yemTuketimiKaynagi = 'Yem tüketimi dosyası';
-const faaliyetKaynagi = 'Faaliyet raporu';
 
 /// YEM TÜKETİMİ dosyası (17.12.2026 kararı): "rasyona göre tüketim" tablosundaki grup sayıları ayın ortalamasıdır ve
 /// rasyona tabi hayvanın kaynağıdır. Toplam ay ortalaması satırına, sağmal gruplar sağmal ortalaması satırına girer.
@@ -485,30 +481,6 @@ List<PanelDegeri> yemTuketimiDegerleri(List<RsOzet> tuketimler) {
       final g = gostergeTanimi(G.sagmal);
       l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g.ad, birim: g.birim, ciftlik: c, yil: t.yil, ay: t.ay,
           kaynak: yemTuketimiKaynagi, deger: t.sagmalBas, tolerans: 0.05, not: 'Sağmal (laktasyondaki) gruplar'));
-    }
-  }
-  return l;
-}
-
-/// Aylık faaliyet raporu (17.12.2026 kararı): sağılan ortalama hayvan, doğum, ölüm ve kesim (normal + zorunlu +
-/// inek-düve) çiftlik bazında kontrol kaynağıdır.
-List<PanelDegeri> faaliyetDegerleri(FaaliyetRaporu? f) {
-  final l = <PanelDegeri>[];
-  for (final a in f?.aylar ?? const <FaaliyetAyi>[]) {
-    for (final e in a.ciftlikler.entries) {
-      final c = koordinasyonCiftligi(e.key) ?? e.key, v = e.value;
-      void ekle(String anahtar, double? deger, String not) {
-        if (deger == null) return;
-        final g = gostergeTanimi(anahtar);
-        l.add(PanelDegeri(alan: PanelAlani.hayvancilik, gosterge: g.ad, birim: g.birim, ciftlik: c, yil: a.yil, ay: a.ay,
-            kaynak: faaliyetKaynagi, deger: deger, tolerans: anahtar == G.sagmal ? 0.05 : g.tolerans, ondalik: g.ondalik, not: not));
-      }
-
-      if ((v['sagilanOrt'] ?? 0) > 0) ekle(G.sagmal, v['sagilanOrt'], 'Aylık sağılan ortalama hayvan sayısı');
-      ekle(G.dogum, v['dogum'], 'Doğum ve ölümler tablosu');
-      ekle(G.olum, v['olum'], 'Doğum ve ölümler tablosu (toplam ölüm)');
-      final k = [v['kesimNormal'], v['kesimZorunlu'], v['kesimInekDuve']].whereType<double>();
-      if (k.isNotEmpty) ekle(G.kesim, k.fold<double>(0, (t, x) => t + x), 'Normal + zorunlu besi kesimi + inek-düve kesimi');
     }
   }
   return l;
