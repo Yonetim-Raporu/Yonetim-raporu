@@ -453,7 +453,7 @@ void main() {
     final s = BirlesikPanel([v(ad, 'Günlük raporlar', 302), v(ad, Bolum.suruEnvanteri.ad, 290)]).satirlar.single;
     expect(s.esas!.kaynak, Bolum.suruEnvanteri.ad);
     expect(s.farkliKaynaklar.single.kaynak, 'Günlük raporlar');
-    expect(s.neYapilmali, contains('Canlı Hayvan Güncel Özet'));
+    expect(s.neYapilmali, contains('Şube günlük raporları'));
     // Resmi kaynağı olmayan gösterge: öncelik sırası (muhasebe önce, Maliyet Takip sonra).
     final u = BirlesikPanel([v('Ürün satış miktarı', Bolum.maliyetTakip.ad, 55600), v('Ürün satış miktarı', 'Çiftlik Sonuçları', 1435600),
       v('Ürün satış miktarı', 'Mali Raporlar gelir dökümü', 1435600)]).satirlar.single;
