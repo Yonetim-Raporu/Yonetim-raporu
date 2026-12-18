@@ -2,7 +2,8 @@
 // (ör. 10 yazılan bir hücrenin 15 yapılması) cihazda saklanan son görüntüyle karşılaştırarak bildirir.
 //
 // KVKK: cihazda yalnızca gösterge, çiftlik, dönem, kaynak dosya adı ve sayısal değer saklanır; değişikliği yapan kişi
-// bilinmez ve kaydedilmez. Veri dışarıya gönderilmez.
+// bilinmez ve kaydedilmez. Tutarsızlık listesi (kişi verisi yok) uygulama veri klasörüne yazılır.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -35,6 +36,7 @@ class BirlesikPanelServisi {
     _v = v;
     final f = _kur(v, yenile).then((p) async {
       await PanelDegisiklikServisi.ben.karsilastir(p);
+      unawaited(VeriDeposu.ben.panelTutarsizKaydet(panelTutarsizJson(p)));
       return p;
     });
     _f = f;

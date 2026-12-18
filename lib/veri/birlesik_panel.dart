@@ -5,11 +5,14 @@
 /// * Hiçbir kaynak "esas" alınmaz (kullanıcı kararı). Aynı gösterge, çiftlik, dönem ve kalem için birden fazla kaynak
 ///   değer veriyorsa hepsi gösterilir; en büyük ile en küçük arasındaki fark toleransı aşarsa satır tutarsız sayılır.
 /// * Panel yalnızca okur; kaynak dosyalara ve mevcut menülere dokunmaz.
-/// * Hesaplar cihazda yapılır; veri dışarıya gönderilmez.
+/// * Hesaplar cihazda yapılır; yalnızca tutarsızlık listesi kontrol için uygulamanın kendi veri klasörüne yazılır
+///   (panel_tutarsizlik.json, 18.12.2026 kararı).
 ///
 /// KVKK: yalnızca çiftlik, dönem ve ürün bazında toplam sayı ve tutarlar alınır. Kişi adı, küpe numarası, plaka,
 /// tedarikçi, fatura numarası ve personel bilgisi alınmaz.
 library;
+
+import 'dart:convert';
 
 import 'ciftlik_rapor.dart';
 import 'denge.dart';
@@ -807,4 +810,28 @@ List<PanelDegeri> toplamGelirDegerleri({Senaryo? s, GelirGider? gg}) {
     if (c != 'Taşağıl') l.add(d(kBirimToplami, g.yil, g.ay, k, g.net, not));
   }
   return l;
+}
+
+/// Tutarsızlık listesi (sunucuya kontrol için yazılır): yalnızca gösterge, çiftlik, dönem, kaynak adı ve sayılar.
+String panelTutarsizJson(BirlesikPanel p) {
+  final t = [for (final s in p.satirlar) if (s.tutarsiz) s];
+  return jsonEncode({
+    'karsilastirilan': p.satirlar.where((s) => s.karsilastirilir).length,
+    'tutarsiz': t.length,
+    'satirlar': [
+      for (final s in t)
+        {
+          'alan': s.alan.ad,
+          'gosterge': s.gosterge,
+          'ciftlik': s.ciftlik,
+          'kalem': s.kalem,
+          'donem': s.donem,
+          'birim': s.birim,
+          'fark': double.parse((s.farkOrani * 100).toStringAsFixed(1)),
+          'degerler': [for (final d in s.degerler) {'kaynak': d.kaynak, 'deger': d.deger, 'not': d.not, 'bilgi': d.karsilastirmaDisi}],
+          'olasiNeden': s.olasiNeden,
+          'neYapilmali': s.neYapilmali,
+        },
+    ],
+  });
 }

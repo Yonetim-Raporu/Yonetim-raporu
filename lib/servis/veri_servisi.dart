@@ -816,6 +816,15 @@ class VeriDeposu extends ChangeNotifier {
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
+  /// Birleşik Panel tutarsızlık listesini sunucuya yazar (panel_tutarsizlik.json); kişi verisi içermez.
+  /// Bağlantı yoksa, paylaşım linkinde ya da testte gönderilmez; hata olursa sessizce geçilir.
+  Future<void> panelTutarsizKaydet(String liste) async {
+    if (link == null || sahteGonder != null || paylasimLinki) return;
+    try {
+      await _islem('panelKaydet', {'liste': liste});
+    } catch (_) {/* liste bir sonraki hesaplamada yeniden gönderilir */}
+  }
+
   /// Yönetim Değerlendirmesi: sapmaya bağlı kararlar (sunucuda yonetim_kararlari.json). Kişi adı yazılmaz.
   Future<List<YonetimKarari>> kararlar() async => YonetimKarari.liste((await _islem('kararListe', {}))['kararlar']);
 

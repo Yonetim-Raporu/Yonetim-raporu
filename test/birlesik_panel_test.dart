@@ -483,4 +483,13 @@ void main() {
     expect(u.farkliKaynaklar.map((d) => d.kaynak), [Bolum.maliyetTakip.ad]);
     expect(u.neYapilmali, contains('MALİYET TAKİP'));
   });
+
+  test('Tutarsızlık listesi JSON: yalnızca tutarsız satırlar', () {
+    PanelDegeri v(String k, double d) => PanelDegeri(
+        alan: PanelAlani.hayvancilik, gosterge: 'Doğum (aylık)', birim: 'baş', ciftlik: 'Pan-Gev', yil: 2026, ay: 11, kaynak: k, deger: d, tolerans: 0);
+    final j = jsonDecode(panelTutarsizJson(BirlesikPanel([v('Günlük raporlar', 17), v('Sağlık ve Veteriner', 11)]))) as Map;
+    expect(j['tutarsiz'], 1);
+    expect(j['karsilastirilan'], 1);
+    expect((j['satirlar'] as List).single['donem'], 'Kasım 2026');
+  });
 }

@@ -31,3 +31,15 @@ function kararYonet_(g) {
   }
   return { ok: false, hata: 'Bilinmeyen karar işlemi.' };
 }
+
+// Birleşik Panel tutarsızlık listesi: panel uygulamada hesaplandığından, her hesaplamada liste buraya yazılır
+// (panel_tutarsizlik.json). Yalnızca gösterge, çiftlik, dönem, kaynak adı ve sayılar; kişi verisi yoktur (18.12.2026 kararı).
+var PT_DOSYA_ = 'panel_tutarsizlik.json';
+
+function panelKaydet_(g) {
+  var o;
+  try { o = JSON.parse(String(g.liste || '')); } catch (e) { return { ok: false, hata: 'Liste okunamadı.' }; }
+  o.kayit = Utilities.formatDate(new Date(), 'Europe/Istanbul', "yyyy-MM-dd'T'HH:mm:ss");
+  kmJsonYaz_(PT_DOSYA_, o);
+  return { ok: true };
+}
