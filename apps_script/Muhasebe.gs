@@ -234,6 +234,7 @@ function ciftlikRaporHazirla() {
   Logger.log(o ? (o.dosya + ': ' + o.sayfalar.length + ' sayfa, gider ' + o.gider.length + ', besi-düve yem ' + o.yem.length +
     ', duran varlık ' + o.duranVarlik.length + ', tarım ' + o.tarim.length + ' satır; hata: ' + (o.hatalar.join(' | ') || 'yok'))
     : 'Çiftlik Raporları E-Tablosu bulunamadı.');
+  ziHazirSirala_();
 }
 
 

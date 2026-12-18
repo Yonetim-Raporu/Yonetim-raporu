@@ -310,22 +310,58 @@ function zi_ortak(e) { ziCalistir_('ortak', e); }
 function zi_piyasa(e) { ziCalistir_('piyasa', e); }
 
 /** İşi çalıştırır ve sonucunu kaydeder. Kapatılmış iş zamanlayıcıdan gelirse çalışmaz. */
+// İş zinciri (18.12.2026): işler aynı anda çalışmaz; bir iş sürerken başlayan iş sıraya alınır. Kaynak verisini değiştiren
+// bir iş bittiğinde uygulamanın okuduğu hazır veri paketi de sıraya alınır, böylece yeni veri uygulamaya gecikmeden ulaşır.
+var ZI_CALISAN_ = 'ZI_CALISAN';
+var ZI_ZINCIR_DISI_ = { hazir: 1, ozet: 1, hafta: 1, km: 1, surum: 1 };
+var ZI_AZAMI_SURE_ = 7 * 60 * 1000;   // Apps Script çalışma sınırı 6 dk; daha eski kayıt yarıda kalmış sayılır.
+
+/** İşi (yinelenmeden) "Şimdi çalıştır" sırasına ekler ve sıra tetikleyicisini kurar. */
+function ziSirayaEkle_(k, gecikme) {
+  var pr = PropertiesService.getScriptProperties();
+  var l = (pr.getProperty('ZI_KUYRUK') || '').split(',').filter(String), sade = k.replace(/^z:/, '');
+  if (l.some(function (x) { return x.replace(/^z:/, '') === sade; })) return;
+  l.push(k);
+  pr.setProperty('ZI_KUYRUK', l.join(','));
+  if (!ScriptApp.getProjectTriggers().some(function (x) { return x.getHandlerFunction() === 'ziKuyruk_'; })) {
+    ScriptApp.newTrigger('ziKuyruk_').timeBased().after(gecikme || 1000).create();
+  }
+}
+
+/** Düzenleyiciden elle çalıştırılan hazırlık işlevlerinden sonra hazır veriyi yeniler. */
+function ziHazirSirala_() { try { ziSirayaEkle_('z:hazir', 60 * 1000); } catch (e) {} }
+
 function ziCalistir_(anahtar, e, elle) {
   var is = ziBul_(anahtar);
   if (!is) return;
   var pr = PropertiesService.getScriptProperties();
   if (!elle && pr.getProperty(ZI_KAPALI_ONEK_ + anahtar) === '1') { ziEskiTemizle_(); return; }
+  // Aynı anda tek iş: başka bir iş sürüyorsa bu iş sıraya alınır (5 dakikalık özet takibi yalnızca atlanır).
+  var kilit = LockService.getScriptLock(), calisan = null;
+  if (!kilit.tryLock(20000)) { if (anahtar !== 'ozet') ziSirayaEkle_((elle ? '' : 'z:') + anahtar, 60 * 1000); return; }
+  try {
+    var c = (pr.getProperty(ZI_CALISAN_) || '').split('|');
+    if (c[0] && Date.now() - Number(c[1] || 0) < ZI_AZAMI_SURE_) calisan = c[0];
+    else pr.setProperty(ZI_CALISAN_, anahtar + '|' + Date.now());
+  } finally { kilit.releaseLock(); }
+  if (calisan) { if (anahtar !== 'ozet') ziSirayaEkle_((elle ? '' : 'z:') + anahtar, 60 * 1000); return; }
   kaynakAyarlariUygula_();
   var bas = Date.now(), durum = 'tamam', mesaj;
   try {
     mesaj = is.fn(!!elle);
-    if (mesaj === null) return;   // çalışma saati dışında
   } catch (err) {
     durum = 'hata';
     mesaj = String(err && err.message || err);
+  } finally {
+    pr.deleteProperty(ZI_CALISAN_);
   }
+  if (mesaj === null) return;   // çalışma saati dışında
   ziKayitEkle_(anahtar, { zaman: Utilities.formatDate(new Date(bas), TZ_, "yyyy-MM-dd'T'HH:mm:ss"), sure: Math.round((Date.now() - bas) / 1000),
     durum: durum, mesaj: String(mesaj || '').slice(0, 300), elle: !!elle });
+  // Zincir: kaynak verisini değiştiren iş bittiyse hazır veri sıraya alınır ("güncel / atlandı" sonuçlarında gerekmez).
+  if (durum === 'tamam' && !ZI_ZINCIR_DISI_[anahtar] && !/güncel|atland|değişmedi|değişiklik yok/i.test(String(mesaj || ''))) {
+    try { ziSirayaEkle_('z:hazir', 60 * 1000); } catch (e2) {}
+  }
   ziEskiTemizle_();
 }
 

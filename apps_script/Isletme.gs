@@ -200,6 +200,7 @@ function detayGecmisiAl() {
   var n = detayEsitle_(SpreadsheetApp.getActiveSpreadsheet(), 12, notlar);
   Logger.log(n + ' işletme-gün aktarıldı. ' + notlar.join(' / '));
   PropertiesService.getScriptProperties().setProperty('DETAY_BICIM', '2');
+  try { ziSirayaEkle_('z:suru', 60 * 1000); } catch (e) {}   // sürü envanteri yeni günlük verilerle; o da hazır veriyi sıraya alır
 }
 
 

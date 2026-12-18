@@ -351,6 +351,7 @@ function maliHazirla() {
   var r = maliUret_();
   if (!r.hata) PropertiesService.getScriptProperties().setProperty('maliUretim', maliImza_());
   Logger.log('Mali Raporlar: ' + JSON.stringify(r));
+  ziHazirSirala_();
 }
 
 /** Kaynak dosyaların (ana gider, ana gelir ve fatura yıl dosyaları) değişiklik imzası. */
