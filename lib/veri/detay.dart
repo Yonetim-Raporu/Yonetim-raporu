@@ -259,3 +259,176 @@ Map<String, Map<String, double>> hareketTablosu(
   }
   return (toplam: toplam, aciklama: parcalar.isEmpty ? 'Kayıp yok' : parcalar.join(' · '));
 }
+
+// ---------------------------------------------------------------------------
+// Şube günlük raporlarından günlük işletme özeti ve özet dosyası ile kontrol
+// ---------------------------------------------------------------------------
+
+/// Özet işletmesi → şube günlük raporu işletmesi.
+const _ozetSube = {
+  'Fethiye Şube': 'Fethiye Şube',
+  'Erentepe Şube': 'Erentepe Şube',
+  'Aslım Çiftliği Besi Danası': 'Aslım Çiftliği',
+  eskBesi: eskDetay,
+};
+
+/// Özet olay sütunları (sunucudaki OLAY_KURAL_ ile aynı sıra ve kurallar).
+final _olayKural = <(int, RegExp)>[
+  (0, RegExp(r'bug[uü]n do[gğ]an')),
+  (1, RegExp(r'kesilen (inek|d[uü]ve)|sat[ıi]lan (inek|d[uü]ve)')),
+  (2, RegExp(r'(ölen|olen) buza[gğ]|buza[gğ][ıi] [öo]l[üu]m')),
+  (3, RegExp(r'kesilen (dana|ithal|besi|erkek)')),
+  (4, RegExp(r'(ölen|olen) inek|inek [öo]l[üu]m')),
+  (5, RegExp(r'kesilen gen[cç]|sat[ıi]lan gen[cç]')),
+  (6, RegExp(r'(ölen|olen) gen[cç]|gen[cç] [öo]l[üu]m')),
+  (7, RegExp(r'at[ıi]k buza[gğ]|[öo]l[üu] do[gğ]um|yavru atma')),
+  (8, RegExp(r'(ölen|olen) (ithal|dana|besi|erkek)')),
+  (9, RegExp(r'd[ıi][sş]ardan al[ıi]nan .*besi')),
+  (10, RegExp(r'sat[ıi]lan dana|transfer')),
+];
+
+class _SubeGun {
+  _SubeGun(this.satir, this.bulunan);
+  final OzetSatir satir;
+
+  /// Raporda bulunan sayım göstergeleri: hayvan, sagilan, sut, personel.
+  final Set<String> bulunan;
+}
+
+Map<String, _SubeGun> _subeGunu(RaporVerisi v, DateTime gun) {
+  final sonuc = <String, _SubeGun>{};
+  for (final e in _ozetSube.entries) {
+    double? genelToplam, toplamHayvan, sagilan, sut, calisan;
+    var taseron = 0.0, var_ = false;
+    final olay = List<double>.filled(11, 0);
+    for (final d in v.detay) {
+      if (d.isletme != e.value || !ayniGun(d.tarih, gun)) continue;
+      var_ = true;
+      final b = kucuk(d.bolum), g = kucuk(d.gosterge);
+      if (e.key == eskBesi) {
+        if (g.startsWith('ithal besi danas')) {
+          toplamHayvan = d.deger;
+          continue;
+        }
+      } else if (g == 'genel toplam') {
+        genelToplam = d.deger;
+        continue;
+      } else if (b.startsWith('hayvan say') && g.startsWith('toplam hay')) {
+        toplamHayvan = d.deger;
+        continue;
+      }
+      if (b.startsWith('hayvan say') && g.startsWith('sag') && g.contains('hay')) {
+        sagilan = d.deger;
+        continue;
+      }
+      if ((b.startsWith('sut (') || b.startsWith('süt (')) && g == 'sagilan') {
+        sut = d.deger;
+        continue;
+      }
+      if (personelMi(d.gosterge)) {
+        if (g.contains('çalışan') || g.contains('calisan')) {
+          calisan = d.deger;
+        } else if (g.contains('taşeron') || g.contains('taseron')) {
+          taseron += d.deger;
+        }
+        continue;
+      }
+      if (g.contains('toplam')) continue;
+      for (final (i, re) in _olayKural) {
+        if (re.hasMatch(g)) {
+          olay[i] += d.deger;
+          break;
+        }
+      }
+    }
+    if (!var_) continue;
+    final hayvan = genelToplam ?? toplamHayvan;
+    sonuc[e.key] = _SubeGun(
+      OzetSatir(
+        tarih: gunu(gun),
+        isletme: e.key,
+        personel: calisan == null ? 0 : calisan - taseron,
+        taseron: taseron,
+        hayvan: hayvan ?? 0,
+        sagilan: sagilan ?? 0,
+        sut: sut ?? 0,
+        dogan: olay[0],
+        kesimSatis: olay[1],
+        buzagiOlum: olay[2],
+        kesilenDana: olay[3],
+        inekOlum: olay[4],
+        gencKesim: olay[5],
+        gencOlum: olay[6],
+        yavruAtma: olay[7],
+        olenDana: olay[8],
+        alinan: olay[9],
+        satilanDana: olay[10],
+      ),
+      {
+        if (hayvan != null) 'hayvan',
+        if (sagilan != null) 'sagilan',
+        if (sut != null) 'sut',
+        if (calisan != null) 'personel',
+      },
+    );
+  }
+  return sonuc;
+}
+
+/// Günün işletme özeti: özet dosyası (Canlı Hayvan Güncel Özet) varsa ondan,
+/// yoksa şube günlük raporlarından. Personel = çalışan − taşeron.
+CanliHayvanOzeti gunlukHayvanOzeti(RaporVerisi v, DateTime gun) {
+  final oz = canliHayvanOzeti(v, gun, gun);
+  if (oz.ozetGunu != null) return oz;
+  final s = _subeGunu(v, gun);
+  if (s.isEmpty) return oz;
+  return hayvanOzetiHesapla([for (final x in s.values) x.satir],
+      subeRaporundan: true);
+}
+
+class KaynakFarki {
+  const KaynakFarki(this.isletme, this.gosterge, this.ozet, this.sube);
+  final String isletme, gosterge;
+  final double ozet, sube;
+}
+
+/// Aynı gün için özet dosyası ile şube günlük raporu arasındaki farklar.
+/// Karşılaştırılan: hayvan, sağılan, süt, personel (özette girilmişse),
+/// doğan, kayıp, kesim/satış.
+/// İki kaynaktan biri o gün yoksa null.
+List<KaynakFarki>? ozetSubeFarklari(RaporVerisi v, DateTime gun) {
+  final oz = [for (final o in v.ozet) if (ayniGun(o.tarih, gun)) o];
+  final sube = _subeGunu(v, gun);
+  if (oz.isEmpty || sube.isEmpty) return null;
+  double kayip(OzetSatir s) =>
+      s.buzagiOlum + s.inekOlum + s.gencOlum + s.yavruAtma + s.olenDana;
+  double kesim(OzetSatir s) => s.kesimSatis + s.kesilenDana + s.gencKesim;
+  final farklar = <KaynakFarki>[];
+  for (final e in sube.entries) {
+    final o = [
+      for (final x in oz)
+        if (x.isletme == e.key ||
+            (e.key == 'Fethiye Şube' && x.isletme == 'Fethiye Şube Holstein Besi'))
+          x
+    ];
+    if (o.isEmpty) continue;
+    double t(double Function(OzetSatir) f) => o.fold(0.0, (a, x) => a + f(x));
+    final s = e.value.satir, b = e.value.bulunan;
+    final ad = e.value.satir.isletme == eskBesi ? 'ESK-Taşağıl' : e.key.split(' ').first;
+    void ekle(String g, double oz, double sb) {
+      if ((oz - sb).abs() >= 0.5) farklar.add(KaynakFarki(ad, g, oz, sb));
+    }
+
+    if (b.contains('hayvan')) ekle('Toplam hayvan', t((x) => x.hayvan), s.hayvan);
+    if (b.contains('sagilan')) ekle('Sağılan hayvan', t((x) => x.sagilan), s.sagilan);
+    if (b.contains('sut')) ekle('Süt üretimi', t((x) => x.sut), s.sut);
+    final ozPersonel = t((x) => x.personel + x.taseron);
+    if (b.contains('personel') && ozPersonel > 0) {
+      ekle('Personel (taşeron dahil)', ozPersonel, s.personel + s.taseron);
+    }
+    ekle('Doğan buzağı', t((x) => x.dogan), s.dogan);
+    ekle('Hayvan kaybı', t(kayip), kayip(s));
+    ekle('Kesim / satış', t(kesim), kesim(s));
+  }
+  return farklar;
+}

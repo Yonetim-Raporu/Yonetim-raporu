@@ -1550,7 +1550,11 @@ class CanliHayvanOzeti {
     required this.ozetGunu,
     required this.satirlar,
     required this.toplam,
+    this.subeRaporundan = false,
   });
+
+  /// Özet dosyası yokken şube günlük raporlarından kurulduysa true.
+  final bool subeRaporundan;
 
   /// Dönemdeki son özet günü; dönemde özet yoksa null.
   final DateTime? ozetGunu;
@@ -1569,8 +1573,12 @@ class CanliHayvanOzeti {
   }
 }
 
-CanliHayvanOzeti canliHayvanOzeti(RaporVerisi v, DateTime bas, DateTime son) {
-  final donem = [for (final o in v.ozet) if (_arada(o.tarih, bas, son)) o];
+CanliHayvanOzeti canliHayvanOzeti(RaporVerisi v, DateTime bas, DateTime son) =>
+    hayvanOzetiHesapla([for (final o in v.ozet) if (_arada(o.tarih, bas, son)) o]);
+
+/// Verilen özet satırlarından işletme tablosu ve toplam.
+CanliHayvanOzeti hayvanOzetiHesapla(List<OzetSatir> donem,
+    {bool subeRaporundan = false}) {
   DateTime? gun;
   for (final o in donem) {
     if (gun == null || o.tarih.isAfter(gun)) gun = o.tarih;
@@ -1649,7 +1657,11 @@ CanliHayvanOzeti canliHayvanOzeti(RaporVerisi v, DateTime bas, DateTime son) {
     olenDana: top((s) => s.olenDana, eskHaric: true),
   );
 
-  return CanliHayvanOzeti(ozetGunu: gun, satirlar: satirlar, toplam: toplam);
+  return CanliHayvanOzeti(
+      ozetGunu: gun,
+      satirlar: satirlar,
+      toplam: toplam,
+      subeRaporundan: subeRaporundan);
 }
 
 // ---------------------------------------------------------------------------
@@ -1727,9 +1739,13 @@ class Gostergeler {
       eskBesiHayvan != null || eskKesilen != null || eskGelen != null;
 }
 
-/// Tek bir günün göstergeleri.
-Gostergeler gunlukGostergeler(RaporVerisi v, DateTime d) {
-  final oz = canliHayvanOzeti(v, d, d);
+/// Tek bir günün göstergeleri. [ozet] verilirse (ör. şube raporlarından
+/// kurulmuş) işletme özeti olarak o kullanılır.
+Gostergeler gunlukGostergeler(RaporVerisi v, DateTime d,
+    {CanliHayvanOzeti? ozet}) {
+  final oz = ozet ?? canliHayvanOzeti(v, d, d);
+  // Şube raporlarında "Diğer" personel yok; personel yalnızca özetten.
+  final personelVar = oz.ozetGunu != null && !oz.subeRaporundan;
   final g = v.gunlukBul(d);
   final esk = oz.bul(eskBesi);
   final ozVar = oz.ozetGunu != null;
@@ -1744,16 +1760,16 @@ Gostergeler gunlukGostergeler(RaporVerisi v, DateTime d) {
     sut: sut,
     ortVerim: (sag ?? 0) > 0 && sut != null ? sut / sag! : null,
     satilan: g?.satilan,
-    personel: ozVar ? oz.toplam.personel : null,
-    taseron: ozVar ? oz.toplam.taseron : null,
+    personel: personelVar ? oz.toplam.personel : null,
+    taseron: personelVar ? oz.toplam.taseron : null,
     dogan: ozVar ? oz.toplam.dogan : null,
     kesilenDana: ozVar ? oz.toplam.kesilenDana : null,
     olenBuzagi: ozVar ? oz.toplam.buzagiOlum : null,
     kesimSatis: ozVar ? oz.toplam.kesimSatis : null,
     eskBesiHayvan: eskHayvan,
     eskKesilen: ozVar ? esk?.kesilenDana : null,
-    eskPersonel: ozVar ? esk?.personel : null,
-    eskTaseron: ozVar ? esk?.taseron : null,
+    eskPersonel: personelVar ? esk?.personel : null,
+    eskTaseron: personelVar ? esk?.taseron : null,
     yavruAtma: ozVar ? oz.toplam.yavruAtma : null,
     inekOlum: ozVar ? oz.toplam.inekOlum : null,
     gencOlum: ozVar ? oz.toplam.gencOlum : null,

@@ -26,19 +26,20 @@ class _GunlukEkranState extends State<GunlukEkran> {
   @override
   Widget build(BuildContext context) {
     final v = widget.veri;
-    final gunler = v.gunler;
+    // Özet ve günlük süt verisinin yanında şube günlük raporu olan günler.
+    final gunler = {...v.gunler, for (final d in v.detay) gunu(d.tarih)}.toList()
+      ..sort((a, b) => b.compareTo(a));
     if (gunler.isEmpty) {
       return const BosDurum(
           ikon: Icons.event_busy, yazi: 'Raporda henüz canlı hayvan verisi yok.');
     }
-    final gun = (_gun != null && gunler.contains(_gun))
-        ? _gun!
-        : (v.sonGun != null && gunler.contains(v.sonGun) ? v.sonGun! : gunler.first);
+    final gun = (_gun != null && gunler.contains(_gun)) ? _gun! : gunler.first;
 
-    final g = gunlukGostergeler(v, gun);
+    final oz = gunlukHayvanOzeti(v, gun);
+    final farklar = ozetSubeFarklari(v, gun);
+    final g = gunlukGostergeler(v, gun, ozet: oz);
     final ko = kayipOzeti(v, gun, gun);
     final eskKo = kayipOzeti(v, gun, gun, eskDahil: true);
-    final oz = canliHayvanOzeti(v, gun, gun);
     final bugun = v.gunlukBul(gun);
     final onceki = v.oncekiGunluk(gun);
     final faaliyetler = v.tarimDonem(gun, gun);
@@ -63,7 +64,15 @@ class _GunlukEkranState extends State<GunlukEkran> {
             uyari: true,
             yazi: 'Bu gün için işletme özeti yok; yalnızca Fethiye ve '
                 'Erentepe günlük süt verisi gösteriliyor.',
+          )
+        else if (oz.subeRaporundan)
+          const BilgiKutusu(
+            uyari: true,
+            yazi: 'Canlı Hayvan Güncel Özet dosyası bu gün için henüz '
+                'hazırlanmadı; göstergeler şube günlük raporlarından alındı. '
+                'Toplam personel özet dosyası hazırlandığında gösterilir.',
           ),
+        if (farklar != null) _KaynakKontrolu(farklar: farklar),
         const BolumBasligi('Çiftliklerimiz', ikon: Icons.home_work_outlined),
         GostergeIzgarasi(kartlar: [
           GostergeKarti(
@@ -188,6 +197,61 @@ class _GunlukEkranState extends State<GunlukEkran> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Özet dosyası ile şube günlük raporlarının aynı gün karşılaştırması.
+class _KaynakKontrolu extends StatelessWidget {
+  const _KaynakKontrolu({required this.farklar});
+
+  final List<KaynakFarki> farklar;
+
+  @override
+  Widget build(BuildContext context) {
+    if (farklar.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(bottom: 12),
+        child: Row(children: [
+          Icon(Icons.check_circle_outline, size: 18, color: Renk.yesil),
+          SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Özet dosyası ve şube günlük raporları tutarlı.',
+              style: TextStyle(fontSize: 13, color: Renk.yesil),
+            ),
+          ),
+        ]),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Renk.kirmiziAcik,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Özet dosyası ile şube günlük raporu arasında ${farklar.length} fark',
+            style: const TextStyle(
+                fontWeight: FontWeight.w700, color: Renk.kirmizi),
+          ),
+          const SizedBox(height: 6),
+          for (final f in farklar)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '${f.isletme} · ${f.gosterge}: özet ${sayi(f.ozet)} · '
+                'şube raporu ${sayi(f.sube)}',
+                style: const TextStyle(fontSize: 13, color: Renk.yazi),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

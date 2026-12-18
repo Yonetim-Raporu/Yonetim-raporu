@@ -8,7 +8,6 @@ import 'package:yonetim_raporu/veri/koordinasyon.dart';
 import 'package:yonetim_raporu/veri/mb51_ozet.dart';
 import 'package:yonetim_raporu/veri/rasyon.dart' show RsOzet;
 import 'package:yonetim_raporu/veri/rasyon_sap.dart';
-import 'package:yonetim_raporu/veri/faaliyet_raporu.dart';
 import 'package:yonetim_raporu/veri/stok_suru.dart' show StokSayimi;
 import 'package:yonetim_raporu/veri/suru_envanteri.dart';
 import 'package:yonetim_raporu/veri/model.dart' show CksParsel;
@@ -428,27 +427,6 @@ void main() {
     final pg = bul(rasyonaTabiSagmalHaric, 'Pan-Gev');
     expect(pg.degerler.map((d) => d.deger).toSet(), {108.0, 128.0}); // 247 - 119 (kuru/close-up dahil)
     expect(pg.tutarsiz, isFalse); // SAP alt küme
-  });
-
-  test('Faaliyet raporu ve süt kontrol dosyası: sağılan, doğum, ölüm, kesim', () {
-    final f = FaaliyetRaporu.json({
-      'aylar': [
-        {'yil': 2026, 'ay': 10, 'dosya': 'ÇİFTLİKLER EKİM 2026 FAALİYET RAPORU', 'ciftlikler': {
-          'Pan-Gev': {'kesimInekDuve': 10, 'dogum': 8, 'olum': 2, 'sagilanOrt': 116},
-          'Şekersüt': {'kesimNormal': 19, 'kesimZorunlu': 2, 'kesimInekDuve': 24, 'dogum': 26, 'olum': 6, 'sagilanOrt': 433},
-        }},
-      ],
-    });
-    final l = faaliyetDegerleri(f);
-    double v(String g, String c) => l.firstWhere((d) => d.gosterge == gostergeTanimi(g).ad && d.ciftlik == c).deger;
-    expect(v(G.kesim, 'Şekersüt'), 45);
-    expect(v(G.sagmal, 'Pan-Gev'), 116);
-    expect(v(G.dogum, 'Şekersüt'), 26);
-    expect(v(G.olum, 'Pan-Gev'), 2);
-    final yt = RsOzet.json({'tur': 'tuketim', 'ciftlik': 'Pan-Gev', 'yil': 2026, 'ay': 10, 'ad': 'x', 'hayvan': 283, 'sagmalBas': 117});
-    final p = BirlesikPanel([...l, ...yemTuketimiDegerleri([yt])]);
-    final s = p.satirlar.firstWhere((s) => s.gosterge == gostergeTanimi(G.sagmal).ad && s.ciftlik == 'Pan-Gev');
-    expect(s.tutarsiz, isFalse); // 116 ↔ 117
   });
 
   test('Açık ay: kapanmamış aydaki fark tutarsızlık sayılmaz', () {

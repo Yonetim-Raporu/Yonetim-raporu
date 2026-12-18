@@ -255,10 +255,6 @@ var ZI_ISLER_ = [
     aciklama: '"01 – Rasyon ve Yem" klasöründeki SAP Çiftlik Rasyon Tüketim Raporu dökümlerini okur; üretim yeri ve ay için rasyona tabi (besi, düve, buzağı) farklı hayvan sayısını ve malzeme bazında tüketim toplamını Birleşik Panel\'e yazar. Dosyalar değişmediyse atlanır. Hayvan partileri yalnızca sayılır; sipariş ve belge bilgisi okunmaz.',
     kur: [{ gun: 6, dk: 20 }],
     fn: function (elle) { return rasyonSapIsle_(!!elle); } },
-  { anahtar: 'faaliyet', ad: 'Çiftlikler faaliyet raporları', zaman: 'Her gün 06:25',
-    aciklama: 'Ortak drive "HAYVANCILIK AYLIK RAPORLAR › FAALİYET RAPORLARI" klasöründeki aylık faaliyet raporlarını okur; çiftlik bazında doğum, ölüm, kesim, sağılan ortalama hayvan ve süt miktarlarını Birleşik Panel\'e yazar. Belgeler değişmediyse atlanır. Belge metni saklanmaz.',
-    kur: [{ gun: 6, dk: 25 }],
-    fn: function (elle) { return faaliyetRaporuIsle_(!!elle); } },
   { anahtar: 'km', ad: 'Kaynak Merkezi dizini', zaman: 'Her gün 05:30', eski: 'kmGunluk_',
     aciklama: 'Drive dizinini yeniler; yeni ve güncellenen dosyaları Kaynak Merkezi\'nde gösterir.',
     kur: [{ gun: 5, dk: 30 }],
@@ -309,7 +305,6 @@ function zi_surum(e) { ziCalistir_('surum', e); }
 function zi_mm60(e) { ziCalistir_('mm60', e); }
 function zi_mb51(e) { ziCalistir_('mb51', e); }
 function zi_rasyonsap(e) { ziCalistir_('rasyonsap', e); }
-function zi_faaliyet(e) { ziCalistir_('faaliyet', e); }
 function zi_kapanis(e) { ziCalistir_('kapanis', e); }
 function zi_ortak(e) { ziCalistir_('ortak', e); }
 function zi_piyasa(e) { ziCalistir_('piyasa', e); }
