@@ -22,6 +22,7 @@ import 'gecmis_ozet.dart';
 import 'hasat_durumu.dart';
 import 'ciftlik_rapor_tam.dart';
 import 'kritik.dart';
+import 'detay.dart' show subeIleBirlestir;
 import 'uretim_yili.dart' show TarimIslemAy;
 
 export 'bakim_onarim.dart';
@@ -1199,8 +1200,10 @@ class RaporVerisi {
     this.vetBildirimleri = const [],
     this.olusturma,
   })  : bakimOnarim = BakimOnarimOzeti(bakimOnarim),
-        ozet = List.unmodifiable(
+        ozetDosyasi = List.unmodifiable(
             [...ozet]..sort((a, b) => a.tarih.compareTo(b.tarih))),
+        ozet = List.unmodifiable(subeIleBirlestir(ozet, detay)
+          ..sort((a, b) => a.tarih.compareTo(b.tarih))),
         gunluk = List.unmodifiable(
             [...gunluk]..sort((a, b) => a.tarih.compareTo(b.tarih))),
         tarim = List.unmodifiable([...tarim]
@@ -1209,7 +1212,18 @@ class RaporVerisi {
             return c != 0 ? c : a.ciftlik.compareTo(b.ciftlik);
           }));
 
+  /// Günlük işletme özeti: hayvan, sağılan, süt ve olaylar şube günlük
+  /// raporlarından (esas kaynak), personel ve şube raporunda olmayan
+  /// işletmeler özet dosyasından (18.12.2026 kararı).
   final List<OzetSatir> ozet;
+
+  /// Canlı Hayvan Güncel Özet dosyasının olduğu gibi satırları (kontrol için).
+  final List<OzetSatir> ozetDosyasi;
+
+  /// Özet dosyasının bulunduğu günler.
+  late final Set<DateTime> ozetDosyasiGunleri = {
+    for (final o in ozetDosyasi) gunu(o.tarih)
+  };
   final List<GunlukSatir> gunluk;
   final List<TarimKaydi> tarim;
   final List<EkimSatir> ekim;
@@ -1551,10 +1565,16 @@ class CanliHayvanOzeti {
     required this.satirlar,
     required this.toplam,
     this.subeRaporundan = false,
-  });
+    DateTime? personelGunu,
+  }) : _personelGunu = personelGunu;
 
   /// Özet dosyası yokken şube günlük raporlarından kurulduysa true.
   final bool subeRaporundan;
+
+  /// Personel ve taşeronun alındığı özet dosyası günü; dönemde özet dosyası
+  /// yoksa null (şube raporlarında "Diğer" personel bulunmadığından).
+  DateTime? get personelGunu => _personelGunu;
+  final DateTime? _personelGunu;
 
   /// Dönemdeki son özet günü; dönemde özet yoksa null.
   final DateTime? ozetGunu;
@@ -1573,16 +1593,24 @@ class CanliHayvanOzeti {
   }
 }
 
-CanliHayvanOzeti canliHayvanOzeti(RaporVerisi v, DateTime bas, DateTime son) =>
-    hayvanOzetiHesapla([for (final o in v.ozet) if (_arada(o.tarih, bas, son)) o]);
-
-/// Verilen özet satırlarından işletme tablosu ve toplam.
-CanliHayvanOzeti hayvanOzetiHesapla(List<OzetSatir> donem,
-    {bool subeRaporundan = false}) {
-  DateTime? gun;
+CanliHayvanOzeti canliHayvanOzeti(RaporVerisi v, DateTime bas, DateTime son) {
+  final donem = [for (final o in v.ozet) if (_arada(o.tarih, bas, son)) o];
+  DateTime? gun, pGun;
   for (final o in donem) {
     if (gun == null || o.tarih.isAfter(gun)) gun = o.tarih;
+    if (v.ozetDosyasiGunleri.contains(gunu(o.tarih)) &&
+        (pGun == null || o.tarih.isAfter(pGun))) {
+      pGun = o.tarih;
+    }
   }
+  return _hayvanOzeti(donem, gun, pGun,
+      gun != null && !v.ozetDosyasiGunleri.contains(gunu(gun)));
+}
+
+CanliHayvanOzeti _hayvanOzeti(List<OzetSatir> donem, DateTime? gun,
+    DateTime? personelGunu, bool subeRaporundan) {
+  // Özet dosyası yoksa işletme tablosu için şube raporundaki personel.
+  final pGun = personelGunu ?? gun;
 
   IsletmeSatiri hesapla(String ad, bool Function(String) uyar) {
     double p = 0, t = 0, h = 0, s = 0;
@@ -1590,9 +1618,11 @@ CanliHayvanOzeti hayvanOzetiHesapla(List<OzetSatir> donem,
     double io = 0, go = 0, ya = 0, od = 0;
     for (final o in donem) {
       if (!uyar(o.isletme)) continue;
-      if (gun != null && ayniGun(o.tarih, gun)) {
+      if (pGun != null && ayniGun(o.tarih, pGun)) {
         p += o.personel;
         t += o.taseron;
+      }
+      if (gun != null && ayniGun(o.tarih, gun)) {
         h += o.hayvan;
         s += o.sagilan;
       }
@@ -1661,7 +1691,8 @@ CanliHayvanOzeti hayvanOzetiHesapla(List<OzetSatir> donem,
       ozetGunu: gun,
       satirlar: satirlar,
       toplam: toplam,
-      subeRaporundan: subeRaporundan);
+      subeRaporundan: subeRaporundan,
+      personelGunu: personelGunu);
 }
 
 // ---------------------------------------------------------------------------
@@ -1744,8 +1775,8 @@ class Gostergeler {
 Gostergeler gunlukGostergeler(RaporVerisi v, DateTime d,
     {CanliHayvanOzeti? ozet}) {
   final oz = ozet ?? canliHayvanOzeti(v, d, d);
-  // Şube raporlarında "Diğer" personel yok; personel yalnızca özetten.
-  final personelVar = oz.ozetGunu != null && !oz.subeRaporundan;
+  // Şube raporlarında "Diğer" personel yok; personel yalnızca özet dosyasından.
+  final personelVar = oz.personelGunu != null;
   final g = v.gunlukBul(d);
   final esk = oz.bul(eskBesi);
   final ozVar = oz.ozetGunu != null;
@@ -1806,16 +1837,16 @@ Gostergeler donemGostergeler(RaporVerisi v, DateTime bas, DateTime son) {
     ortVerim: sagGun > 0 && sut != null ? sut / sagGun : null,
     satilan:
         gunler.isEmpty ? null : gunler.fold<double>(0, (a, g) => a + g.satilan),
-    personel: ozVar ? oz.toplam.personel : null,
-    taseron: ozVar ? oz.toplam.taseron : null,
+    personel: oz.personelGunu != null ? oz.toplam.personel : null,
+    taseron: oz.personelGunu != null ? oz.toplam.taseron : null,
     dogan: ozVar ? oz.toplam.dogan : null,
     kesilenDana: ozVar ? oz.toplam.kesilenDana : null,
     olenBuzagi: ozVar ? oz.toplam.buzagiOlum : null,
     kesimSatis: ozVar ? oz.toplam.kesimSatis : null,
     eskBesiHayvan: ozVar ? esk?.hayvan : null,
     eskKesilen: ozVar ? esk?.kesilenDana : null,
-    eskPersonel: ozVar ? esk?.personel : null,
-    eskTaseron: ozVar ? esk?.taseron : null,
+    eskPersonel: oz.personelGunu != null ? esk?.personel : null,
+    eskTaseron: oz.personelGunu != null ? esk?.taseron : null,
     yavruAtma: ozVar ? oz.toplam.yavruAtma : null,
     inekOlum: ozVar ? oz.toplam.inekOlum : null,
     gencOlum: ozVar ? oz.toplam.gencOlum : null,

@@ -288,23 +288,30 @@ final _olayKural = <(int, RegExp)>[
 ];
 
 class _SubeGun {
-  _SubeGun(this.satir, this.bulunan);
+  _SubeGun(this.satir, this.bulunan, this.holstein);
   final OzetSatir satir;
 
   /// Raporda bulunan sayım göstergeleri: hayvan, sagilan, sut, personel.
   final Set<String> bulunan;
+
+  /// Fethiye: Holstein besi (erkekler › holstein dana + dışarıdan alınan ithal).
+  final double? holstein;
 }
 
-Map<String, _SubeGun> _subeGunu(RaporVerisi v, DateTime gun) {
+/// Bir günün şube raporu satırları ([satirlar] yalnızca o güne ait).
+Map<String, _SubeGun> _subeGunu(List<DetaySatir> satirlar, DateTime gun) {
   final sonuc = <String, _SubeGun>{};
   for (final e in _ozetSube.entries) {
-    double? genelToplam, toplamHayvan, sagilan, sut, calisan;
+    double? genelToplam, toplamHayvan, sagilan, sut, calisan, holstein;
     var taseron = 0.0, var_ = false;
     final olay = List<double>.filled(11, 0);
-    for (final d in v.detay) {
-      if (d.isletme != e.value || !ayniGun(d.tarih, gun)) continue;
+    for (final d in satirlar) {
+      if (d.isletme != e.value) continue;
       var_ = true;
       final b = kucuk(d.bolum), g = kucuk(d.gosterge);
+      if (b == 'erkekler' && (g.contains('holstein') || g.contains('ithal'))) {
+        holstein = (holstein ?? 0) + d.deger;
+      }
       if (e.key == eskBesi) {
         if (g.startsWith('ithal besi danas')) {
           toplamHayvan = d.deger;
@@ -370,21 +377,100 @@ Map<String, _SubeGun> _subeGunu(RaporVerisi v, DateTime gun) {
         if (sut != null) 'sut',
         if (calisan != null) 'personel',
       },
+      e.key == 'Fethiye Şube' ? holstein : null,
     );
   }
   return sonuc;
 }
 
-/// Günün işletme özeti: özet dosyası (Canlı Hayvan Güncel Özet) varsa ondan,
-/// yoksa şube günlük raporlarından. Personel = çalışan − taşeron.
-CanliHayvanOzeti gunlukHayvanOzeti(RaporVerisi v, DateTime gun) {
-  final oz = canliHayvanOzeti(v, gun, gun);
-  if (oz.ozetGunu != null) return oz;
-  final s = _subeGunu(v, gun);
-  if (s.isEmpty) return oz;
-  return hayvanOzetiHesapla([for (final x in s.values) x.satir],
-      subeRaporundan: true);
+Map<DateTime, List<DetaySatir>> _gunlereGore(List<DetaySatir> detay) {
+  final m = <DateTime, List<DetaySatir>>{};
+  for (final d in detay) {
+    (m[gunu(d.tarih)] ??= []).add(d);
+  }
+  return m;
 }
+
+OzetSatir _kopya(OzetSatir s, {double? personel, double? taseron, double? hayvan, double? sagilan, double? sut}) =>
+    OzetSatir(
+      tarih: s.tarih,
+      isletme: s.isletme,
+      personel: personel ?? s.personel,
+      taseron: taseron ?? s.taseron,
+      hayvan: hayvan ?? s.hayvan,
+      sagilan: sagilan ?? s.sagilan,
+      sut: sut ?? s.sut,
+      dogan: s.dogan,
+      kesimSatis: s.kesimSatis,
+      buzagiOlum: s.buzagiOlum,
+      kesilenDana: s.kesilenDana,
+      inekOlum: s.inekOlum,
+      gencKesim: s.gencKesim,
+      gencOlum: s.gencOlum,
+      yavruAtma: s.yavruAtma,
+      olenDana: s.olenDana,
+      alinan: s.alinan,
+      satilanDana: s.satilanDana,
+    );
+
+/// Özet dosyası satırlarını şube günlük raporlarıyla birleştirir (18.12.2026
+/// kararı): şube raporu olan işletmelerde hayvan, sağılan, süt ve olaylar şube
+/// raporundan; personel ve taşeron o gün özet dosyası varsa ondan. Şube
+/// raporunda olmayan işletmeler (Pankent, güvenlik, merkez, yönetici) ve şube
+/// raporu olmayan günler özet dosyasından olduğu gibi alınır.
+List<OzetSatir> subeIleBirlestir(List<OzetSatir> ozet, List<DetaySatir> detay) {
+  if (detay.isEmpty) return [...ozet];
+  final gunler = _gunlereGore(detay);
+  final ozetGun = <DateTime, List<OzetSatir>>{};
+  for (final o in ozet) {
+    (ozetGun[gunu(o.tarih)] ??= []).add(o);
+  }
+  final sonuc = <OzetSatir>[];
+  for (final g in {...ozetGun.keys, ...gunler.keys}) {
+    final oz = ozetGun[g] ?? const <OzetSatir>[];
+    final sube = gunler[g] == null ? const <String, _SubeGun>{} : _subeGunu(gunler[g]!, g);
+    OzetSatir? ozBul(String ad) {
+      for (final o in oz) {
+        if (o.isletme == ad) return o;
+      }
+      return null;
+    }
+
+    final islenen = <String>{};
+    for (final e in sube.entries) {
+      final s = e.value, o = ozBul(e.key), b = s.bulunan;
+      final fethiye = e.key == 'Fethiye Şube';
+      final hol = fethiye ? ozBul('Fethiye Şube Holstein Besi') : null;
+      final holSayi = fethiye && b.contains('hayvan') ? (s.holstein ?? hol?.hayvan ?? 0) : null;
+      sonuc.add(_kopya(
+        s.satir,
+        personel: o?.personel ?? (oz.isEmpty ? s.satir.personel : 0),
+        taseron: o?.taseron ?? (oz.isEmpty ? s.satir.taseron : 0),
+        hayvan: b.contains('hayvan') ? s.satir.hayvan - (holSayi ?? 0) : (o?.hayvan ?? 0),
+        sagilan: b.contains('sagilan') ? null : (o?.sagilan ?? 0),
+        sut: b.contains('sut') ? null : (o?.sut ?? 0),
+      ));
+      islenen.add(e.key);
+      if (holSayi != null) {
+        sonuc.add(OzetSatir(
+            tarih: s.satir.tarih,
+            isletme: 'Fethiye Şube Holstein Besi',
+            personel: hol?.personel ?? 0,
+            taseron: hol?.taseron ?? 0,
+            hayvan: holSayi));
+        islenen.add('Fethiye Şube Holstein Besi');
+      }
+    }
+    for (final o in oz) {
+      if (!islenen.contains(o.isletme)) sonuc.add(o);
+    }
+  }
+  return sonuc;
+}
+
+/// Günün işletme özeti (şube raporları esas, personel özet dosyasından).
+CanliHayvanOzeti gunlukHayvanOzeti(RaporVerisi v, DateTime gun) =>
+    canliHayvanOzeti(v, gun, gun);
 
 class KaynakFarki {
   const KaynakFarki(this.isletme, this.gosterge, this.ozet, this.sube);
@@ -397,8 +483,8 @@ class KaynakFarki {
 /// doğan, kayıp, kesim/satış.
 /// İki kaynaktan biri o gün yoksa null.
 List<KaynakFarki>? ozetSubeFarklari(RaporVerisi v, DateTime gun) {
-  final oz = [for (final o in v.ozet) if (ayniGun(o.tarih, gun)) o];
-  final sube = _subeGunu(v, gun);
+  final oz = [for (final o in v.ozetDosyasi) if (ayniGun(o.tarih, gun)) o];
+  final sube = _subeGunu([for (final d in v.detay) if (ayniGun(d.tarih, gun)) d], gun);
   if (oz.isEmpty || sube.isEmpty) return null;
   double kayip(OzetSatir s) =>
       s.buzagiOlum + s.inekOlum + s.gencOlum + s.yavruAtma + s.olenDana;
