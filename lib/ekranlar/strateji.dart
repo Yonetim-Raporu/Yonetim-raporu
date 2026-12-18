@@ -12,8 +12,9 @@ import '../veri/strateji.dart';
 /// Strateji ve Sunum: güncel durum, asistan önerileri, olumlu / olumsuz yönler, hedefler, kararlar ve istekler.
 /// Sayfalar tek ekranlık; üstteki seçiciyle geçilir. Kayıtlar yalnızca sahibine açık Özel Notlar dosyasında tutulur.
 class StratejiEkran extends StatefulWidget {
-  const StratejiEkran({super.key, required this.veri});
+  const StratejiEkran({super.key, required this.veri, this.gomulu = false});
   final RaporVerisi veri;
+  final bool gomulu;
 
   @override
   State<StratejiEkran> createState() => _StratejiEkranState();
@@ -153,10 +154,12 @@ class _StratejiEkranState extends State<StratejiEkran> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Strateji ve Sunum'),
-          actions: [IconButton(tooltip: 'Yenile', onPressed: _yenile, icon: const Icon(Icons.refresh))],
-        ),
+        appBar: widget.gomulu
+            ? null
+            : AppBar(
+                title: const Text('Strateji ve Sunum'),
+                actions: [IconButton(tooltip: 'Yenile', onPressed: _yenile, icon: const Icon(Icons.refresh))],
+              ),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _ekle(_sayfa == 3 ? stratejiHedef : _sayfa == 4 ? stratejiKarar : stratejiGozlem),
           icon: const Icon(Icons.add),
