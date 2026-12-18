@@ -231,9 +231,9 @@ var ZI_ISLER_ = [
       if (r && r.eksik) { rsArkaBaslat_(false); return 'Okunmayan dosyalar arka planda okunuyor.'; }
       return 'Güncel.';
     } },
-  { anahtar: 'suru', ad: 'Sürü Envanteri', zaman: 'Her gün 05:15', eski: 'seGunluk_',
+  { anahtar: 'suru', ad: 'Sürü Envanteri', zaman: 'Her gün 10:10', eski: 'seGunluk_',
     aciklama: 'SAP envanter ve ölüm raporlarından Sürü Envanteri özetini hazırlar.',
-    kur: [{ gun: 5, dk: 15 }],
+    kur: [{ gun: 10, dk: 10 }],   // şube günlük raporları 08:30–09:30 arasında doldurulur (18.12.2026 gözlemi)
     fn: function () { seListe_(false); return 'Tamamlandı.'; } },
   { anahtar: 'saglik', ad: 'Hastalık ve sürü sağlığı arşivleri', zaman: 'Her gün 06:00',
     aciklama: 'SAĞLIK RAPORLARI klasöründeki veteriner dosyalarından Hastalık Dağılımı ve Sürü Sağlığı ve Üreme arşivlerini yeniler. Kaynaklar değişmediyse atlanır; yeni sonuç öncekinden belirgin düşükse arşiv korunur.',
@@ -263,9 +263,9 @@ var ZI_ISLER_ = [
     aciklama: 'Kaba yem icmali ve ihtiyaç planı, hayvan kesim ve alım raporu, SAP kesim dökümü, haftalık kesim fiyatları, besi tartımları, motorin kayıtları, duran varlık listeleri, günlük üretilen süt ve doğum-ölüm oranlarını okur; toprak / su analiz raporlarını yazı tanımayla okur; TMO buğday teslim tablosunu okur. Kişi adı, plaka, küpe, firma ve açıklama sütunları okunmaz.',
     kur: [{ gun: 6, dk: 30 }],
     fn: function () { return okGuncelle_(); } },
-  { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 07:00',
+  { anahtar: 'kapanis', ad: 'Ay kapanışı (ESK ve işletmeler)', zaman: 'Her gün 10:30',
     aciklama: 'Kapanan ayın ESK_Aylık satırını (maliyet tablosu, ölüm listesi, sap balyası, Esk çalışma) yazar; Şekersüt ve Pangev şube raporlarının aylık özetini (sürü, süt, kesim, ölüm, doğum) Bilgi Bankası\'na işler. Kaynak değiştikçe günceller; gerçekleşen (resmi) ESK satırlarına dokunmaz.',
-    kur: [{ gun: 7 }],
+    kur: [{ gun: 10, dk: 30 }],
     fn: function () { return akEskKapanis_() + ' ' + akIsletmeKapanis_(); } },
   { anahtar: 'piyasa', ad: 'Piyasa, hava durumu ve duyurular', zaman: 'Her gün 20:15',
     aciklama: '"Piyasa ve Duyuru Takibi" tablosunu okur; Ortak › Piyasa ve Hava menüsünün (hava durumu, ürün, hayvancılık ve girdi fiyatları, kurum duyuruları) verisini hazırlar. Tabloyu Claude zamanlanmış görevleri doldurur; yalnızca kamuya açık fiyat, hava ve kurum duyurusu bilgisi içerir.',
@@ -331,6 +331,37 @@ function ziSirayaEkle_(k, gecikme) {
 /** Düzenleyiciden elle çalıştırılan hazırlık işlevlerinden sonra hazır veriyi yeniler. */
 function ziHazirSirala_() { try { ziSirayaEkle_('z:hazir', 60 * 1000); } catch (e) {} }
 
+// GÜNCELLEME İZLEME (18.12.2026): kaynak dosyaların son güncelleme saatleri her saat kaydedilir; hangi dosyanın hangi
+// sıklıkta ve saatte güncellendiği, hangisinin uzun süredir güncellenmediği uygulamada gösterilir. Zamanlanmış işlerin
+// saatleri bu düzene göre belirlenir. KVKK: yalnızca dosya adı ve saat; dosyayı kimin güncellediği alınmaz.
+var GI_DOSYA_ = 'guncelleme_izleme.json';
+function guncellemeIzle_() {
+  var o = kmJsonOku_(GI_DOSYA_, null) || {}, sinir = Date.now() - 60 * 86400000;
+  o.kaynaklar = o.kaynaklar || {};
+  function ekle(anahtar, ad, bolum, f) {
+    if (!f) return;
+    var t = f.getLastUpdated().getTime(), k = o.kaynaklar[anahtar] = o.kaynaklar[anahtar] || { g: [] };
+    k.ad = ad; k.bolum = bolum; k.son = t;
+    if (k.g.indexOf(t) < 0) k.g.push(t);
+    k.g = k.g.filter(function (x) { return x >= sinir; }).sort(function (a, b) { return a - b; });
+  }
+  kaynakAyarlariUygula_();
+  var p = PropertiesService.getScriptProperties().getProperties();
+  KA_KAYNAKLAR_.forEach(function (k) {
+    if (k.tur === 'klasor' || k.anahtar === 'canliHayvan') return;   // canlı hayvan: ayın dosyası aşağıda
+    var id = p[KA_ONEK_ + k.anahtar] || (KA_VARSAYILAN_ || {})[k.anahtar];
+    try { if (id) ekle(k.anahtar, k.ad, k.bolum, DriveApp.getFileById(id)); } catch (e) {}
+  });
+  DETAY_DOSYALAR_.forEach(function (d) {
+    try { var s = detayDosyasi_(d.ara); if (s) ekle('sube|' + d.isletme, d.isletme + ' günlük raporu', 'Hayvancılık', DriveApp.getFileById(s.getId())); } catch (e) {}
+  });
+  try { var ch = canliHayvanDosyasi_(); if (ch) ekle('canliOzet', 'Canlı Hayvan Güncel Özet Raporu', 'Hayvancılık', DriveApp.getFileById(ch.getId())); } catch (e) {}
+  o.zaman = Utilities.formatDate(new Date(), TZ_, "yyyy-MM-dd'T'HH:mm:ss");
+  o.baslangic = o.baslangic || o.zaman;   // izlemenin başladığı an (düzen 7 günden sonra değerlendirilir)
+  kmJsonYaz_(GI_DOSYA_, o);
+  try { var gf = kmVeriDosyasi_(GI_DOSYA_); if (gf) CacheService.getScriptCache().remove('dosya_guncelleme_izleme_' + gf.getId() + '_n'); } catch (e) {}
+}
+
 function ziCalistir_(anahtar, e, elle) {
   var is = ziBul_(anahtar);
   if (!is) return;
@@ -358,6 +389,8 @@ function ziCalistir_(anahtar, e, elle) {
   if (mesaj === null) return;   // çalışma saati dışında
   ziKayitEkle_(anahtar, { zaman: Utilities.formatDate(new Date(bas), TZ_, "yyyy-MM-dd'T'HH:mm:ss"), sure: Math.round((Date.now() - bas) / 1000),
     durum: durum, mesaj: String(mesaj || '').slice(0, 300), elle: !!elle });
+  // Kaynak dosyaların güncellenme saatleri saatlik hazır veri çalışmasında izlenir.
+  if (anahtar === 'hazir' && durum === 'tamam') { try { guncellemeIzle_(); } catch (e3) {} }
   // Zincir: kaynak verisini değiştiren iş bittiyse hazır veri sıraya alınır ("güncel / atlandı" sonuçlarında gerekmez).
   if (durum === 'tamam' && !ZI_ZINCIR_DISI_[anahtar] && !/güncel|atland|değişmedi|değişiklik yok/i.test(String(mesaj || ''))) {
     try { ziSirayaEkle_('z:hazir', 60 * 1000); } catch (e2) {}

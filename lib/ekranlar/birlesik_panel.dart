@@ -7,6 +7,7 @@ import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/birlesik_panel.dart';
 import '../veri/denge.dart';
+import '../veri/guncelleme_izleme.dart';
 import '../veri/model.dart';
 import '../veri/sistem.dart';
 
@@ -245,6 +246,7 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
     }
     final geride = l.where((t) => t.geride > 0).length, bosluk = l.where((t) => t.eksikAylar.isNotEmpty).length;
     return ListView(padding: const EdgeInsets.fromLTRB(12, 10, 12, 32), children: [
+      const _GuncellemeDuzeni(),
       Row(children: [
         _Ozet('Kaynak × çiftlik', '${l.length}', Renk.mavi, Renk.maviAcik,
             dokun: () => setState(() => _tazelikSecim = ''), secili: _tazelikSecim.isEmpty),
@@ -669,6 +671,97 @@ class _VeriZamaniState extends State<_VeriZamani> {
             style: const TextStyle(fontSize: 12, color: Renk.soluk),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// Kaynak dosyaların güncellenme düzeni (sunucunun saatlik izlemesi): gecikmiş ve uzun süredir güncellenmeyen dosyalar üstte.
+class _GuncellemeDuzeni extends StatefulWidget {
+  const _GuncellemeDuzeni();
+
+  @override
+  State<_GuncellemeDuzeni> createState() => _GuncellemeDuzeniState();
+}
+
+class _GuncellemeDuzeniState extends State<_GuncellemeDuzeni> {
+  bool _tumu = false;
+
+  static String _saat(DateTime t) =>
+      '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final iz = GuncellemeIzleme.yukle();
+    if (iz == null || iz.kaynaklar.isEmpty) return const SizedBox.shrink();
+    final simdi = DateTime.now(), izlenen = iz.izlenenGun(simdi);
+    const sira = [GuncellemeDurumu.gecikmis, GuncellemeDurumu.uzunSuredir, GuncellemeDurumu.izleniyor, GuncellemeDurumu.guncel];
+    final l = [...iz.kaynaklar]..sort((a, b) {
+        final c = sira.indexOf(a.durum(simdi, izlenen: izlenen)).compareTo(sira.indexOf(b.durum(simdi, izlenen: izlenen)));
+        return c != 0 ? c : a.ad.compareTo(b.ad);
+      });
+    final sorunlu = l.where((k) {
+      final d = k.durum(simdi, izlenen: izlenen);
+      return d == GuncellemeDurumu.gecikmis || d == GuncellemeDurumu.uzunSuredir;
+    }).length;
+    final gorunen = _tumu ? l : l.take(sorunlu > 0 ? sorunlu : 5).toList();
+    (String, Color, Color) etiket(GuncellemeDurumu d) => switch (d) {
+          GuncellemeDurumu.gecikmis => ('Gecikmiş', Renk.kirmizi, Renk.kirmiziAcik),
+          GuncellemeDurumu.uzunSuredir => ('30 günden uzun', Renk.kirmizi, Renk.kirmiziAcik),
+          GuncellemeDurumu.izleniyor => ('İzleniyor', Renk.soluk, Renk.zemin),
+          GuncellemeDurumu.guncel => ('Güncel', Renk.yesil, Renk.yesilAcik),
+        };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: BoxDecoration(color: Renk.kart, borderRadius: BorderRadius.circular(10), border: Border.all(color: Renk.cizgi)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Kaynak dosyaların güncellenme düzeni${sorunlu > 0 ? ' · $sorunlu dosya gecikmiş' : ''}',
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+        if (izlenen < 7)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+                'İzleme ${iz.baslangic == null ? 'yeni' : '${_saat(iz.baslangic!)} tarihinde'} başladı; güncelleme düzeni 7 gün sonra değerlendirilir. '
+                '30 günden uzun süredir güncellenmeyen dosyalar şimdiden gösterilir.',
+                style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
+          ),
+        const SizedBox(height: 6),
+        for (final k in gorunen)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(k.ad, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text(
+                    [
+                      if (k.son != null) 'Son: ${_saat(k.son!)}',
+                      if (izlenen >= 7) k.siklik(simdi),
+                      if (k.olaganSaat(simdi) case final s?) 'olağan saat $s',
+                    ].join(' · '),
+                    style: const TextStyle(fontSize: 11.5, color: Renk.soluk),
+                  ),
+                ]),
+              ),
+              Builder(builder: (_) {
+                final (y, r, z) = etiket(k.durum(simdi, izlenen: izlenen));
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: z, borderRadius: BorderRadius.circular(10)),
+                  child: Text(y, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: r)),
+                );
+              }),
+            ]),
+          ),
+        if (l.length > gorunen.length || _tumu)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => setState(() => _tumu = !_tumu),
+              child: Text(_tumu ? 'Daralt' : 'Tüm dosyalar (${l.length})'),
+            ),
+          ),
       ]),
     );
   }
