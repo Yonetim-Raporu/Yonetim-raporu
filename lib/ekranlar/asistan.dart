@@ -22,6 +22,7 @@ import 'stok_suru.dart';
 import 'hastalik.dart';
 import 'kritik.dart';
 import 'gelisim.dart';
+import 'strateji.dart';
 import 'gunce.dart';
 import 'kaynak_merkezi.dart';
 import 'kilit.dart';
@@ -68,6 +69,9 @@ class AsistanEkran extends StatelessWidget {
           if (sahip)
             MenuIkonu('Yönetici Gelişimi', Icons.explore_outlined, const Color(0xFF534AB7),
                 () => ac(KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
+          if (sahip)
+            MenuIkonu('Strateji ve Sunum', Icons.flag_outlined, const Color(0xFF854F0B),
+                () => ac(KilitKapisi(baslik: 'Strateji ve Sunum', child: StratejiEkran(veri: veri)))),
           if (sahip)
             MenuIkonu('Bildirimler', Icons.notifications_none, const Color(0xFF185FA5), () => ac(BildirimlerEkran(veri: veri)),
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
