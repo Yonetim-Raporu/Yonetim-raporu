@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../bicim.dart';
 import '../servis/birlesik_panel_servisi.dart';
 import '../servis/donem.dart';
+import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/birlesik_panel.dart';
 import '../veri/denge.dart';
 import '../veri/model.dart';
+import '../veri/sistem.dart';
 
 /// Birleşik Panel: Hayvancılık, Tarım ve Mali göstergeleri tek ekranda; aynı verinin bütün kaynak dosyalardaki
 /// değerleri yan yana, farklı olanlar kırmızı. Eski menüler yerinde durur; bu ekran yalnızca okur.
@@ -81,7 +83,10 @@ class _BirlesikPanelEkranState extends State<BirlesikPanelEkran> {
                 ));
               }
               final p = s.data!;
-              return TabBarView(children: [_gostergeler(p), _dengeler(p), _tazelik(p), const _Degisiklikler()]);
+              return Column(children: [
+                _VeriZamani(veri: VeriDeposu.ben.veri ?? widget.veri),
+                Expanded(child: TabBarView(children: [_gostergeler(p), _dengeler(p), _tazelik(p), const _Degisiklikler()])),
+              ]);
             },
           ),
         ),
@@ -611,4 +616,60 @@ class _Degisiklikler extends StatelessWidget {
           ]);
         },
       );
+}
+
+/// Panelin dayandığı hazır veri paketinin saati; ondan sonra güncellenen ve uygulamaya henüz ulaşmayan kaynaklar uyarılır.
+class _VeriZamani extends StatefulWidget {
+  const _VeriZamani({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  State<_VeriZamani> createState() => _VeriZamaniState();
+}
+
+class _VeriZamaniState extends State<_VeriZamani> {
+  ({List<String> bekleyen, bool sirada})? _d;
+
+  @override
+  void initState() {
+    super.initState();
+    final vd = VeriDeposu.ben;
+    if (vd.link == null || vd.paylasimLinki || vd.sahteGonder != null) return;
+    vd.ziListe().then((j) {
+      if (mounted) setState(() => _d = veriBekleyenler(ZamanliIsler.json(j), widget.veri.olusturma));
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.veri.olusturma;
+    final saat = t == null ? '—' : '${tarihKisa(t)} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    final d = _d;
+    if (d != null && d.bekleyen.isNotEmpty) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Renk.amberAcik, borderRadius: BorderRadius.circular(8)),
+        child: Text(
+          'Panel $saat tarihli veriyle hesaplandı. Sonradan güncellenen kaynaklar henüz yansımadı: ${d.bekleyen.join(', ')}. '
+          'Hazır veri otomatik yenileniyor; birkaç dakika sonra uygulamayı yeniden açıp ⟳ ile yenileyin.',
+          style: const TextStyle(fontSize: 12.5, color: Renk.amber),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+      child: Row(children: [
+        Icon(d == null ? Icons.schedule : Icons.check_circle_outline, size: 14, color: d == null ? Renk.soluk : Renk.yesil),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            'Veri zamanı: $saat${d == null ? '' : ' · kaynaklar güncel${d.sirada ? ' · sırada iş var' : ''}'}',
+            style: const TextStyle(fontSize: 12, color: Renk.soluk),
+          ),
+        ),
+      ]),
+    );
+  }
 }

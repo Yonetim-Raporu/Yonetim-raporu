@@ -62,6 +62,25 @@ class ZamanliIsler {
   final List<ClaudeIsi> claude;
 }
 
+/// Hazır veri paketine girmeyen (kaynak verisi üretmeyen) işler; sunucudaki ZI_ZINCIR_DISI_ ile aynı.
+const zincirDisiIsler = {'hazir', 'ozet', 'hafta', 'km', 'surum'};
+final _degismedi = RegExp(r'güncel|atland|değişmedi|değişiklik yok', caseSensitive: false);
+
+/// Uygulamadaki hazır veri paketinden ([hazirVeri]) sonra başarıyla biten kaynak işleri: bunların sonucu uygulamaya
+/// henüz ulaşmamıştır. [sirada]: hazır veri yenilemesi sırada ya da bir iş sırada bekliyor.
+({List<String> bekleyen, bool sirada}) veriBekleyenler(ZamanliIsler z, DateTime? hazirVeri) {
+  final bekleyen = <String>[];
+  for (final i in z.isler) {
+    if (zincirDisiIsler.contains(i.anahtar)) continue;
+    final t = [
+      for (final k in i.kayitlar)
+        if (k.durum == 'tamam' && k.zaman != null && !_degismedi.hasMatch(k.mesaj)) k.zaman!
+    ];
+    if (t.isNotEmpty && hazirVeri != null && t.first.isAfter(hazirVeri)) bekleyen.add(i.ad);
+  }
+  return (bekleyen: bekleyen, sirada: z.isler.any((i) => i.kuyrukta));
+}
+
 class KaynakAyari {
   KaynakAyari.json(Map<String, dynamic> j)
       : anahtar = _s(j['anahtar']),
