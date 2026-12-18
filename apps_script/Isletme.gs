@@ -174,7 +174,13 @@ function detayEsitle_(ss, aySayisi, notlar) {
     var k = tarihCoz_(r[0]);
     return !(k && yenilenen[String(r[1]) + '|' + k.slice(0, 7)]);
   });
-  var tum = kalan.concat(yeni);
+  // Çift kayıt koruması: aynı gün, işletme, bölüm ve gösterge bir kez tutulur (en son okunan geçerli).
+  // Aynı anda iki eşitleme çalışırsa ya da bir ay farklı tarih biçimiyle kalırsa satırlar iki kez yazılabiliyordu.
+  var tum = [], sira = {};
+  kalan.concat(yeni).forEach(function (r) {
+    var k = (tarihCoz_(r[0]) || String(r[0])) + '|' + r[1] + '|' + r[2] + '|' + r[3];
+    if (sira[k] !== undefined) tum[sira[k]] = r; else { sira[k] = tum.length; tum.push(r); }
+  });
   tum.sort(function (x, y) {
     var a = tarihCoz_(x[0]) || '', b = tarihCoz_(y[0]) || '';
     return a < b ? -1 : a > b ? 1 : 0;
