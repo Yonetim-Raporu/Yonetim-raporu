@@ -47,7 +47,7 @@ function akEskKapanis_() {
 /** Bir ayın ESK_Aylık satırını hesaplar ve yazar; yapılanı tek cümleyle döner. */
 function akEskAy_(yil, ay) {
   var ad = AK_AYLAR_[ay - 1] + ' ' + yil;
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.eskAylik);
+  var sh = anaTablo_().getSheetByName(SAYFALAR.eskAylik);
   if (!sh) return ad + ': ESK_Aylık sayfası yok.';
   var tablo = sh.getDataRange().getValues(), satir = -1;
   for (var i = 1; i < tablo.length; i++) if (akAyAdi_(tablo[i][0]) === ad) { satir = i; break; }
@@ -197,7 +197,7 @@ function akSapKg_(yil, ay) {
 /** ESK_Bilgi'den kira bedeli ile sap balyası satış fiyatı ve maliyeti (TL). Bulunamayan null. */
 function akEskBilgi_() {
   var o = { kira: null, sapFiyat: null, sapMaliyet: null };
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.eskBilgi);
+  var sh = anaTablo_().getSheetByName(SAYFALAR.eskBilgi);
   if (!sh) return o;
   sh.getDataRange().getDisplayValues().forEach(function (r) {
     var b = String(r[1]).trim(), d = String(r[2]);
@@ -259,7 +259,7 @@ function akIsletmeKapanis_() {
 
 /** Hayvan_Detay: 'işletme|yyyy-MM' → [[gün, bölüm, gösterge, değer], …] (bölüm ve gösterge küçük harf). */
 function akDetayOku_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DETAY_SAYFA_), o = {};
+  var sh = anaTablo_().getSheetByName(DETAY_SAYFA_), o = {};
   if (!sh || sh.getLastRow() < 2) return o;
   sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {
     var t = r[0], gun, ym;

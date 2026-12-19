@@ -205,7 +205,7 @@ var ZI_ISLER_ = [
       var kilit = LockService.getScriptLock();
       if (!kilit.tryLock(5000)) return 'Başka bir eşitleme sürüyordu; bir sonraki çalışmada denenecek.';
       try {
-        var ss = SpreadsheetApp.getActiveSpreadsheet(), notlar = [];
+        var ss = anaTablo_(), notlar = [];
         var n = ozetEsitle_(ss, canliHayvanDosyasi_(), ss.getSpreadsheetTimeZone() || TZ_, notlar);
         return (n ? n + ' özet satırı aktarıldı.' : 'Yeni özet yok.') + (notlar.length ? ' ' + notlar.join('; ') : '');
       } finally { kilit.releaseLock(); }
@@ -577,7 +577,7 @@ function hsPazartesi_(k) {
 function hsKisa_(k) { return k.slice(8, 10) + '.' + k.slice(5, 7); }
 
 function haftaSayfasi_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), en = null, enBas = '';
+  var ss = anaTablo_(), en = null, enBas = '';
   ss.getSheets().forEach(function (sh) {
     if (!HS_DESEN_.test(sh.getName())) return;
     var b = tarihCoz_(sh.getRange('B3').getValue());

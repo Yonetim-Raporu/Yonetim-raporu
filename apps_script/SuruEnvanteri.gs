@@ -437,7 +437,7 @@ function seOzetListe_(mod) {
 // ---- Çiftlik günlük raporları (Hayvan_Detay) → çiftlik × ay: ay başı / ay sonu mevcut ve hareketler (mutabakat için; yalnızca sayı) ----
 var SE_ISLETME_CIFTLIK_ = { 'Fethiye Şube': 'Şekersüt', 'Erentepe Şube': 'Pan-Gev', 'Aslım Çiftliği': 'Aslım' };
 function seGunlukOzet_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(DETAY_SAYFA_);
+  var sh = anaTablo_().getSheetByName(DETAY_SAYFA_);
   if (!sh || sh.getLastRow() < 2) return {};
   var sinir = new Date(new Date().getFullYear() - 1, 0, 1), o = {}, tz = 'Europe/Istanbul', gunGiris = {}, gunCikis = {};
   sh.getRange(2, 1, sh.getLastRow() - 1, 5).getValues().forEach(function (r) {

@@ -718,13 +718,13 @@ function gecmisOzet_() {
 var HASAT_SAYFASI_ = 'Hasat Durumu';
 
 function hasatSayfasi_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(HASAT_SAYFASI_);
+  var ss = anaTablo_(), sh = ss.getSheetByName(HASAT_SAYFASI_);
   if (!sh) { sh = ss.insertSheet(HASAT_SAYFASI_); sh.getRange(1, 1, 1, 4).setValues([['Sezon', 'Ürün', 'Durum', 'Tarih']]); }
   return sh;
 }
 
 function hasatDurumuOku_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HASAT_SAYFASI_);
+  var sh = anaTablo_().getSheetByName(HASAT_SAYFASI_);
   if (!sh || sh.getLastRow() < 2) return [];
   return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getDisplayValues()
     .filter(function (r) { return r[0] && r[1]; })
