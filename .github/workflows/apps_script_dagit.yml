@@ -6,9 +6,12 @@ on:
     branches: [main]
     paths: ['apps_script/**']
 concurrency: apps-script-dagitim
+# Yeni: Drive'daki bağımsız "Yönetim Raporu – Sunucu" projesi. Eski: tabloya bağlı proje (taşındıktan sonra yalnızca
+# eski adrese gelenleri yeni adrese yönlendirir; aynı kod yüklenir ki yönlendirme güncel kalsın).
 env:
-  SCRIPT_ID: 1mw0p9ARpzPoIJyPhUzP5eK_LTasvus-nzEDT43nu36q0oNRic2ITRc5h
-  DAGITIM_ID: AKfycbwHbjXrYAMlUhLQmcawxZ-9Sq5285cQQUda1fkbVYl0V4S1_aYb0XRe6jBWBzBo0wYM
+  PROJELER: >-
+    1jkgs306WEj3Y3f4D9UehyaqWtB-pKiXgrTQ5vtSlyJA0rFTjPSpVDYKK:AKfycbxgVmxtj6wx30PY6lOl-q9V286yNOsWQ_GkffUM4eVSQY-t9IWrX-2SZTJQ90XjrXWXyg
+    1mw0p9ARpzPoIJyPhUzP5eK_LTasvus-nzEDT43nu36q0oNRic2ITRc5h:AKfycbwHbjXrYAMlUhLQmcawxZ-9Sq5285cQQUda1fkbVYl0V4S1_aYb0XRe6jBWBzBo0wYM
 jobs:
   dagit:
     runs-on: ubuntu-latest
@@ -27,10 +30,11 @@ jobs:
           npm install -g @google/clasp >/dev/null 2>&1
           printf '%s' "$CLASPRC" > ~/.clasprc.json
           clasp show-authorized-user
-          printf '{"scriptId":"%s","rootDir":"apps_script"}' "$SCRIPT_ID" > .clasp.json
-      - name: Kodu yükle
-        run: clasp push --force
-      - name: Yeni sürümü dağıt
+      - name: Kodu yükle ve yeni sürümü dağıt
         run: |
-          clasp deploy -i "$DAGITIM_ID" -d "GitHub ${GITHUB_SHA::7}"
-          clasp list-deployments
+          for x in $PROJELER; do
+            printf '{"scriptId":"%s","rootDir":"apps_script"}' "${x%%:*}" > .clasp.json
+            echo "=== ${x%%:*}"
+            clasp push --force >/dev/null && echo "Kod yüklendi"
+            clasp deploy -i "${x##*:}" -d "GitHub ${GITHUB_SHA::7}"
+          done
