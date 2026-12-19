@@ -35,7 +35,7 @@ function yilArsivle_(g) {
   if (deneme && kapaliYil_(yil)) return { ok: false, hata: yil + ' yılı zaten arşivde; deneme arşivi gerekmez.' };
   if (!deneme && kapaliYil_(yil)) return { ok: false, hata: yil + ' yılı zaten arşivde. Yeniden arşivlemek için önce "Arşivi yeniden aç" ile açın.' };
   if (!deneme) {
-    var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ACILIS_SAYFA_), var_ = false;
+    var sh = anaTablo_().getSheetByName(ACILIS_SAYFA_), var_ = false;
     if (sh && sh.getLastRow() > 1) {
       sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function (r) { if (parseInt(r[0], 10) === yil + 1) var_ = true; });
     }

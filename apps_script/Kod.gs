@@ -227,7 +227,7 @@ function doGet(e) {
 
 /** Rapor verilerini toplar (uygulama bu yapıyı bekler). */
 function veriTopla_(gun) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   var sinir = new Date(Date.now() - gun * 24 * 3600 * 1000);
 
@@ -422,7 +422,7 @@ function veriTopla_(gun) {
 function basitOku_(ad, sutun, tz, tabloId) {
   var ss;
   try {
-    ss = tabloId ? SpreadsheetApp.openById(tabloId) : SpreadsheetApp.getActiveSpreadsheet();
+    ss = tabloId ? SpreadsheetApp.openById(tabloId) : anaTablo_();
   } catch (e) {
     return [];
   }
@@ -450,7 +450,7 @@ function sonSatirlar_(l, n) {
 
 /** İş Akışı sayfasını okur (başlık 1. satırda, veri 2'den; 12 sütun). */
 function isAkisiOku_(tz) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var sh = ss.getSheetByName(SAYFALAR.isakisi);
   if (!sh) return [];
   var son = sh.getLastRow();
@@ -472,7 +472,7 @@ function isAkisiOku_(tz) {
 
 /** Kontrol Paneli'ndeki işleri okur (başlık 7. satırda, veri 8'den başlar). */
 function islerOku_(tz) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var sh = ss.getSheetByName(SAYFALAR.isler);
   if (!sh) return [];
   var son = sh.getLastRow();
@@ -832,7 +832,7 @@ function esitle_() {
     return { ok: false, hata: 'Başka bir eşitleme sürüyor, biraz sonra tekrar deneyin.' };
   }
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = anaTablo_();
     var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var sonuc = { ok: true, ozet: 0, gunluk: 0, tarim: 0, notlar: [] };
     try {
@@ -1197,7 +1197,7 @@ function ozetTakip() {
   var kilit = LockService.getScriptLock();
   if (!kilit.tryLock(5000)) return;
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var ss = anaTablo_();
     var notlar = [];
     ozetEsitle_(ss, canliHayvanDosyasi_(), ss.getSpreadsheetTimeZone() || TZ_, notlar);
   } finally {
@@ -1338,7 +1338,7 @@ function tarimEsitle_(ss, tz) {
 function eskBilgiCoz_(g) {
   var baslik = String(g.baslik || '').trim(), cozum = String(g.cozum || '').trim(), ac = g.tur === 'eskBilgiAc';
   if (!baslik) return { ok: false, hata: 'Madde başlığı yok.' };
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.eskBilgi);
+  var sh = anaTablo_().getSheetByName(SAYFALAR.eskBilgi);
   if (!sh) return { ok: false, hata: 'ESK_Bilgi sayfası bulunamadı.' };
   var son = sh.getLastRow(), v = son > 1 ? sh.getRange(2, 1, son - 1, 4).getValues() : [];
   var aranan = ac ? 'Çözüldü' : 'Eksik', tarih = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'dd.MM.yyyy');
@@ -1426,4 +1426,17 @@ function hazirVeriKurulum_() {
   var var_ = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'hazirVeriGuncelle'; });
   if (!var_) ScriptApp.newTrigger('hazirVeriGuncelle').timeBased().everyHours(1).create();
   p.setProperty('HAZIR_VERI_KURULUM', '1');
+}
+
+// Ana tablo (Haftalık Yönetim Raporu): uygulamanın kayıt sayfalarının bulunduğu e-tablo. Kimliği komut dosyası
+// özelliği ANA_TABLO_ID'de tutulur; kod tabloya bağlı projede çalışırken ilk çağrıda kendiliğinden kaydedilir.
+// Böylece kod, tabloya bağlı olmayan (bağımsız) bir projeye taşındığında da aynı tabloyu açar.
+var ANA_TABLO_ = null;
+function anaTablo_() {
+  if (ANA_TABLO_) return ANA_TABLO_;
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('ANA_TABLO_ID');
+  if (id) return (ANA_TABLO_ = SpreadsheetApp.openById(id));
+  ANA_TABLO_ = SpreadsheetApp.getActiveSpreadsheet();
+  if (ANA_TABLO_) p.setProperty('ANA_TABLO_ID', ANA_TABLO_.getId());
+  return ANA_TABLO_;
 }

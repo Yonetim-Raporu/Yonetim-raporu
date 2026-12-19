@@ -11,7 +11,7 @@ function acilisKaydet_(g) {
   var yil = parseInt(g.yil, 10), satirlar;
   try { satirlar = JSON.parse(String(g.kalemler || '[]')); } catch (e) { return { ok: false, hata: 'Kalem listesi okunamadı.' }; }
   if (!(yil >= 2027) || !satirlar.length) return { ok: false, hata: 'Açılış yalnızca 2027 ve sonrası için kaydedilir.' };
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(ACILIS_SAYFA_);
+  var ss = anaTablo_(), sh = ss.getSheetByName(ACILIS_SAYFA_);
   if (!sh) {
     sh = ss.insertSheet(ACILIS_SAYFA_);
     sh.getRange(1, 1, 1, 8).setValues([['Yıl', 'Kalem', 'Çiftlik / yer', 'Değer', 'Birim', 'Kaynak', 'Durum', 'Onay tarihi']]);
@@ -42,7 +42,7 @@ function ayKapat_(g) {
   var yil = parseInt(g.yil, 10), ay = parseInt(g.ay, 10), satirlar;
   try { satirlar = JSON.parse(String(g.kalemler || '[]')); } catch (e) { return { ok: false, hata: 'Kalem listesi okunamadı.' }; }
   if (!(yil >= 2026) || !(ay >= 1 && ay <= 12) || !satirlar.length) return { ok: false, hata: 'Kapatılacak kalem yok.' };
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(AY_KAPANIS_SAYFA_);
+  var ss = anaTablo_(), sh = ss.getSheetByName(AY_KAPANIS_SAYFA_);
   if (!sh) {
     sh = ss.insertSheet(AY_KAPANIS_SAYFA_);
     sh.getRange(1, 1, 1, 7).setValues([['Yıl', 'Ay', 'Çiftlik', 'Gösterge', 'Değer', 'Kaynak', 'Kapanış tarihi']]);

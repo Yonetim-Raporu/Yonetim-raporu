@@ -197,7 +197,7 @@ function detayEsitle_(ss, aySayisi, notlar) {
 function detayGecmisiAl() {
   ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'detayGecmisiAl') ScriptApp.deleteTrigger(x); });
   var notlar = [];
-  var n = detayEsitle_(SpreadsheetApp.getActiveSpreadsheet(), 12, notlar);
+  var n = detayEsitle_(anaTablo_(), 12, notlar);
   Logger.log(n + ' işletme-gün aktarıldı. ' + notlar.join(' / '));
   PropertiesService.getScriptProperties().setProperty('DETAY_BICIM', '2');
   try { ziSirayaEkle_('z:suru', 60 * 1000); } catch (e) {}   // sürü envanteri yeni günlük verilerle; o da hazır veriyi sıraya alır
@@ -251,7 +251,7 @@ var VET_KOD_SAYFA_ = 'Veteriner_Kodları';      // Kod, Etiket, Oluşturma, Duru
 var VET_BILDIRIM_SAYFA_ = 'Veteriner_Bildirimleri'; // Tarih, Etiket, Bölüm, Konu, Değerlendirme, Açıklama, Durum, Kod, Yanıt
 
 function vetSayfa_(ad, baslik) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var sh = ss.getSheetByName(ad);
   if (!sh) {
     sh = ss.insertSheet(ad);
@@ -305,7 +305,7 @@ function vetKodBul_(kod) {
 /** google.script.run: panel verisi. */
 function vetVeri(kod) {
   var k = vetKodBul_(kod);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   function tarih(v) {
     return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v || '');
@@ -407,7 +407,7 @@ function vetBildirimleri_(kod) {
   var sh = vetBildirimSayfasi_();
   var son = sh.getLastRow();
   if (son < 2) return [];
-  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   return sh.getRange(2, 1, son - 1, 9).getValues()
     .map(function (r, i) {
       return {
@@ -506,7 +506,7 @@ function vetYonetim_(g) {
 function vetUygulamaVerisi_() {
   var sh = vetKodSayfasi_();
   var son = sh.getLastRow();
-  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   function t(x) { return x instanceof Date ? Utilities.formatDate(x, tz, 'dd.MM.yyyy HH:mm') : String(x || ''); }
   var kodlar = son >= 2
     ? sh.getRange(2, 1, son - 1, 5).getValues()

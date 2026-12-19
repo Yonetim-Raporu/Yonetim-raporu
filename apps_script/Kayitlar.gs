@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 function kisilerOku_() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.kisiler);
+  var sh = anaTablo_().getSheetByName(SAYFALAR.kisiler);
   if (!sh) throw new Error("'Kişiler' sayfası bulunamadı.");
   var son = sh.getLastRow();
   return { sh: sh, satirlar: son < 2 ? [] : sh.getRange(2, 1, son - 1, 6).getValues() };
@@ -30,7 +30,7 @@ function mesajGonder_(g) {
     return { ok: false, hata: 'Günlük e-posta gönderim kotası doldu.' };
   }
   MailApp.sendEmail({ to: eposta, subject: konu, body: metin, name: 'Ramazan Kocabaş' });
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var log = ss.getSheetByName(SAYFALAR.mesajKaydi);
   if (!log) {
     log = ss.insertSheet(SAYFALAR.mesajKaydi);
@@ -467,7 +467,7 @@ function patatesOku_(g, kaynaklar) {
 }
 
 function elleTeslimatOku_(g, kaynaklar, elle) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(TESLIMAT_SAYFASI);
+  var ss = anaTablo_(), sh = ss.getSheetByName(TESLIMAT_SAYFASI);
   if (!sh || sh.getLastRow() < 2) return;
   var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, TESLIMAT_BASLIK.length).getValues(), say = 0;
@@ -504,7 +504,7 @@ function urunTeslimatlari_() {
 
 /** Uygulamadan elle teslimat/satış kaydı ekler ya da kaydı "Silindi" yapar. Kişi adı tutulmaz. */
 function teslimatKaydet_(g) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(TESLIMAT_SAYFASI);
+  var ss = anaTablo_(), sh = ss.getSheetByName(TESLIMAT_SAYFASI);
   if (!sh) {
     sh = ss.insertSheet(TESLIMAT_SAYFASI);
     sh.appendRow(TESLIMAT_BASLIK);
@@ -652,7 +652,7 @@ function spBirlestir_(urun, tohum) {
 
 /** Sayfayı getirir; eski geçmişli düzende (Durum sütunu) ise her parselin son aktif kaydına indirger. */
 function spSayfa_() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName(SP_SAYFA_);
+  var ss = anaTablo_(), sh = ss.getSheetByName(SP_SAYFA_);
   if (!sh) {
     sh = ss.insertSheet(SP_SAYFA_);
     sh.getRange(1, 1, 1, SP_BASLIK_.length).setValues([SP_BASLIK_]).setFontWeight('bold');
@@ -741,7 +741,7 @@ function sezonParsel_(g) {
     if (String(g.cesitKoru) === '1' && ec && /^[^#+@\/]+$/.test(urun) && ec[1].trim() === urun.trim()) urun = urun.trim() + '#' + ec[2].trim();
     var alan = sayi_(g.alan);
     if (alan !== '' && alan < 0) return { ok: false, hata: 'Alan okunamadı.' };
-    var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+    var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
     var b = spBol_(urun), deger = [[sezon, cf, parsel, b[0], b[1], alan, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm')]];
     if (satir > 0) sh.getRange(satir, 1, 1, 7).setValues(deger);
     else sh.appendRow(deger[0]);
@@ -757,7 +757,7 @@ function sezonParsel_(g) {
 
 /** ÇKS_Parseller'den uygulamada seçilen satırı siler (sezon, çiftlik, ada, parsel, ürün ve alan eşleşmeli). */
 function cksSil_(g) {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('ÇKS_Parseller');
+  var sh = anaTablo_().getSheetByName('ÇKS_Parseller');
   if (!sh || sh.getLastRow() < 2) return { ok: false, hata: 'ÇKS kaydı bulunamadı.' };
   var v = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getDisplayValues();
   function es(a, b) { return String(a).trim() === String(b || '').trim(); }
@@ -890,7 +890,7 @@ function tiAdDegisikligi_(ss, sh, sp, s, sonEsitleme) {
     spv.forEach(function (r, i) { if (ciftlikAdi_(r[1]) === cf && kc(r[2]) === giden[0]) { c[i][0] = ad; degisti = true; } });
     if (degisti) sp.getRange(2, 3, spv.length, 1).setValues(c);
     // 2) Parsel_Adları: haritadaki ad bu adla gösteriliyorsa yeni ad yazılır, yoksa satır eklenir.
-    var anaSS = SpreadsheetApp.getActiveSpreadsheet(), pa = anaSS.getSheetByName('Parsel_Adları');
+    var anaSS = anaTablo_(), pa = anaSS.getSheetByName('Parsel_Adları');
     if (!pa) { pa = anaSS.insertSheet('Parsel_Adları'); pa.getRange(1, 1, 1, 3).setValues([['Çiftlik', 'Haritadaki ad', 'Kullanılacak ad']]).setFontWeight('bold'); }
     var pv = pa.getLastRow() >= 2 ? pa.getRange(2, 1, pa.getLastRow() - 1, 3).getValues() : [], bulundu = false;
     pv.forEach(function (r, i) {

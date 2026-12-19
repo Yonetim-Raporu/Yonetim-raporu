@@ -232,9 +232,9 @@ function tarlaPanelVeri(anahtar) {
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return { ok: false, kapali: true, hata: 'Bu paylaşım kapatıldı.' };
   if (!pay) return { ok: false, hata: 'Paylaşım bulunamadı.' };
-  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   var ekim = [];
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SAYFALAR.ekim);
+  var sh = anaTablo_().getSheetByName(SAYFALAR.ekim);
   if (sh && sh.getLastRow() >= 2) {
     ekim = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().filter(function (r) { return String(r[0]).trim() !== ''; })
       .map(function (r) { return r.map(function (v) { return v instanceof Date ? '' : v; }); });
@@ -254,7 +254,7 @@ function tarlaPanelTarim(anahtar) {
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return { ok: false, kapali: true, hata: 'Bu paylaşım kapatıldı.' };
   if (!pay) return { ok: false, hata: 'Paylaşım bulunamadı.' };
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var ss = anaTablo_(), tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
   var sinir = new Date(Date.now() - 120 * 86400000), detaySinir = new Date(Date.now() - 70 * 86400000);
   function oku(ad, w) {
     var sh = ss.getSheetByName(ad);
@@ -303,7 +303,7 @@ function tarlaPanelKaydet(anahtar, g) {
     r = paylasimIslem_(pay, ops[i] || {});
     if (!r.ok) break;
   }
-  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   r.sezonParsel = sezonParselOku_(tz);
   r.parselAdi = basitOku_('Parsel_Adları', 3, tz);
   r.parselSinir = basitOku_('Parsel_Sınırları', 5, tz);
@@ -322,7 +322,7 @@ function paylasimListesi_() {
 
 function paylasimYonet_(g) {
   var l = paylasimlar_();
-  var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var tz = anaTablo_().getSpreadsheetTimeZone() || 'Europe/Istanbul';
   var simdi = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm');
   var yetki = g.yetki === 'duzenle' ? 'duzenle' : 'gor';
   if (g.tur === 'paylasimEkle') {
@@ -478,7 +478,7 @@ function paylasimIslem_(pay, g) {
  * eklenmesi. Sınır sezondan bağımsızdır (tüm sezonlarda kullanılır); parsel başına tek aktif satır.
  * Koordinatlar "boylam,enlem boylam,enlem …" biçimindedir; kişi adı tutulmaz. */
 function parselSinir_(g) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var ad = 'Parsel_Sınırları';
   var sh = ss.getSheetByName(ad);
   if (!sh) {
@@ -512,7 +512,7 @@ function parselSinir_(g) {
 /** Tarla Haritası karşılaştırmasındaki bir farkı uygulamadan düzeltir ya da
  * düzeltmeyi geri alır. Kaynak dosyalara dokunmaz; kişi adı tutulmaz. */
 function ekimDuzelt_(g) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var ss = anaTablo_();
   var ad = 'Ekim_Düzeltmeleri';
   var sh = ss.getSheetByName(ad);
   if (!sh) {
