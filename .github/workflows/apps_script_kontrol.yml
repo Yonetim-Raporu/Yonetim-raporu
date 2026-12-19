@@ -1,0 +1,45 @@
+name: Apps Script Karşılaştırma
+on:
+  push:
+    branches: [apps-script-kontrol]
+jobs:
+  karsilastir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: clasp kurulumu ve yetki
+        env:
+          CLASPRC: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          npm install -g @google/clasp >/dev/null 2>&1
+          printf '%s' "$CLASPRC" > ~/.clasprc.json
+          clasp show-authorized-user
+      - name: Proje kimliğini bul ve canlı kodu indir
+        run: |
+          # Kimlik ekran fotoğrafından okundu; I/l ve 0/O belirsiz karakterler denenir.
+          for a in I l; do for b in I l; do for c in 0 O; do for d in 0 O; do
+            id="1mw${c}p9ARpzPo${a}JyPhUzP5eK_LTasvus-nzEDT43nu36q${d}oNRic2${b}TRc5h"
+            rm -rf /tmp/canli && mkdir -p /tmp/canli && cd /tmp/canli
+            if clasp clone "$id" >/dev/null 2>&1; then echo "BULUNAN_KIMLIK=$id"; echo "$id" > /tmp/kimlik; break 4; fi
+            cd - >/dev/null
+          done; done; done; done
+          test -s /tmp/kimlik || { echo "Kimlik bulunamadı"; exit 1; }
+          cd /tmp/canli
+          echo "=== Dağıtımlar ==="; clasp list-deployments || true
+          echo "=== Canlı dosyalar ==="; ls -la
+      - name: Depo ile karşılaştır
+        run: |
+          cd /tmp/canli
+          for f in *; do
+            [ "$f" = ".clasp.json" ] && continue
+            b="${f%.*}"
+            r=$(ls "$GITHUB_WORKSPACE/apps_script/" | grep -x -E "${b}\.(gs|js|html)" | head -1)
+            if [ -z "$r" ]; then echo "YALNIZ CANLIDA: $f ($(wc -l < "$f") satır)"; continue; fi
+            if diff -q -w <(tr -d '\r' < "$f") <(tr -d '\r' < "$GITHUB_WORKSPACE/apps_script/$r") >/dev/null; then echo "AYNI: $f"; else
+              echo "FARKLI: $f -> $r ($(diff -w <(tr -d '\r' < "$f") <(tr -d '\r' < "$GITHUB_WORKSPACE/apps_script/$r") | grep -c '^[<>]') satır farkı)"; fi
+          done
+          for r in $(ls "$GITHUB_WORKSPACE/apps_script/"); do b="${r%.*}"; ls | grep -q -x -E "${b}\.(gs|js|html|json)" || echo "YALNIZ DEPODA: $r"; done
+          echo "=== appsscript.json ==="; cat appsscript.json 2>/dev/null || true
