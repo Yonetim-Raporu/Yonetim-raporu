@@ -43,3 +43,7 @@ jobs:
           done
           for r in $(ls "$GITHUB_WORKSPACE/apps_script/"); do b="${r%.*}"; ls | grep -q -x -E "${b}\.(gs|js|html|json)" || echo "YALNIZ DEPODA: $r"; done
           echo "=== appsscript.json ==="; cat appsscript.json 2>/dev/null || true
+          for x in "Kod.js:Kod.gs" "SuruSaglik.js:SuruSaglik.gs" "RasyonSAp.js:RasyonSap.gs" "Sartname.gs.js:Sartname.gs"; do
+            echo "=== FARK ${x} ==="; diff <(tr -d '\r' < "${x%%:*}") <(tr -d '\r' < "$GITHUB_WORKSPACE/apps_script/${x##*:}") | head -20 || true
+          done
+          echo "=== SON SATIRLAR ==="; tail -c 80 Kod.js | od -c | tail -4
