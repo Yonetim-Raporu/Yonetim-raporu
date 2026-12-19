@@ -35,6 +35,6 @@ jobs:
           for x in $PROJELER; do
             printf '{"scriptId":"%s","rootDir":"apps_script"}' "${x%%:*}" > .clasp.json
             echo "=== ${x%%:*}"
-            clasp push --force | head -1
+            clasp push --force >/dev/null && echo "Kod yüklendi"
             clasp deploy -i "${x##*:}" -d "GitHub ${GITHUB_SHA::7}"
           done
