@@ -187,6 +187,8 @@ var OZEL_SAYFALAR = {
 /** Uygulamanın çağırdığı adres. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  var tasindi = tasindiAdres_();
+  if (tasindi) return tasinmaCevabi_(tasindi, e);
   kaynakAyarlariUygula_();
   // Veteriner Kontrol Paneli: sayfa veri içermez, veri kodla gelir.
   // Panel uygulamadan kapatılmışsa yalnızca "kapalı" sayfası gösterilir.
@@ -669,6 +671,8 @@ function ozelTopla_() {
 /** Uygulamadan gelen yeni kayıtları (danışma, toplantı, günlük) ekler. */
 function doPost(e) {
   var p = (e && e.parameter) || {};
+  var tasindi = tasindiAdres_();
+  if (tasindi) return tasinmaCevabi_(tasindi, e);
   var anahtar = PropertiesService.getScriptProperties().getProperty('ANAHTAR');
   if (!anahtar || p.anahtar !== anahtar) {
     var pay = anahtar ? paylasimBul_(p.anahtar) : null;
@@ -1439,4 +1443,83 @@ function anaTablo_() {
   ANA_TABLO_ = SpreadsheetApp.getActiveSpreadsheet();
   if (ANA_TABLO_) p.setProperty('ANA_TABLO_ID', ANA_TABLO_.getId());
   return ANA_TABLO_;
+}
+
+
+// ---------------------------------------------------------------------------
+// BAĞIMSIZ PROJEYE TAŞIMA (19.12.2026): sunucu kodu, tabloya bağlı projeden Drive'daki bağımsız
+// "Yönetim Raporu – Sunucu" projesine taşınır. Eski adres kapanmaz; yeni adrese yönlendirir.
+// ---------------------------------------------------------------------------
+var YENI_PROJE_ID_ = '1jkgs306WEj3Y3f4D9UehyaqWtB-pKiXgrTQ5vtSlyJA0rFTjPSpVDYKK';
+var YENI_SUNUCU_URL_ = 'https://script.google.com/macros/s/AKfycbxgVmxtj6wx30PY6lOl-q9V286yNOsWQ_GkffUM4eVSQY-t9IWrX-2SZTJQ90XjrXWXyg/exec';
+var ESKI_DAGITIMLAR_ = ['AKfycbwHbjXrYAMlUhLQmcawxZ-9Sq5285cQQUda1fkbVYl0V4S1_aYb0XRe6jBWBzBo0wYM',
+  'AKfycbx8ivhDmVThFy6dc0hpGoiNqhKbqaX2skw_mH-dHbk'];
+var TASIMA_DOSYASI_ = 'yonetim_raporu_tasima_gecici.json';
+
+/** Taşındıysa yeni adres (eski projede TASINDI_URL özelliği). */
+function tasindiAdres_() {
+  return PropertiesService.getScriptProperties().getProperty('TASINDI_URL');
+}
+
+/** Eski adrese gelen istek: paneller yeni adrese yönlendirilir; uygulama yeni adresi öğrenip oraya geçer. */
+function tasinmaCevabi_(url, e) {
+  var p = (e && e.parameter) || {};
+  if (p.panel) {
+    var hedef = url + (e.queryString ? '?' + e.queryString : '');
+    var h = hedef.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+    return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width, initial-scale=1"><base target="_top">' +
+      '<div style="font-family:sans-serif;padding:24px;font-size:16px;line-height:1.5"><b>Tarım ve Hayvancılık</b>' +
+      '<p>Bu sayfa yeni adrese taşındı.</p><p><a style="display:inline-block;background:#14532d;color:#fff;padding:12px 18px;' +
+      'border-radius:10px;text-decoration:none" href="' + h + '">Yeni adreste aç</a></p></div>' +
+      '<script>try { window.top.location.href = ' + JSON.stringify(hedef) + '; } catch (x) {}</script>')
+      .setTitle('Tarım ve Hayvancılık');
+  }
+  return json_({ ok: false, tasindi: url, hata: 'Sunucu yeni adrese taşındı; uygulamayı güncelleyin.' });
+}
+
+/** 1. adım — ESKİ (tabloya bağlı) projede bir kez çalıştırın: ayarları geçici dosyaya aktarır, eski zamanlanmış
+ *  işleri durdurur ve eski adresi yönlendiriciye çevirir. */
+function tasimaBaslat() {
+  if (ScriptApp.getScriptId() === YENI_PROJE_ID_) throw new Error('Bu işlev eski (tabloya bağlı) projede çalıştırılır.');
+  var pr = PropertiesService.getScriptProperties();
+  anaTablo_(); // ANA_TABLO_ID kaydedilir
+  var o = pr.getProperties();
+  delete o.TASINDI_URL;
+  var it = DriveApp.getFilesByName(TASIMA_DOSYASI_);
+  while (it.hasNext()) it.next().setTrashed(true);
+  DriveApp.createFile(TASIMA_DOSYASI_, JSON.stringify(o), MimeType.PLAIN_TEXT);
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  pr.setProperty('TASINDI_URL', YENI_SUNUCU_URL_);
+  Logger.log('Tamam: ' + Object.keys(o).length + ' ayar aktarıldı, eski zamanlanmış işler durduruldu. ' +
+    'Şimdi yeni projede "tasimaTamamla" işlevini çalıştırın.');
+}
+
+/** 2. adım — YENİ (bağımsız) projede bir kez çalıştırın: ayarları alır, geçici dosyayı kalıcı olarak siler,
+ *  zamanlanmış işleri kurar. */
+function tasimaTamamla() {
+  if (ScriptApp.getScriptId() !== YENI_PROJE_ID_) throw new Error('Bu işlev yeni (bağımsız) projede çalıştırılır.');
+  var it = DriveApp.getFilesByName(TASIMA_DOSYASI_), dosyalar = [], f = null;
+  while (it.hasNext()) {
+    var x = it.next();
+    dosyalar.push(x);
+    if (!f || x.getDateCreated() > f.getDateCreated()) f = x;
+  }
+  if (!f) throw new Error('Taşıma dosyası bulunamadı: önce eski projede "tasimaBaslat" çalıştırılmalı.');
+  var o = JSON.parse(f.getBlob().getDataAsString());
+  delete o.TASINDI_URL;
+  var eskiPaylasim = o.PAYLASIM_ADRESI && ESKI_DAGITIMLAR_.some(function (d) { return o.PAYLASIM_ADRESI.indexOf(d) >= 0; });
+  if (eskiPaylasim) delete o.PAYLASIM_ADRESI;
+  var pr = PropertiesService.getScriptProperties();
+  pr.setProperties(o, false);
+  if (eskiPaylasim) pr.deleteProperty('PAYLASIM_ADRESI');
+  dosyalar.forEach(function (d) {
+    try { Drive.Files.remove(d.getId()); } catch (e) { d.setTrashed(true); }
+  });
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  var p = pr.getProperties(), kurulan = 0;
+  ZI_ISLER_.forEach(function (is) {
+    if (p[ZI_KAPALI_ONEK_ + is.anahtar] !== '1') { ziTetikleyiciKur_(is); kurulan++; }
+  });
+  Logger.log('Tamam: ' + Object.keys(o).length + ' ayar alındı, geçici dosya silindi, ' + kurulan +
+    ' zamanlanmış iş kuruldu. Ana tablo: ' + anaTablo_().getName() + '.');
 }

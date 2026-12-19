@@ -56,6 +56,19 @@ String? linkKontrol(String link) {
   return null;
 }
 
+/// Sunucu yeni adrese taşındıysa eski adres `{"ok": false, "tasindi": "…/exec"}` döner; yeni adres (yoksa null).
+Uri? tasinmaAdresi(String ham) {
+  if (!ham.contains('"tasindi"')) return null;
+  try {
+    final j = jsonDecode(ham);
+    if (j is Map && j['tasindi'] is String) {
+      final y = Uri.parse(j['tasindi'] as String);
+      if (y.scheme == 'https' && y.host == 'script.google.com' && y.path.endsWith('/exec')) return y;
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Uygulamanın tek veri kaynağı: rapor verisini çeker, saklar, dağıtır.
 class VeriDeposu extends ChangeNotifier {
   VeriDeposu._();
@@ -443,7 +456,26 @@ class VeriDeposu extends ChangeNotifier {
     if (r.statusCode != 200) {
       throw VeriHatasi('Sunucu hatası (${r.statusCode}). Biraz sonra tekrar deneyin.');
     }
-    return utf8.decode(r.bodyBytes);
+    final ham = utf8.decode(r.bodyBytes);
+    final y = tasinmaAdresi(ham);
+    if (y != null && y.path != adres.path) {
+      await ben._adresDegisti(y);
+      return _istek(adres.replace(path: y.path), sure: sure);
+    }
+    return ham;
+  }
+
+  /// Sunucu taşındı: kayıtlı bağlantı linkinin adresi yenisiyle değiştirilir (anahtar aynı kalır).
+  Future<void> _adresDegisti(Uri y) async {
+    final l = link;
+    if (l == null || l.startsWith('kopru://')) return;
+    final u = Uri.parse(l);
+    if (u.path == y.path) return;
+    final yeni = u.replace(path: y.path).toString();
+    final p = await SharedPreferences.getInstance();
+    if (p.getString(_kLink) == l) await p.setString(_kLink, yeni);
+    link = yeni;
+    notifyListeners();
   }
 
   // --- Özel bölümler (Danışmanlık, Toplantı, Özel Notlar, Günlük) ---
@@ -906,6 +938,12 @@ class VeriDeposu extends ChangeNotifier {
     if (r.statusCode != 200) {
       throw VeriHatasi('Sunucu hatası (${r.statusCode}). Biraz sonra tekrar deneyin.');
     }
-    return utf8.decode(r.bodyBytes);
+    final ham = utf8.decode(r.bodyBytes);
+    final y = tasinmaAdresi(ham);
+    if (y != null && y.path != adres.path) {
+      await ben._adresDegisti(y);
+      return _gonder(adres.replace(path: y.path), govde);
+    }
+    return ham;
   }
 }
