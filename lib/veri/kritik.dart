@@ -192,7 +192,7 @@ List<(String, String, String, double, double, double)> buzagiBasinaSut(List<Deta
       buzagiGun[d.isletme] = (buzagiGun[d.isletme] ?? 0) + d.deger;
       (gunler[d.isletme] ??= {}).add(d.tarih);
     } else if ((g == 'buzag.ver.sut' || g == 'buzag.ver.mama') && (b == 'kg' || b == 'lt') && d.deger > 0) {
-      final k = (d.isletme, g.endsWith('mama') ? 'mama' : 'süt', b == 'kg' ? 'kg' : 'L');
+      final k = (d.isletme, g.endsWith('mama') ? 'mama' : 'süt', 'L');
       miktar[k] = (miktar[k] ?? 0) + d.deger;
     }
   }
@@ -279,7 +279,7 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
       .fold(0.0, (t, x) => t + (x.deger ?? 0));
   final dagilim = [
     for (final d in ['Buzağıya içirilen süt (kg)', 'İlaçlı dökülen süt (kg)', 'Reddedilen süt (kg)', 'Diğer süt firesi (kg)'])
-      if (toplam(d) > 0) (d.replaceAll(' (kg)', ''), '${sayi(toplam(d))} kg'),
+      if (toplam(d) > 0) (d.replaceAll(' (kg)', ''), '${sayi(toplam(d))} L'),
   ];
   final aciklanan = dagilim.isEmpty ? 0.0 : ['Buzağıya içirilen süt (kg)', 'İlaçlı dökülen süt (kg)', 'Reddedilen süt (kg)', 'Diğer süt firesi (kg)'].fold(0.0, (t, d) => t + toplam(d));
   // Dağılım öncelikle şube günlük raporlarından (antibiyotikli süt, buzağıya verilen süt, kolostrum...).
@@ -295,18 +295,18 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
       siklik: 'Günlük kayıt · haftalık değerlendirme',
       kaynak: 'Hayvan_Günlük (sağılan − satılan); dağılım: şube günlük raporları',
       deger: _yuzde(oran(s)),
-      alt: '${sayi(kg)} kg · ${et(bas)}–${et(son)}',
+      alt: '${sayi(kg)} L · ${et(bas)}–${et(son)}',
       birim: '%',
       seri: seri,
       durum: _durum(oran(s), [for (final h in haftalar.take(haftalar.length - 1)) oran(h)], hedef, buyukIyi: false),
       hedef: hedef,
       hedefAdi: ad,
       yorum: 'Şube raporlarına göre satılamayan sütün ${_yuzde(kg == 0 ? 0 : sAciklanan / kg * 100)} kadarı açıklanıyor: '
-          '${[for (final e in kalem.entries) '${e.key.toLowerCase()} ${sayi(e.value)} kg'].join(', ')}.',
+          '${[for (final e in kalem.entries) '${e.key.toLowerCase()} ${sayi(e.value)} L'].join(', ')}.',
       ayrinti: [
-        ('Fethiye', '${sayi(s.$2 - s.$3)} kg (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
-        ('Erentepe', '${sayi(s.$4 - s.$5)} kg (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
-        for (final x in sube) ('${x.$1} · ${x.$2}', '${sayi(x.$3)} kg'),
+        ('Fethiye', '${sayi(s.$2 - s.$3)} L (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
+        ('Erentepe', '${sayi(s.$4 - s.$5)} L (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
+        for (final x in sube) ('${x.$1} · ${x.$2}', '${sayi(x.$3)} L'),
         for (final b in buzagiBasinaSut(detay, bas, son))
           ('${b.$1} · Buzağı başına ${b.$2}',
               '${sayi(b.$6, ondalik: 1)} ${b.$3}/buzağı/gün (ort. ${sayi(b.$5)} süt emen buzağı)'),
@@ -324,7 +324,7 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
     siklik: 'Günlük kayıt · haftalık değerlendirme',
     kaynak: 'Hayvan_Günlük (sağılan − satılan); dağılım: Takip_Girişleri',
     deger: _yuzde(oran(s)),
-    alt: '${sayi(kg)} kg · ${et(bas)}–${et(son)}',
+    alt: '${sayi(kg)} L · ${et(bas)}–${et(son)}',
     birim: '%',
     seri: seri,
     durum: _durum(oran(s), [for (final h in haftalar.take(haftalar.length - 1)) oran(h)], hedef, buyukIyi: false),
@@ -334,8 +334,8 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
         ? 'Satılamayan sütün nereye gittiği (buzağı, ilaçlı süt, ret, fire) kayıtlı değil. Takip_Girişleri sayfasına girildikçe dağılım burada görünür.'
         : 'Girilen dağılım satılamayan sütün ${_yuzde(kg == 0 ? 0 : aciklanan / kg * 100)} kadarını açıklıyor.',
     ayrinti: [
-      ('Fethiye', '${sayi(s.$2 - s.$3)} kg (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
-      ('Erentepe', '${sayi(s.$4 - s.$5)} kg (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
+      ('Fethiye', '${sayi(s.$2 - s.$3)} L (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
+      ('Erentepe', '${sayi(s.$4 - s.$5)} L (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
       ...dagilim,
     ],
   );

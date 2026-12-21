@@ -88,16 +88,16 @@ class _HaftalikEkranState extends State<HaftalikEkran> {
           ),
           GostergeKarti(
             baslik: 'Haftalık Süt',
-            deger: kg(g.sut),
+            deger: lt(g.sut),
             ikon: Icons.local_drink_outlined,
             renk: Renk.mavi,
             alt: g.ortVerim == null
                 ? null
-                : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} kg/baş/gün',
+                : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} L/baş/gün',
           ),
           GostergeKarti(
             baslik: 'Satılan Süt',
-            deger: kg(g.satilan),
+            deger: lt(g.satilan),
             ikon: Icons.local_shipping_outlined,
             renk: Renk.mavi,
             alt: 'Fethiye + Erentepe',
@@ -149,7 +149,7 @@ class _HaftalikEkranState extends State<HaftalikEkran> {
         EskBolumu(g: g, kesilenAlt: 'Hafta toplamı', olenDana: eskKo?.toplam),
         const SizedBox(height: 12),
         Panel(
-          baslik: 'Günlük Süt Üretimi (kg)',
+          baslik: 'Günlük Süt Üretimi (L)',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

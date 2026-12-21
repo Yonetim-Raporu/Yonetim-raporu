@@ -22,7 +22,7 @@ void main() {
     final hayvan = b.firstWhere((x) => x.ad == 'Hayvan Sayıları');
     expect(hayvan.satirlar.single.etiket, 'Toplam hayvan');
     expect(hayvan.satirlar.single.deger, 286);
-    final sut = b.firstWhere((x) => x.ad == 'Süt Üretimi (kg)');
+    final sut = b.firstWhere((x) => x.ad == 'Süt Üretimi (L)');
     expect(sut.satirlar.single.deger, 6600);
     final cikan = b.firstWhere((x) => x.ad == 'Sürüden Çıkanlar');
     expect(cikan.satirlar.map((s) => s.etiket), ['Ölen inek', 'Ölü doğum']);

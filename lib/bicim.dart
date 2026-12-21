@@ -32,6 +32,9 @@ String fark(double v, {int ondalik = 0}) {
 
 String kg(double? v) => v == null ? '—' : '${sayi(v)} kg';
 
+/// Süt miktarı: şube raporlarındaki süt rakamları litredir.
+String lt(double? v) => v == null ? '—' : '${sayi(v)} L';
+
 /// 05.11.2026
 String tarihKisa(DateTime d) => DateFormat('dd.MM.yyyy').format(d);
 

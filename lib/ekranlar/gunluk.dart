@@ -88,16 +88,16 @@ class _GunlukEkranState extends State<GunlukEkran> {
           ),
           GostergeKarti(
             baslik: 'Süt Üretimi',
-            deger: kg(g.sut),
+            deger: lt(g.sut),
             ikon: Icons.local_drink_outlined,
             renk: Renk.mavi,
             alt: g.ortVerim == null
                 ? null
-                : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} kg/baş',
+                : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} L/baş',
           ),
           GostergeKarti(
             baslik: 'Satılan Süt',
-            deger: kg(g.satilan),
+            deger: lt(g.satilan),
             ikon: Icons.local_shipping_outlined,
             renk: Renk.mavi,
             alt: 'Fethiye + Erentepe',
