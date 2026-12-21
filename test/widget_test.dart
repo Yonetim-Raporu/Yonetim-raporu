@@ -73,7 +73,7 @@ void main() {
     // Günlük
     expect(find.text('Günlük Pano'), findsOneWidget);
     expect(find.text('2.079'), findsWidgets);
-    expect(find.text('12.648 kg'), findsOneWidget);
+    expect(find.text('12.648 L'), findsOneWidget);
 
     // Haftalık
     await t.tap(find.text('Haftalık'));
