@@ -37,7 +37,7 @@ class _MaliOzetBolumuState extends State<MaliOzetBolumu> {
             return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
           }
           if (s.data == null) return const BilgiKutusu(uyari: true, yazi: 'Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
-          final m = MaliOzet.olustur(s.data!);
+          final m = MaliSonucOzeti.olustur(s.data!);
           Color r(double v) => v < 0 ? Renk.kirmizi : Renk.yazi;
           final net = m.kalem('Dönem net kârı/zararı') ?? m.toplamNet;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

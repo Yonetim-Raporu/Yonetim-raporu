@@ -18,7 +18,7 @@ void main() {
       ],
       birim: const [], tarim: const [], tesvik: const {},
     );
-    final m = MaliOzet.olustur(r);
+    final m = MaliSonucOzeti.olustur(r);
     expect(m.kalemler, [('Net satışlar', 100.0)]);
     expect(m.ciftlikNet, [('Pan-Gev', 9.0), ('Şekersüt', 7.0)]);
     expect(m.aylikNet, [(1, 10.0), (2, -4.0)]);

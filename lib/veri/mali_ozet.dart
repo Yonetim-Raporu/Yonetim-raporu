@@ -2,8 +2,8 @@ import 'ciftlik_rapor.dart';
 
 /// Mali özet (Tarım › Mali ekranı ve Rapor Gönder › Mali PDF'i): muhasebenin Çiftlik Raporları'ndan dönem başından
 /// son kapanan aya kadar gelir tablosu kalemleri, çiftlik bazında ve aylara göre konsolide net sonuç.
-class MaliOzet {
-  const MaliOzet({required this.donem, required this.kaynak, required this.kalemler, required this.ciftlikNet, required this.aylikNet});
+class MaliSonucOzeti {
+  const MaliSonucOzeti({required this.donem, required this.kaynak, required this.kalemler, required this.ciftlikNet, required this.aylikNet});
 
   final String donem, kaynak;
 
@@ -25,7 +25,7 @@ class MaliOzet {
     return null;
   }
 
-  factory MaliOzet.olustur(CiftlikRaporu r) {
+  factory MaliSonucOzeti.olustur(CiftlikRaporu r) {
     final yil = int.tryParse(RegExp(r'(\d{4})\s*$').firstMatch(r.donem)?.group(1) ?? '');
     final c = <String, double>{}, a = <int, double>{};
     for (final x in r.aylik) {
@@ -36,7 +36,7 @@ class MaliOzet {
         c[x.ciftlik] = (c[x.ciftlik] ?? 0) + x.netKar;
       }
     }
-    return MaliOzet(
+    return MaliSonucOzeti(
       donem: r.donem,
       kaynak: r.kaynak,
       kalemler: [for (final g in r.gelir) if (g.ciftlik.startsWith('Konsolide')) (g.kalem, g.y2026)],

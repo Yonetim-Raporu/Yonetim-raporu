@@ -999,7 +999,7 @@ Future<Uint8List> aylikYonetimRaporuPdf({
 
 String maliDosyaAdi(String donem) => 'Mali_Ozet_${donem.replaceAll(RegExp(r'[^0-9A-Za-zÇĞİÖŞÜçğıöşü]+'), '_')}.pdf';
 
-Future<Uint8List> maliRaporPdf(MaliOzet m, RaporAyari a) async {
+Future<Uint8List> maliRaporPdf(MaliSonucOzeti m, RaporAyari a) async {
   final tema = await _temaYukle();
   String mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 1)}';
   const g = {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1)};

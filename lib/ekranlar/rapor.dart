@@ -265,7 +265,7 @@ class _RaporEkranState extends State<RaporEkran> {
     if (_mali) {
       final r = await _muhasebe;
       if (r == null) throw StateError('Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
-      return maliRaporPdf(MaliOzet.olustur(r), a);
+      return maliRaporPdf(MaliSonucOzeti.olustur(r), a);
     }
     if (_tarim) {
       final t = _aylik ? ay! : (_haftalik ? hafta! : gun!);
