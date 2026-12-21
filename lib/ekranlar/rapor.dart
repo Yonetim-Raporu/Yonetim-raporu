@@ -9,7 +9,7 @@ import '../pdf/rapor_pdf.dart';
 import '../servis/rapor_arsivi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
-import '../veri/ciftlik_rapor.dart' show CiftlikRaporu;
+import '../veri/ciftlik_rapor.dart' show CiftlikRaporu, raporAylari;
 import '../veri/mali_ozet.dart';
 import '../veri/model.dart';
 import 'ayarlar.dart';
@@ -36,10 +36,17 @@ class _RaporEkranState extends State<RaporEkran> {
   late final Future<CiftlikRaporu?> _muhasebe =
       CiftlikRaporu.yukle(tum: true).then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
 
-  /// 0 günlük, 1 haftalık, 2 aylık.
+  /// 0 günlük, 1 haftalık, 2 aylık, 3 yıllık (Mali: yalnızca aylık ve yıllık).
   int _tur = 0;
   bool get _haftalik => _tur == 1;
   bool get _aylik => _tur == 2;
+  bool get _yillik => _tur == 3;
+  DateTime? _yil, _yilSecili;
+  MaliSonucOzeti? _maliOz;
+  int? _maliAy;
+
+  /// Mali aylık raporda seçili ay (varsayılan: muhasebenin son kapanan ayı).
+  int get _maliAySecili => (_maliAy != null && _maliOz!.aylar.contains(_maliAy)) ? _maliAy! : _maliOz!.aylar.last;
   bool _kaydediliyor = false;
   DateTime? _gun;
   DateTime? _hafta;
@@ -50,7 +57,12 @@ class _RaporEkranState extends State<RaporEkran> {
   void initState() {
     super.initState();
     _muhasebe.then((r) {
-      if (r != null && mounted) setState(() => _maliDonem = r.donem);
+      if (r != null && mounted) {
+        setState(() {
+          _maliDonem = r.donem;
+          _maliOz = MaliSonucOzeti.olustur(r);
+        });
+      }
     });
   }
 
@@ -71,7 +83,12 @@ class _RaporEkranState extends State<RaporEkran> {
     final aylar = <DateTime>{for (final d in gunler) DateTime(d.year, d.month)}.toList()
       ..sort((a, b) => b.compareTo(a));
     final ay = (_ay != null && aylar.contains(_ay)) ? _ay : (aylar.isEmpty ? null : aylar.first);
-    final hazir = _mali || (_aylik ? ay != null : (_haftalik ? hafta != null : gun != null));
+    final yillar = <DateTime>{for (final d in gunler) DateTime(d.year)}.toList()..sort((a, b) => b.compareTo(a));
+    final yil = (_yil != null && yillar.contains(_yil)) ? _yil : (yillar.isEmpty ? null : yillar.first);
+    _yilSecili = yil;
+    final hazir = _mali
+        ? (_maliOz != null && _maliOz!.aylar.isNotEmpty)
+        : (_yillik ? yil != null : (_aylik ? ay != null : (_haftalik ? hafta != null : gun != null)));
 
     return ListView(
       key: const Key('rapor-liste'),
@@ -85,7 +102,10 @@ class _RaporEkranState extends State<RaporEkran> {
             ButtonSegment(value: 2, label: Text('Mali'), icon: Icon(Icons.account_balance_outlined)),
           ],
           selected: {_alan},
-          onSelectionChanged: (s) => setState(() => _alan = s.first),
+          onSelectionChanged: (s) => setState(() {
+            _alan = s.first;
+            if (_mali && _tur < 2) _tur = 3;
+          }),
         ),
         const SizedBox(height: 8),
         if (_mali)
@@ -97,31 +117,30 @@ class _RaporEkranState extends State<RaporEkran> {
                     ? const BilgiKutusu(uyari: true, yazi: 'Muhasebe Çiftlik Raporları verisi henüz alınmadı.')
                     : Panel(
                         baslik: 'Mali raporun içeriği · ${s.data!.donem}',
-                        child: const Text(
-                          '• Gelir tablosu özeti (tüm çiftlikler): net satışlar, satışların maliyeti, brüt kâr, '
-                          'faaliyet giderleri, diğer gelir ve giderler, FAVÖK, dönem net kârı\n'
-                          '• Çiftlik bazında net sonuç\n'
-                          '• Aylara göre konsolide net sonuç\n'
-                          '• Dönem: muhasebenin son kapanan ayına kadar (Ocak–son ay)',
-                          style: TextStyle(fontSize: 14, height: 1.5, color: Renk.yazi),
+                        child: Text(
+                          _aylik
+                              ? '• Seçilen ayın çiftlik bazında brüt kârı ve net sonucu\n'
+                                  '• Konsolide sonuç ve dönem başından itibaren net sonuç\n'
+                                  '• Yalnızca muhasebede kapanmış aylar seçilebilir'
+                              : '• Gelir tablosu özeti (tüm çiftlikler): net satışlar, satışların maliyeti, brüt kâr, '
+                                  'faaliyet giderleri, diğer gelir ve giderler, FAVÖK, dönem net kârı\n'
+                                  '• Çiftlik bazında net sonuç\n'
+                                  '• Aylara göre konsolide net sonuç\n'
+                                  '• Dönem: muhasebenin son kapanan ayına kadar (Ocak–son ay)',
+                          style: const TextStyle(fontSize: 14, height: 1.5, color: Renk.yazi),
                         ),
                       ),
           ),
-        if (!_mali) SegmentedButton<int>(
+        if (_mali) const SizedBox(height: 4),
+        SegmentedButton<int>(
           showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(
-                value: 0,
-                label: Text('Günlük'),
-                icon: Icon(Icons.today_outlined)),
-            ButtonSegment(
-                value: 1,
-                label: Text('Haftalık'),
-                icon: Icon(Icons.date_range_outlined)),
-            ButtonSegment(
-                value: 2,
-                label: Text('Aylık'),
-                icon: Icon(Icons.calendar_month_outlined)),
+          segments: [
+            if (!_mali) ...const [
+              ButtonSegment(value: 0, label: Text('Günlük'), icon: Icon(Icons.today_outlined)),
+              ButtonSegment(value: 1, label: Text('Haftalık'), icon: Icon(Icons.date_range_outlined)),
+            ],
+            const ButtonSegment(value: 2, label: Text('Aylık'), icon: Icon(Icons.calendar_month_outlined)),
+            const ButtonSegment(value: 3, label: Text('Yıllık'), icon: Icon(Icons.event_note_outlined)),
           ],
           selected: {_tur},
           onSelectionChanged: (s) => setState(() => _tur = s.first),
@@ -141,6 +160,20 @@ class _RaporEkranState extends State<RaporEkran> {
             etiket: haftaEtiketi,
             degisti: (d) => setState(() => _hafta = d),
           ),
+        if (_mali && _aylik && _maliOz != null && _maliOz!.aylar.isNotEmpty)
+          Secici<int>(
+            secenekler: _maliOz!.aylar.reversed.toList(),
+            secili: _maliAySecili,
+            etiket: (m) => '${raporAylari[m - 1]} ${_maliOz!.yil ?? ''}'.trim(),
+            degisti: (m) => setState(() => _maliAy = m),
+          ),
+        if (!_mali && _yillik && yil != null)
+          Secici<DateTime>(
+            secenekler: yillar,
+            secili: yil,
+            etiket: (d) => '${d.year} yılı',
+            degisti: (d) => setState(() => _yil = d),
+          ),
         if (!_mali && _aylik && ay != null)
           Secici<DateTime>(
             secenekler: aylar,
@@ -155,10 +188,18 @@ class _RaporEkranState extends State<RaporEkran> {
           baslik: _tarim ? 'Tarım raporunun içeriği' : 'Hayvancılık raporunun içeriği',
           child: Text(
             _tarim
-                ? '• ${_aylik ? 'Ayın' : (_haftalik ? 'Haftanın' : 'Günün')} tarımsal faaliyetleri (çiftlik bazlı)\n'
+                ? '• ${_yillik ? 'Yılın' : _aylik ? 'Ayın' : (_haftalik ? 'Haftanın' : 'Günün')} tarımsal faaliyetleri (çiftlik bazlı)\n'
                     '• Ekim alanları ve hasat/verim özeti\n'
                     '• Eylül–Aralık: yeni sezonun ekim durumu (plan / ekilen / ekilecek) ve yeni yıl dosyasındaki faaliyetler\n'
                     '• Tarla haritası: her sayfada iki çiftlik, altında ürün bazında ekim alanları'
+                : _yillik
+                ? '• Özet göstergeler (yıllık süt, ortalama verim, satılan süt, '
+                    'personel, doğan buzağı, kayıplar, kesilen dana)\n'
+                    '• Aylara göre süt üretimi ve satılamayan süt\n'
+                    '• İşletme bazlı canlı hayvan tablosu (yıl toplamı)\n'
+                    '• Sürüden çıkanlar, doğumlar ve girişler\n'
+                    '• Fethiye / Erentepe yıl başı–yıl sonu sürü değişimi\n'
+                    '• Besi planı ve kesim'
                 : _aylik
                 ? '• Özet göstergeler (aylık süt, ortalama verim, satılan süt, '
                     'personel, doğan buzağı, kayıplar, kesilen dana)\n'
@@ -258,21 +299,29 @@ class _RaporEkranState extends State<RaporEkran> {
     );
   }
 
-  RaporTuru get _raporTuru => _aylik ? RaporTuru.aylik : (_haftalik ? RaporTuru.haftalik : RaporTuru.gunluk);
+  RaporTuru get _raporTuru =>
+      _yillik ? RaporTuru.yillik : (_aylik ? RaporTuru.aylik : (_haftalik ? RaporTuru.haftalik : RaporTuru.gunluk));
+
+  /// Tarım raporunun başlangıç günü (gün, hafta başı, ay başı ya da yıl başı).
+  DateTime _tarimT(DateTime? gun, DateTime? hafta, DateTime? ay) =>
+      _yillik ? _yilSecili! : (_aylik ? ay! : (_haftalik ? hafta! : gun!));
 
   Future<Uint8List> _olustur(RaporVerisi v, DateTime? gun, DateTime? hafta,
       DateTime? ay, RaporAyari a) async {
     if (_mali) {
-      final r = await _muhasebe;
-      if (r == null) throw StateError('Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
-      return maliRaporPdf(MaliSonucOzeti.olustur(r), a);
+      final m = _maliOz;
+      if (m == null) throw StateError('Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
+      return _aylik ? maliAylikRaporPdf(m, _maliAySecili, a) : maliRaporPdf(m, a);
     }
     if (_tarim) {
-      final t = _aylik ? ay! : (_haftalik ? hafta! : gun!);
-      final son = _aylik ? DateTime(t.year, t.month + 1, 0) : (_haftalik ? t.add(const Duration(days: 6)) : t);
+      final t = _tarimT(gun, hafta, ay);
+      final son = _yillik
+          ? DateTime(t.year, 12, 31)
+          : (_aylik ? DateTime(t.year, t.month + 1, 0) : (_haftalik ? t.add(const Duration(days: 6)) : t));
       final harita = await tarlaHaritaEki(v, raporSezonu(son));
       return tarimRaporPdf(v, _raporTuru, t, a, harita: harita);
     }
+    if (_yillik) return yillikRaporPdf(v, _yilSecili!.year, a);
     if (_aylik) return aylikRaporPdf(v, ay!, a);
     return _haftalik
         ? haftalikRaporPdf(v, hafta!, a)
@@ -281,10 +330,16 @@ class _RaporEkranState extends State<RaporEkran> {
 
   String _maliDonem = '';
 
+  String get _maliEtiket => _aylik && _maliOz != null && _maliOz!.aylar.isNotEmpty
+      ? '${raporAylari[_maliAySecili - 1]} ${_maliOz!.yil ?? ''}'.trim()
+      : _maliDonem;
+
   String _dosyaAdi(DateTime? gun, DateTime? hafta, DateTime? ay) => _mali
-      ? maliDosyaAdi(_maliDonem)
+      ? maliDosyaAdi(_maliEtiket)
       : _tarim
-      ? tarimDosyaAdi(_raporTuru, _aylik ? ay! : (_haftalik ? hafta! : gun!))
+      ? tarimDosyaAdi(_raporTuru, _tarimT(gun, hafta, ay))
+      : _yillik
+      ? yillikRaporDosyaAdi(_yilSecili!.year)
       : _aylik
       ? aylikRaporDosyaAdi(ay!)
       : (_haftalik ? haftalikDosyaAdi(hafta!) : gunlukDosyaAdi(gun!));
@@ -293,7 +348,9 @@ class _RaporEkranState extends State<RaporEkran> {
       RaporAyari a) {
     final ad = _dosyaAdi(gun, hafta, ay);
     final baslik = _mali
-        ? _maliDonem
+        ? _maliEtiket
+        : _yillik
+        ? '${_yilSecili!.year} yılı'
         : _aylik
         ? ayEtiketi(ay!)
         : (_haftalik ? haftaEtiketi(hafta!) : tarihKisa(gun!));
