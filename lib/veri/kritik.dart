@@ -117,9 +117,10 @@ KritikSonuc kritikHesapla({
   required DateTime bugun,
   CiftlikRaporu? muhasebe,
   MaliyetTakip? mt,
+  List<DetaySatir> detay = const [],
 }) {
   final g = <KGosterge>[
-    _satilamayanSut(gunluk, girisler, bugun),
+    _satilamayanSut(gunluk, girisler, bugun, detay: detay),
     _sagmal(sureme, gunluk, girisler),
     _mastit(hastalik, girisler, bugun),
     _gebelik(sureme, girisler, bugun),
@@ -144,7 +145,42 @@ KritikSonuc kritikHesapla({
 
 typedef _Hafta = (DateTime, double, double, double, double, int);
 
-KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun) {
+/// Şube günlük raporlarında satılamayan sütün kalemleri (gösterge adı → rapor adı).
+const _satilamayanKalemleri = {
+  'antibiyot.sut': 'Antibiyotikli süt',
+  'buzag.ver.sut': 'Buzağıya verilen süt',
+  'ant tank': 'Antibiyotik tankı',
+  'kalan süt': 'Kalan süt',
+  'kolostrum': 'Kolostrum',
+  'buzag.ver.kolostrum': 'Buzağıya verilen kolostrum',
+  'dokulen kolostrum': 'Dökülen kolostrum',
+};
+
+/// [bas]–[son] arasında şube raporlarındaki satılamayan süt kalemleri: (şube, kalem, miktar). Şube başına "kg"
+/// bölümü esas alınır; yoksa "LT" bölümü (Fethiye süt kalemlerini LT bölümünde raporlar).
+List<(String, String, double)> satilamayanDagilimi(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final t = <(String, String, String), double>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    final b = d.bolum.trim().toLowerCase();
+    if (b != 'kg' && b != 'lt') continue;
+    final k = _satilamayanKalemleri[d.gosterge.trim().toLowerCase()];
+    if (k == null || d.deger <= 0) continue;
+    final ky = (d.isletme, b, k);
+    t[ky] = (t[ky] ?? 0) + d.deger;
+  }
+  final sonuc = <(String, String, double)>[];
+  for (final i in {for (final k in t.keys) k.$1}) {
+    final bolum = t.keys.any((k) => k.$1 == i && k.$2 == 'kg') ? 'kg' : 'lt';
+    for (final e in t.entries) {
+      if (e.key.$1 == i && e.key.$2 == bolum) sonuc.add((i.replaceAll(' Şube', ''), e.key.$3, e.value));
+    }
+  }
+  return sonuc..sort((a, b) => b.$3.compareTo(a.$3));
+}
+
+KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun,
+    {List<DetaySatir> detay = const []}) {
   // Pazartesi–Pazar haftaları; en az 5 günü olan tamamlanmış haftalar.
   final sonPazar = DateTime(bugun.year, bugun.month, bugun.day).subtract(Duration(days: bugun.weekday % 7));
   final haftalar = <_Hafta>[]; // baş, sağılan F, satılan F, sağılan E, satılan E, gün
@@ -182,6 +218,34 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
       if (toplam(d) > 0) (d.replaceAll(' (kg)', ''), '${sayi(toplam(d))} kg'),
   ];
   final aciklanan = dagilim.isEmpty ? 0.0 : ['Buzağıya içirilen süt (kg)', 'İlaçlı dökülen süt (kg)', 'Reddedilen süt (kg)', 'Diğer süt firesi (kg)'].fold(0.0, (t, d) => t + toplam(d));
+  // Dağılım öncelikle şube günlük raporlarından (antibiyotikli süt, buzağıya verilen süt, kolostrum...).
+  final sube = satilamayanDagilimi(detay, bas, son);
+  if (sube.isNotEmpty) {
+    final kalem = <String, double>{};
+    for (final x in sube) {
+      kalem[x.$2] = (kalem[x.$2] ?? 0) + x.$3;
+    }
+    final sAciklanan = kalem.values.fold(0.0, (t, v) => t + v);
+    return KGosterge(
+      ad: 'Satılamayan süt',
+      siklik: 'Günlük kayıt · haftalık değerlendirme',
+      kaynak: 'Hayvan_Günlük (sağılan − satılan); dağılım: şube günlük raporları',
+      deger: _yuzde(oran(s)),
+      alt: '${sayi(kg)} kg · ${et(bas)}–${et(son)}',
+      birim: '%',
+      seri: seri,
+      durum: _durum(oran(s), [for (final h in haftalar.take(haftalar.length - 1)) oran(h)], hedef, buyukIyi: false),
+      hedef: hedef,
+      hedefAdi: ad,
+      yorum: 'Şube raporlarına göre satılamayan sütün ${_yuzde(kg == 0 ? 0 : sAciklanan / kg * 100)} kadarı açıklanıyor: '
+          '${[for (final e in kalem.entries) '${e.key.toLowerCase()} ${sayi(e.value)} kg'].join(', ')}.',
+      ayrinti: [
+        ('Fethiye', '${sayi(s.$2 - s.$3)} kg (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
+        ('Erentepe', '${sayi(s.$4 - s.$5)} kg (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
+        for (final x in sube) ('${x.$1} · ${x.$2}', '${sayi(x.$3)} kg'),
+      ],
+    );
+  }
   return KGosterge(
     ad: 'Satılamayan süt',
     siklik: 'Günlük kayıt · haftalık değerlendirme',
