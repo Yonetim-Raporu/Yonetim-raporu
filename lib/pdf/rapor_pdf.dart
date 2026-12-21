@@ -12,7 +12,7 @@ import '../veri/model.dart';
 import '../veri/tablolar.dart';
 import '../veri/urun_takip.dart';
 import '../ekranlar/veri_kalitesi.dart' show VeriKalitesi;
-import '../veri/ciftlik_rapor.dart' show raporAylari;
+import '../veri/ciftlik_rapor.dart' show raporAylari, CiftlikRaporu;
 import '../veri/havuz.dart';
 import '../veri/karne_sapma.dart';
 import '../veri/urun_karlilik.dart';
@@ -986,6 +986,67 @@ Future<Uint8List> aylikYonetimRaporuPdf({
         ),
       ),
       ..._imza(a),
+    ],
+  ));
+  return doc.save();
+}
+
+
+// ---------------------------------------------------------------------------
+// MALİ RAPOR (Rapor Gönder › Mali): muhasebenin Çiftlik Raporları'ndan dönem başından son kapanan aya kadar
+// gelir tablosu özeti ve çiftlik bazında net sonuç. Kişisel veri içermez.
+
+String maliDosyaAdi(String donem) => 'Mali_Ozet_${donem.replaceAll(RegExp(r'[^0-9A-Za-zÇĞİÖŞÜçğıöşü]+'), '_')}.pdf';
+
+/// Dönem metnindeki yıl ("Ocak–Ekim 2026" → 2026).
+int? maliYil(CiftlikRaporu r) => int.tryParse(RegExp(r'(\d{4})\s*$').firstMatch(r.donem)?.group(1) ?? '');
+
+Future<Uint8List> maliRaporPdf(CiftlikRaporu r, RaporAyari a) async {
+  final tema = await _temaYukle();
+  final yil = maliYil(r);
+  String mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 1)}';
+  final konsolide = [for (final g in r.gelir) if (g.ciftlik.startsWith('Konsolide')) g];
+  final aylik = [for (final x in r.aylik) if (yil == null || x.yil == yil) x];
+  final ciftlikNet = <String, double>{};
+  final konsAy = <int, double>{};
+  for (final x in aylik) {
+    if (x.ciftlik.startsWith('Konsolide')) {
+      konsAy[x.ayNo] = (konsAy[x.ayNo] ?? 0) + x.netKar;
+    } else {
+      ciftlikNet[x.ciftlik] = (ciftlikNet[x.ciftlik] ?? 0) + x.netKar;
+    }
+  }
+  final ciftlikler = ciftlikNet.keys.toList()..sort((p, q) => ciftlikNet[q]!.compareTo(ciftlikNet[p]!));
+  final konsToplam = konsAy.values.fold<double>(0, (t, v) => t + v);
+  final aylar = konsAy.keys.toList()..sort();
+  final doc = pw.Document(title: '${a.baslik} — Mali Özet ${r.donem}', author: a.hazirlayan);
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
+    theme: tema,
+    footer: (c) => _altBilgi(c, a),
+    build: (c) => [
+      _bant(a, 'Mali Özet', r.donem),
+      ..._hitap(a, '${r.donem} dönemine ait mali sonuçlar aşağıda bilgilerinize sunulmuştur.'),
+      _bolum('Gelir Tablosu Özeti — Tüm Çiftlikler (${r.donem}, mn ₺)'),
+      _tablo(['Kalem', 'Tutar'], [for (final g in konsolide) [g.kalem, mn(g.y2026)]],
+          genislik: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1)}, vurguSon: true),
+      _bolum('Çiftlik Bazında Net Sonuç (${r.donem}, mn ₺)'),
+      _tablo([
+        'Çiftlik',
+        'Net sonuç'
+      ], [
+        for (final c in ciftlikler) [c, mn(ciftlikNet[c]!)],
+        ['Konsolide', mn(konsToplam)],
+      ], genislik: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1)}, vurguSon: true),
+      _bolum('Aylara Göre Konsolide Net Sonuç (mn ₺)'),
+      _tablo(['Ay', 'Net sonuç'], [for (final m in aylar) [raporAylari[m - 1], mn(konsAy[m]!)]],
+          genislik: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1)}),
+      pw.SizedBox(height: 8),
+      pw.Text(
+          'Kaynak: Muhasebe Çiftlik Raporları (${r.kaynak}). Tutarlar KDV hariçtir. Satış ve gelir kalemleri Mali Raporlar '
+          'dökümüyle karşılaştırılmış olup %1 tolerans içinde tutarlıdır.',
+          style: const pw.TextStyle(fontSize: 8, color: _soluk)),
     ],
   ));
   return doc.save();

@@ -9,6 +9,7 @@ import '../pdf/rapor_pdf.dart';
 import '../servis/rapor_arsivi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import '../veri/ciftlik_rapor.dart' show CiftlikRaporu;
 import '../veri/model.dart';
 import 'ayarlar.dart';
 import 'bilesenler.dart';
@@ -25,8 +26,14 @@ class RaporEkran extends StatefulWidget {
 }
 
 class _RaporEkranState extends State<RaporEkran> {
-  /// Rapor alanı: hayvancılık ya da tarım (ayrı raporlardır).
-  bool _tarim = false;
+  /// Rapor alanı: 0 hayvancılık, 1 tarım, 2 mali (ayrı raporlardır).
+  int _alan = 0;
+  bool get _tarim => _alan == 1;
+  bool get _mali => _alan == 2;
+
+  /// Mali rapor muhasebenin Çiftlik Raporları'ndan (son kapanan aya kadar).
+  late final Future<CiftlikRaporu?> _muhasebe =
+      CiftlikRaporu.yukle(tum: true).then<CiftlikRaporu?>((r) => r).catchError((Object _) => null);
 
   /// 0 günlük, 1 haftalık, 2 aylık.
   int _tur = 0;
@@ -37,6 +44,14 @@ class _RaporEkranState extends State<RaporEkran> {
   DateTime? _hafta;
   DateTime? _ay;
   bool _mesgul = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _muhasebe.then((r) {
+      if (r != null && mounted) setState(() => _maliDonem = r.donem);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,23 +70,43 @@ class _RaporEkranState extends State<RaporEkran> {
     final aylar = <DateTime>{for (final d in gunler) DateTime(d.year, d.month)}.toList()
       ..sort((a, b) => b.compareTo(a));
     final ay = (_ay != null && aylar.contains(_ay)) ? _ay : (aylar.isEmpty ? null : aylar.first);
-    final hazir = _aylik ? ay != null : (_haftalik ? hafta != null : gun != null);
+    final hazir = _mali || (_aylik ? ay != null : (_haftalik ? hafta != null : gun != null));
 
     return ListView(
       key: const Key('rapor-liste'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        SegmentedButton<bool>(
+        SegmentedButton<int>(
           showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: false, label: Text('Hayvancılık'), icon: Icon(Icons.pets_outlined)),
-            ButtonSegment(value: true, label: Text('Tarım'), icon: Icon(Icons.agriculture_outlined)),
+            ButtonSegment(value: 0, label: Text('Hayvancılık'), icon: Icon(Icons.pets_outlined)),
+            ButtonSegment(value: 1, label: Text('Tarım'), icon: Icon(Icons.agriculture_outlined)),
+            ButtonSegment(value: 2, label: Text('Mali'), icon: Icon(Icons.account_balance_outlined)),
           ],
-          selected: {_tarim},
-          onSelectionChanged: (s) => setState(() => _tarim = s.first),
+          selected: {_alan},
+          onSelectionChanged: (s) => setState(() => _alan = s.first),
         ),
         const SizedBox(height: 8),
-        SegmentedButton<int>(
+        if (_mali)
+          FutureBuilder<CiftlikRaporu?>(
+            future: _muhasebe,
+            builder: (context, s) => s.connectionState != ConnectionState.done
+                ? const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator()))
+                : s.data == null
+                    ? const BilgiKutusu(uyari: true, yazi: 'Muhasebe Çiftlik Raporları verisi henüz alınmadı.')
+                    : Panel(
+                        baslik: 'Mali raporun içeriği · ${s.data!.donem}',
+                        child: const Text(
+                          '• Gelir tablosu özeti (tüm çiftlikler): net satışlar, satışların maliyeti, brüt kâr, '
+                          'faaliyet giderleri, diğer gelir ve giderler, FAVÖK, dönem net kârı\n'
+                          '• Çiftlik bazında net sonuç\n'
+                          '• Aylara göre konsolide net sonuç\n'
+                          '• Dönem: muhasebenin son kapanan ayına kadar (Ocak–son ay)',
+                          style: TextStyle(fontSize: 14, height: 1.5, color: Renk.yazi),
+                        ),
+                      ),
+          ),
+        if (!_mali) SegmentedButton<int>(
           showSelectedIcon: false,
           segments: const [
             ButtonSegment(
@@ -91,21 +126,21 @@ class _RaporEkranState extends State<RaporEkran> {
           onSelectionChanged: (s) => setState(() => _tur = s.first),
         ),
         const SizedBox(height: 12),
-        if (_tur == 0 && gun != null)
+        if (!_mali && _tur == 0 && gun != null)
           Secici<DateTime>(
             secenekler: gunler,
             secili: gun,
             etiket: tarihUzun,
             degisti: (d) => setState(() => _gun = d),
           ),
-        if (_haftalik && hafta != null)
+        if (!_mali && _haftalik && hafta != null)
           Secici<DateTime>(
             secenekler: haftalar,
             secili: hafta,
             etiket: haftaEtiketi,
             degisti: (d) => setState(() => _hafta = d),
           ),
-        if (_aylik && ay != null)
+        if (!_mali && _aylik && ay != null)
           Secici<DateTime>(
             secenekler: aylar,
             secili: ay,
@@ -115,7 +150,7 @@ class _RaporEkranState extends State<RaporEkran> {
         if (!hazir)
           const BilgiKutusu(
               uyari: true, yazi: 'Rapor oluşturmak için henüz veri yok.'),
-        Panel(
+        if (!_mali) Panel(
           baslik: _tarim ? 'Tarım raporunun içeriği' : 'Hayvancılık raporunun içeriği',
           child: Text(
             _tarim
@@ -171,7 +206,7 @@ class _RaporEkranState extends State<RaporEkran> {
           renk: ButonRenk.ikincil,
           onTap: hazir ? () => _onizle(v, gun, hafta, ay, ayar) : null,
         ),
-        if (_aylik) ...[
+        if (!_mali && _aylik) ...[
           const SizedBox(height: 10),
           Buton(
             yazi: 'Drive\'a kaydet (Haftalık Faaliyet Raporları)',
@@ -188,7 +223,7 @@ class _RaporEkranState extends State<RaporEkran> {
             ),
           ),
         ],
-        if (_haftalik) ...[
+        if (!_mali && _haftalik) ...[
           const SizedBox(height: 10),
           Buton(
             yazi: 'Drive\'a kaydet (Haftalık Faaliyet Raporları)',
@@ -226,6 +261,11 @@ class _RaporEkranState extends State<RaporEkran> {
 
   Future<Uint8List> _olustur(RaporVerisi v, DateTime? gun, DateTime? hafta,
       DateTime? ay, RaporAyari a) async {
+    if (_mali) {
+      final r = await _muhasebe;
+      if (r == null) throw StateError('Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
+      return maliRaporPdf(r, a);
+    }
     if (_tarim) {
       final t = _aylik ? ay! : (_haftalik ? hafta! : gun!);
       final son = _aylik ? DateTime(t.year, t.month + 1, 0) : (_haftalik ? t.add(const Duration(days: 6)) : t);
@@ -238,7 +278,11 @@ class _RaporEkranState extends State<RaporEkran> {
         : gunlukRaporPdf(v, gun!, a);
   }
 
-  String _dosyaAdi(DateTime? gun, DateTime? hafta, DateTime? ay) => _tarim
+  String _maliDonem = '';
+
+  String _dosyaAdi(DateTime? gun, DateTime? hafta, DateTime? ay) => _mali
+      ? maliDosyaAdi(_maliDonem)
+      : _tarim
       ? tarimDosyaAdi(_raporTuru, _aylik ? ay! : (_haftalik ? hafta! : gun!))
       : _aylik
       ? aylikRaporDosyaAdi(ay!)
@@ -247,12 +291,14 @@ class _RaporEkranState extends State<RaporEkran> {
   void _onizle(RaporVerisi v, DateTime? gun, DateTime? hafta, DateTime? ay,
       RaporAyari a) {
     final ad = _dosyaAdi(gun, hafta, ay);
-    final baslik = _aylik
+    final baslik = _mali
+        ? _maliDonem
+        : _aylik
         ? ayEtiketi(ay!)
         : (_haftalik ? haftaEtiketi(hafta!) : tarihKisa(gun!));
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => Scaffold(
-        appBar: AppBar(title: Text('${_tarim ? 'Tarım' : 'Hayvancılık'} · $baslik')),
+        appBar: AppBar(title: Text('${_mali ? 'Mali' : (_tarim ? 'Tarım' : 'Hayvancılık')} · $baslik')),
         body: PdfPreview(
           build: (_) => _olustur(v, gun, hafta, ay, a),
           pdfFileName: ad,
@@ -303,7 +349,7 @@ class _RaporEkranState extends State<RaporEkran> {
     try {
       final b = await _olustur(v, gun, hafta, ay, a);
       // Haftalık rapor paylaşılırken Drive'daki arşive de otomatik kaydedilir.
-      if (_haftalik) unawaited(_driveyeYaz(b, _dosyaAdi(gun, hafta, ay)));
+      if (!_mali && _haftalik) unawaited(_driveyeYaz(b, _dosyaAdi(gun, hafta, ay)));
       await Printing.sharePdf(bytes: b, filename: _dosyaAdi(gun, hafta, ay));
     } catch (e) {
       if (mounted) bildir(context, 'Rapor oluşturulamadı: $e');
