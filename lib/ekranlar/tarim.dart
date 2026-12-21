@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../bicim.dart';
+import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/detay.dart';
 import '../veri/model.dart';
 import '../veri/tablolar.dart';
 import 'bilesenler.dart';
 import 'isletme_detay.dart';
+import 'mali_ozet.dart';
 import 'tarla.dart';
 
 /// Tarım panosu: ekim alanları, hasat/verim, besi planı ve faaliyet akışı.
@@ -28,11 +30,29 @@ class TarimEkran extends StatefulWidget {
 class _TarimEkranState extends State<TarimEkran> {
   String? _ciftlik; // null: tümü
   late bool _hayvancilik = widget.sabitTur ?? false; // false: Ziraat, true: Hayvancılık
+  bool _mali = false; // Mali özet (yalnızca sahip; paylaşımda gösterilmez)
   bool _gunluk = false; // false: haftalık, true: günlük
   DateTime? _gun, _hafta;
 
+  Widget _gecis() => _TurGecis(
+        hayvancilik: _hayvancilik,
+        mali: _mali,
+        maliGoster: !VeriDeposu.ben.paylasimLinki,
+        sec: (t) => setState(() {
+          _mali = t == 2;
+          if (t < 2) _hayvancilik = t == 1;
+          _ciftlik = null;
+        }),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (_mali && widget.sabitTur == null) {
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [_gecis(), const SizedBox(height: 12), const MaliOzetBolumu()],
+      );
+    }
     final v = widget.veri;
     final (plan, ekilen) = ekimToplami(v.ekim);
     // Seçilen dönem: gün ya da hafta (varsayılan en son).
@@ -70,13 +90,7 @@ class _TarimEkranState extends State<TarimEkran> {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         if (widget.sabitTur == null) ...[
-          _TurGecis(
-            hayvancilik: _hayvancilik,
-            sec: (h) => setState(() {
-              _hayvancilik = h;
-              _ciftlik = null;
-            }),
-          ),
+          _gecis(),
           const SizedBox(height: 12),
         ],
         SegmentedButton<bool>(
@@ -268,10 +282,12 @@ class _TarimEkranState extends State<TarimEkran> {
 
 /// Ziraat / Hayvancılık ikili geçişi.
 class _TurGecis extends StatelessWidget {
-  const _TurGecis({required this.hayvancilik, required this.sec});
+  const _TurGecis({required this.hayvancilik, required this.mali, required this.maliGoster, required this.sec});
 
-  final bool hayvancilik;
-  final ValueChanged<bool> sec;
+  final bool hayvancilik, mali, maliGoster;
+
+  /// 0 Ziraat, 1 Hayvancılık, 2 Mali.
+  final ValueChanged<int> sec;
 
   @override
   Widget build(BuildContext context) {
@@ -287,13 +303,15 @@ class _TurGecis extends StatelessWidget {
           _TurDugme(
               yazi: 'Ziraat',
               ikon: Icons.agriculture_outlined,
-              secili: !hayvancilik,
-              onTap: () => sec(false)),
+              secili: !mali && !hayvancilik,
+              onTap: () => sec(0)),
           _TurDugme(
               yazi: 'Hayvancılık',
               ikon: Icons.pets_outlined,
-              secili: hayvancilik,
-              onTap: () => sec(true)),
+              secili: !mali && hayvancilik,
+              onTap: () => sec(1)),
+          if (maliGoster)
+            _TurDugme(yazi: 'Mali', ikon: Icons.account_balance_outlined, secili: mali, onTap: () => sec(2)),
         ],
       ),
     );
