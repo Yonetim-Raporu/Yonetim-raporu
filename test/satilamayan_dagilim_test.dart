@@ -19,7 +19,8 @@ void main() {
       ('Erentepe', 'Buzağıya verilen süt', 175.0),
       ('Erentepe', 'Antibiyotikli süt', 100.0),
     ]);
-  })
+  });
+
   test('Buzağı başına süt: buzağıya verilen süt / süt emen buzağı (dişi + erkek), gün ortalaması', () {
     final d = [
       for (final g in [DateTime(2026, 12, 14), DateTime(2026, 12, 15)]) ...[
