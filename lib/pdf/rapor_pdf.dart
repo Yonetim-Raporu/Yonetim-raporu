@@ -280,12 +280,86 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
   return doc.save();
 }
 
+String yillikRaporDosyaAdi(int yil) => 'Hayvancilik_Yillik_Rapor_$yil.pdf';
+
+/// Hayvancılık yıllık raporu: yıl özeti, aylara göre süt üretimi, işletme bazlı canlı hayvan, sürü hareketleri.
+/// Devam eden yılda son veri gününe kadar olan kayıtları kapsar.
+Future<Uint8List> yillikRaporPdf(RaporVerisi v, int yil, RaporAyari a) async {
+  final tema = await _temaYukle();
+  final bas = DateTime(yil), son = DateTime(yil, 12, 31);
+  final g = donemGostergeler(v, bas, son);
+  final oz = canliHayvanOzeti(v, bas, son);
+  final gunler = v.gunlukDonem(bas, son);
+  List<String> satir(String ad, List<GunlukSatir> gl) {
+    final sut = gl.fold<double>(0, (t, x) => t + x.sut);
+    final sat = gl.fold<double>(0, (t, x) => t + x.satilan);
+    final sag = gl.fold<double>(0, (t, x) => t + x.sagmal);
+    return [ad, sayi(gl.length.toDouble()), sayi(sut), sayi(sat), sayi(sut - sat), sag > 0 ? sayi(sut / sag, ondalik: 1) : '—'];
+  }
+
+  final aySatirlari = [
+    for (var m = 1; m <= 12; m++)
+      if (v.gunlukDonem(DateTime(yil, m), DateTime(yil, m + 1, 0)).isNotEmpty)
+        satir(raporAylari[m - 1], v.gunlukDonem(DateTime(yil, m), DateTime(yil, m + 1, 0))),
+    if (gunler.isNotEmpty) satir('YIL TOPLAMI', gunler),
+  ];
+  final devam = gunler.isNotEmpty && gunler.last.tarih.isBefore(son);
+  final etiket = '$yil yılı';
+  final doc = pw.Document(title: '${a.baslik} — Hayvancılık Yıllık Rapor $yil', author: a.hazirlayan);
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
+    theme: tema,
+    footer: (c) => _altBilgi(c, a),
+    build: (c) => [
+      _bant(a, 'Hayvancılık · Yıllık Rapor', devam ? '$etiket  ·  yıl devam ediyor' : etiket),
+      ..._hitap(a,
+          '$etiket${devam ? ' (${tarihKisa(gunler.last.tarih)} itibarıyla)' : ''} hayvancılık verileri aşağıda bilgilerinize sunulmuştur.'),
+      _bolum('Özet Göstergeler'),
+      _gostergeler(g,
+          haftalik: true, aylik: true, ko: kayipOzeti(v, bas, son), eskOlen: kayipOzeti(v, bas, son, eskDahil: true)?.toplam),
+      if (gunler.isNotEmpty)
+        _not('Süt verisi: ${tarihKisa(gunler.first.tarih)} – ${tarihKisa(gunler.last.tarih)} (${gunler.length} gün). '
+            'Toplam hayvan ve sağılan: yılın son veri günü.${devam ? ' Yıl henüz kapanmadığı için değerler kısmidir.' : ''}'),
+      _bolum('Aylara Göre Süt Üretimi'),
+      if (aySatirlari.isEmpty)
+        _not('Bu yıl için günlük süt verisi bulunmuyor.')
+      else ...[
+        _tablo(const ['Ay', 'Gün', 'Süt (kg)', 'Satılan (kg)', 'Satılamayan (kg)', 'Ort. Verim'], aySatirlari,
+            genislik: const {0: pw.FlexColumnWidth(2.0)}, vurguSon: true),
+        _not('Satılamayan = sağılan süt − satılan süt (Fethiye + Erentepe).'),
+      ],
+      _bolum('Canlı Hayvan — İşletme Bazlı'),
+      if (oz.ozetGunu == null)
+        _not('Bu yıl için işletme özeti bulunmuyor.')
+      else ...[
+        _tablo(isletmeBasliklari, isletmeSatirlari(oz), genislik: _isletmeGenislik, vurguSon: true, kucuk: true),
+        _not('Personel, hayvan, sağılan: ${tarihKisa(oz.ozetGunu!)}; süt ve olaylar: yıl toplamı.'),
+      ],
+      ..._hareketler(v, bas, son, donem: 'yıl toplamı'),
+      _bolum('Sürü Değişimi — Fethiye / Erentepe'),
+      if (gunler.isEmpty)
+        _not('Bu yıl için günlük veri bulunmuyor.')
+      else
+        _tablo(suruBasliklari(gunAy(gunler.first.tarih), gunAy(gunler.last.tarih)), suruSatirlari(gunler.first, gunler.last),
+            genislik: _suruGenislik),
+      if (v.besi.isNotEmpty) ...[
+        _bolum('Besi Planı ve Kesim'),
+        _tablo(besiBasliklari, besiSatirlari(v.besi), vurguSon: true),
+      ],
+      _dipnot(),
+      ..._imza(a),
+    ],
+  ));
+  return doc.save();
+}
+
 // ---------------------------------------------------------------------------
 // TARIM RAPORU: tarımsal faaliyetler, ekim alanları, hasat/verim, tarla haritası ve parsel listesi.
 // Kişisel veri içermez.
 // ---------------------------------------------------------------------------
 
-enum RaporTuru { gunluk, haftalik, aylik }
+enum RaporTuru { gunluk, haftalik, aylik, yillik }
 
 /// Tarım raporuna eklenen sezon haritaları (uygulamadaki harita çiziminden).
 class TarlaHaritaEki {
@@ -308,16 +382,18 @@ String tarimDosyaAdi(RaporTuru tur, DateTime t) => switch (tur) {
       RaporTuru.gunluk => 'Tarim_Gunluk_Rapor_${tarihKisa(t)}.pdf',
       RaporTuru.haftalik => 'Tarim_${_haftaAdi(t)}',
       RaporTuru.aylik => 'Tarim_${_ayAdi(t)}',
+      RaporTuru.yillik => 'Tarim_Yillik_Rapor_${t.year}.pdf',
     };
 
 /// [t]: gün, haftanın pazartesisi ya da ayın ilk günü.
 Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporAyari a, {TarlaHaritaEki? harita}) async {
   final tema = await _temaYukle();
-  final bas = switch (tur) { RaporTuru.aylik => DateTime(t.year, t.month, 1), _ => t };
+  final bas = switch (tur) { RaporTuru.aylik => DateTime(t.year, t.month, 1), RaporTuru.yillik => DateTime(t.year), _ => t };
   final son = switch (tur) {
     RaporTuru.gunluk => t,
     RaporTuru.haftalik => t.add(const Duration(days: 6)),
     RaporTuru.aylik => DateTime(t.year, t.month + 1, 0),
+    RaporTuru.yillik => DateTime(t.year, 12, 31),
   };
   final (turAdi, donem, cumle, bos) = switch (tur) {
     RaporTuru.gunluk => ('Günlük Rapor', tarihUzun(t), '${tarihKisa(t)} tarihli', 'Bu gün için tarım kaydı bulunmuyor.'),
@@ -328,6 +404,7 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
         'Bu hafta için raporlanacak tarımsal faaliyet bulunmuyor.'
       ),
     RaporTuru.aylik => ('Aylık Rapor', ayEtiketi(t), '${ayEtiketi(t)} ayı', 'Bu ay için raporlanacak tarımsal faaliyet bulunmuyor.'),
+    RaporTuru.yillik => ('Yıllık Rapor', '${t.year} yılı', '${t.year} yılı', 'Bu yıl için raporlanacak tarımsal faaliyet bulunmuyor.'),
   };
   final kayitlar = [for (final f in v.tarimDonem(bas, son)) if (!f.kontrolBekliyor) f];
   // Eylül–Aralık: yıl kapanmadığı için iki sezon birlikte raporlanır. Mevcut yıl dosyası (ör. 2026) süren sezonun
@@ -348,7 +425,12 @@ Future<Uint8List> tarimRaporPdf(RaporVerisi v, RaporTuru tur, DateTime t, RaporA
       : [for (final s in v.sonFaaliyetler(t)) if (!kayitli.contains(s.ciftlik) && s.dosyaYili == null) s];
   final planYili = ikiSezon ? yeniYil : buYil;
   final plan = [for (final p in v.ekimPlani) if (p.yil == '$planYili') p];
-  final faaliyetBasligi = tur == RaporTuru.gunluk ? 'Faaliyet' : (tur == RaporTuru.haftalik ? 'Haftalık Özet' : 'Aylık Özet');
+  final faaliyetBasligi = switch (tur) {
+    RaporTuru.gunluk => 'Faaliyet',
+    RaporTuru.haftalik => 'Haftalık Özet',
+    RaporTuru.aylik => 'Aylık Özet',
+    RaporTuru.yillik => 'Yıllık Özet',
+  };
 
   pw.Widget faaliyetTablosu(List<FaaliyetOzeti> l) => _tablo(['Çiftlik', faaliyetBasligi], [
         for (final o in l) [o.ciftlik, _maddeler(o.maddeler)]
@@ -1024,6 +1106,40 @@ Future<Uint8List> maliRaporPdf(MaliSonucOzeti m, RaporAyari a) async {
           'Kaynak: Muhasebe Çiftlik Raporları (${m.kaynak}). Tutarlar KDV hariçtir. Satış ve gelir kalemleri Mali Raporlar '
           'dökümüyle karşılaştırılmış olup %1 tolerans içinde tutarlıdır.',
           style: const pw.TextStyle(fontSize: 8, color: _soluk)),
+    ],
+  ));
+  return doc.save();
+}
+
+
+/// Mali aylık rapor: seçilen ayın çiftlik bazında brüt ve net sonucu (muhasebe kapanmış ay).
+Future<Uint8List> maliAylikRaporPdf(MaliSonucOzeti m, int ay, RaporAyari a) async {
+  final tema = await _temaYukle();
+  String mn(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 1)}';
+  final l = m.ayCiftlikleri(ay);
+  final etiket = '${raporAylari[ay - 1]} ${m.yil ?? ''}'.trim();
+  final kons = m.ayKonsolide(ay);
+  final doc = pw.Document(title: '${a.baslik} — Mali Özet $etiket', author: a.hazirlayan);
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.a4,
+    margin: const pw.EdgeInsets.fromLTRB(30, 28, 30, 28),
+    theme: tema,
+    footer: (c) => _altBilgi(c, a),
+    build: (c) => [
+      _bant(a, 'Mali Özet · Aylık', etiket),
+      ..._hitap(a, '$etiket ayına ait mali sonuçlar aşağıda bilgilerinize sunulmuştur.'),
+      _bolum('Çiftlik Bazında Sonuç ($etiket, mn ₺)'),
+      _tablo(['Çiftlik', 'Brüt kâr', 'Net sonuç'], [
+        for (final x in l) [x.$1, mn(x.$2), mn(x.$3)],
+        if (kons != null) ['Konsolide', mn(kons.$1), mn(kons.$2)],
+      ], genislik: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1), 2: pw.FlexColumnWidth(1)}, vurguSon: kons != null),
+      _bolum('Dönem Başından İtibaren (${m.donem}, mn ₺)'),
+      _tablo(['Kalem', 'Tutar'], [
+        ['Konsolide net sonuç (Ocak–${raporAylari[ay - 1]})', mn(m.kumulatifNet(ay))],
+      ], genislik: const {0: pw.FlexColumnWidth(3), 1: pw.FlexColumnWidth(1)}),
+      pw.SizedBox(height: 8),
+      pw.Text('Kaynak: Muhasebe Çiftlik Raporları (${m.kaynak}). Tutarlar KDV hariçtir. Gelir tablosu kalemlerinin ayrıntısı '
+          'yıllık (dönem) raporda yer alır.', style: const pw.TextStyle(fontSize: 8, color: _soluk)),
     ],
   ));
   return doc.save();

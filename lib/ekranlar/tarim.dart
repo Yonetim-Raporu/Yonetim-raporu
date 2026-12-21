@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../bicim.dart';
 import '../servis/veri_servisi.dart';
+import '../pdf/rapor_pdf.dart' show ayEtiketi;
 import '../tema.dart';
 import '../veri/detay.dart';
 import '../veri/model.dart';
@@ -31,8 +32,12 @@ class _TarimEkranState extends State<TarimEkran> {
   String? _ciftlik; // null: tümü
   late bool _hayvancilik = widget.sabitTur ?? false; // false: Ziraat, true: Hayvancılık
   bool _mali = false; // Mali özet (yalnızca sahip; paylaşımda gösterilmez)
-  bool _gunluk = false; // false: haftalık, true: günlük
-  DateTime? _gun, _hafta;
+  int _donem = 1; // 0 günlük, 1 haftalık, 2 aylık, 3 yıllık
+  bool get _gunluk => _donem == 0;
+  DateTime? _gun, _hafta, _ay, _yil;
+
+  /// Seçili dönemin adı ("gün", "hafta", "ay", "yıl").
+  String get _donemAdi => const ['gün', 'hafta', 'ay', 'yıl'][_donem];
 
   Widget _gecis() => _TurGecis(
         hayvancilik: _hayvancilik,
@@ -60,8 +65,20 @@ class _TarimEkranState extends State<TarimEkran> {
     final haftalar = v.haftalar;
     final gun = _gun != null && gunler.contains(_gun) ? _gun! : (gunler.isEmpty ? null : gunler.first);
     final hafta = _hafta != null && haftalar.contains(_hafta) ? _hafta! : (haftalar.isEmpty ? null : haftalar.first);
-    final DateTime? bas = _gunluk ? gun : hafta;
-    final DateTime? son = bas == null ? null : (_gunluk ? bas : bas.add(const Duration(days: 6)));
+    final aylar = <DateTime>{for (final d in gunler) DateTime(d.year, d.month)}.toList()..sort((a, b) => b.compareTo(a));
+    final yillar = <DateTime>{for (final d in gunler) DateTime(d.year)}.toList()..sort((a, b) => b.compareTo(a));
+    final ay = _ay != null && aylar.contains(_ay) ? _ay! : (aylar.isEmpty ? null : aylar.first);
+    final yil = _yil != null && yillar.contains(_yil) ? _yil! : (yillar.isEmpty ? null : yillar.first);
+    final DateTime? bas = switch (_donem) { 0 => gun, 1 => hafta, 2 => ay, _ => yil };
+    final DateTime? son = bas == null
+        ? null
+        : switch (_donem) {
+            0 => bas,
+            1 => bas.add(const Duration(days: 6)),
+            2 => DateTime(bas.year, bas.month + 1, 0),
+            _ => DateTime(bas.year, 12, 31),
+          };
+    String donemEtiketi(DateTime b) => switch (_donem) { 0 => tarihUzun(b), 1 => haftaEtiketi(b), 2 => ayEtiketi(b), _ => '${b.year} yılı' };
     final List<TarimKaydi> akis = bas == null
         ? const <TarimKaydi>[]
         : (v
@@ -82,7 +99,7 @@ class _TarimEkranState extends State<TarimEkran> {
     ];
 
     // Hayvancılık: seçilen gün ya da haftanın hayvan verileri.
-    final hg = bas == null ? null : (_gunluk ? gunlukGostergeler(v, bas) : haftalikGostergeler(v, bas));
+    final hg = bas == null ? null : (_gunluk ? gunlukGostergeler(v, bas) : donemGostergeler(v, bas, son!));
     final ko = bas == null ? null : kayipOzeti(v, bas, son!);
     final hayvanOzeti = bas == null ? null : canliHayvanOzeti(v, bas, son!);
 
@@ -93,20 +110,28 @@ class _TarimEkranState extends State<TarimEkran> {
           _gecis(),
           const SizedBox(height: 12),
         ],
-        SegmentedButton<bool>(
+        SegmentedButton<int>(
+          showSelectedIcon: false,
           segments: const [
-            ButtonSegment(value: true, label: Text('Günlük'), icon: Icon(Icons.today_outlined)),
-            ButtonSegment(value: false, label: Text('Haftalık'), icon: Icon(Icons.date_range_outlined)),
+            ButtonSegment(value: 0, label: Text('Günlük'), icon: Icon(Icons.today_outlined)),
+            ButtonSegment(value: 1, label: Text('Haftalık'), icon: Icon(Icons.date_range_outlined)),
+            ButtonSegment(value: 2, label: Text('Aylık'), icon: Icon(Icons.calendar_month_outlined)),
+            ButtonSegment(value: 3, label: Text('Yıllık'), icon: Icon(Icons.event_note_outlined)),
           ],
-          selected: {_gunluk},
-          onSelectionChanged: (x) => setState(() => _gunluk = x.first),
+          selected: {_donem},
+          onSelectionChanged: (x) => setState(() => _donem = x.first),
         ),
         const SizedBox(height: 8),
-        if (_gunluk && gun != null)
+        if (_donem == 0 && gun != null)
           Secici<DateTime>(secenekler: gunler, secili: gun, etiket: tarihUzun, degisti: (d) => setState(() => _gun = d))
-        else if (!_gunluk && hafta != null)
+        else if (_donem == 1 && hafta != null)
           Secici<DateTime>(
-              secenekler: haftalar, secili: hafta, etiket: haftaEtiketi, degisti: (d) => setState(() => _hafta = d)),
+              secenekler: haftalar, secili: hafta, etiket: haftaEtiketi, degisti: (d) => setState(() => _hafta = d))
+        else if (_donem == 2 && ay != null)
+          Secici<DateTime>(secenekler: aylar, secili: ay, etiket: ayEtiketi, degisti: (d) => setState(() => _ay = d))
+        else if (_donem == 3 && yil != null)
+          Secici<DateTime>(
+              secenekler: yillar, secili: yil, etiket: (d) => '${d.year} yılı', degisti: (d) => setState(() => _yil = d)),
         if (!_hayvancilik) ...[
           GostergeIzgarasi(kartlar: [
             GostergeKarti(
@@ -159,7 +184,7 @@ class _TarimEkranState extends State<TarimEkran> {
             if (hayvanOzeti?.ozetGunu == null)
               BilgiKutusu(
                   uyari: true,
-                  yazi: 'Bu ${_gunluk ? 'gün' : 'hafta'} için işletme özeti yok; kartlarda yalnızca günlük süt verisi bulunan '
+                  yazi: 'Bu $_donemAdi için işletme özeti yok; kartlarda yalnızca günlük süt verisi bulunan '
                       'değerler gösterilir.'),
             const BolumBasligi('Çiftliklerimiz', ikon: Icons.home_work_outlined),
             GostergeIzgarasi(kartlar: [
@@ -175,7 +200,7 @@ class _TarimEkranState extends State<TarimEkran> {
                 renk: Renk.mavi,
               ),
               GostergeKarti(
-                baslik: _gunluk ? 'Günlük Süt' : 'Haftalık Süt',
+                baslik: const ['Günlük Süt', 'Haftalık Süt', 'Aylık Süt', 'Yıllık Süt'][_donem],
                 deger: kg(hg.sut),
                 ikon: Icons.local_drink_outlined,
                 renk: Renk.mavi,
@@ -212,7 +237,7 @@ class _TarimEkranState extends State<TarimEkran> {
                 renk: Renk.turuncu,
               ),
             ]),
-            EskBolumu(g: hg, kesilenAlt: _gunluk ? 'Gün toplamı' : 'Hafta toplamı'),
+            EskBolumu(g: hg, kesilenAlt: const ['Gün toplamı', 'Hafta toplamı', 'Ay toplamı', 'Yıl toplamı'][_donem]),
             const SizedBox(height: 12),
             IsletmeDetayPaneli(veri: v, bas: bas!, son: son!),
           ],
@@ -244,7 +269,7 @@ class _TarimEkranState extends State<TarimEkran> {
         ],
         Panel(
           baslik: '${_hayvancilik ? 'Hayvancılık' : 'Ziraat'} Faaliyetleri '
-              '(${bas == null ? 'kayıt yok' : _gunluk ? tarihUzun(bas) : haftaEtiketi(bas)})',
+              '(${bas == null ? 'kayıt yok' : donemEtiketi(bas)})',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
