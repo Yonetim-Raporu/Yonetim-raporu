@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../bicim.dart';
 import '../servis/veri_servisi.dart';
+import '../pdf/rapor_pdf.dart' show ayEtiketi;
 import '../tema.dart';
 import '../veri/detay.dart';
 import '../veri/model.dart';
