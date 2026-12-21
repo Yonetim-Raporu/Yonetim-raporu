@@ -78,7 +78,7 @@ void main() {
     // Haftalık
     await t.tap(find.text('Haftalık'));
     await t.pumpAndSettle();
-    expect(find.text('53.187 kg'), findsOneWidget);
+    expect(find.text('53.187 L'), findsOneWidget);
     await t.drag(find.byType(ListView).last, const Offset(0, -1500));
     await t.pumpAndSettle();
 
