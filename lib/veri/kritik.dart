@@ -179,6 +179,37 @@ List<(String, String, double)> satilamayanDagilimi(List<DetaySatir> detay, DateT
   return sonuc..sort((a, b) => b.$3.compareTo(a.$3));
 }
 
+/// [bas]–[son] arasında buzağı başına günlük süt (ya da mama): (şube, "süt"/"mama", birim, toplam miktar,
+/// ortalama süt emen buzağı, buzağı başına günlük miktar). Süt emen buzağı = dişi + erkek, günlük sayıların toplamı.
+List<(String, String, String, double, double, double)> buzagiBasinaSut(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final miktar = <(String, String, String), double>{};
+  final buzagiGun = <String, double>{};
+  final gunler = <String, Set<DateTime>>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    final g = d.gosterge.trim().toLowerCase(), b = d.bolum.trim().toLowerCase();
+    if (g == 'sut emen buzagi' && (b == 'disiler' || b == 'erkekler')) {
+      buzagiGun[d.isletme] = (buzagiGun[d.isletme] ?? 0) + d.deger;
+      (gunler[d.isletme] ??= {}).add(d.tarih);
+    } else if ((g == 'buzag.ver.sut' || g == 'buzag.ver.mama') && (b == 'kg' || b == 'lt') && d.deger > 0) {
+      final k = (d.isletme, g.endsWith('mama') ? 'mama' : 'süt', b == 'kg' ? 'kg' : 'L');
+      miktar[k] = (miktar[k] ?? 0) + d.deger;
+    }
+  }
+  return [
+    for (final e in miktar.entries)
+      if ((buzagiGun[e.key.$1] ?? 0) > 0)
+        (
+          e.key.$1.replaceAll(' Şube', ''),
+          e.key.$2,
+          e.key.$3,
+          e.value,
+          buzagiGun[e.key.$1]! / gunler[e.key.$1]!.length,
+          e.value / buzagiGun[e.key.$1]!,
+        )
+  ];
+}
+
 KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun,
     {List<DetaySatir> detay = const []}) {
   // Pazartesi–Pazar haftaları; en az 5 günü olan tamamlanmış haftalar.
@@ -243,6 +274,9 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
         ('Fethiye', '${sayi(s.$2 - s.$3)} kg (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
         ('Erentepe', '${sayi(s.$4 - s.$5)} kg (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
         for (final x in sube) ('${x.$1} · ${x.$2}', '${sayi(x.$3)} kg'),
+        for (final b in buzagiBasinaSut(detay, bas, son))
+          ('${b.$1} · Buzağı başına ${b.$2}',
+              '${sayi(b.$6, ondalik: 1)} ${b.$3}/buzağı/gün (ort. ${sayi(b.$5)} süt emen buzağı)'),
       ],
     );
   }

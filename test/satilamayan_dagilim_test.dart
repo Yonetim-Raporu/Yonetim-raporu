@@ -19,5 +19,19 @@ void main() {
       ('Erentepe', 'Buzağıya verilen süt', 175.0),
       ('Erentepe', 'Antibiyotikli süt', 100.0),
     ]);
+  })
+  test('Buzağı başına süt: buzağıya verilen süt / süt emen buzağı (dişi + erkek), gün ortalaması', () {
+    final d = [
+      for (final g in [DateTime(2026, 12, 14), DateTime(2026, 12, 15)]) ...[
+        DetaySatir(g, 'Erentepe Şube', 'disiler', 'sut emen buzagi', 15),
+        DetaySatir(g, 'Erentepe Şube', 'erkekler', 'sut emen buzagi', 14),
+        DetaySatir(g, 'Erentepe Şube', 'kg', 'buzag.ver.sut', 174),
+      ],
+    ];
+    final l = buzagiBasinaSut(d, DateTime(2026, 12, 14), DateTime(2026, 12, 20));
+    expect(l.single.$1, 'Erentepe');
+    expect(l.single.$2, 'süt');
+    expect(l.single.$5, 29);
+    expect(l.single.$6, 6);
   });
 }
