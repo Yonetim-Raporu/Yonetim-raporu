@@ -4,6 +4,7 @@ import '../veri/model.dart';
 import 'bilesenler.dart';
 import 'kilit.dart';
 import 'kritik.dart';
+import 'simulasyon.dart';
 import 'strateji.dart';
 import 'yonetim_degerlendirmesi.dart';
 import 'yonetim_ozeti.dart';
@@ -25,12 +26,13 @@ class KokpitEkran extends StatefulWidget {
 class _KokpitEkranState extends State<KokpitEkran> {
   late int _sayfa = widget.ilkSayfa;
 
-  static const _adlar = ['Durum', 'Göstergeler', 'Değerlendirme', 'Strateji ve Hedefler'];
+  static const _adlar = ['Durum', 'Göstergeler', 'Değerlendirme', 'Strateji ve Hedefler', 'Ne Olur?'];
 
   Widget _govde() => switch (_sayfa) {
         1 => KritikEkran(veri: widget.veri, gomulu: true),
         2 => YonetimDegerlendirmesiEkran(veri: widget.veri, gomulu: true),
         3 => KilitKapisi(baslik: 'Strateji ve Hedefler', gomulu: true, child: StratejiEkran(veri: widget.veri, gomulu: true)),
+        4 => KilitKapisi(baslik: 'Ne Olur?', gomulu: true, child: SimulasyonEkran(veri: widget.veri)),
         _ => YonetimOzetiEkran(veri: widget.veri, gomulu: true),
       };
 
