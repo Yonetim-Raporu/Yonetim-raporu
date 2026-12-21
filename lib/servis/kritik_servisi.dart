@@ -44,6 +44,7 @@ class KritikServisi {
         bugun: simdi,
         muhasebe: r,
         mt: maliyetTakipVerisi(),
+        detay: v.detay,
       ),
       zaman: simdi,
     );

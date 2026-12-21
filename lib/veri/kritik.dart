@@ -117,9 +117,10 @@ KritikSonuc kritikHesapla({
   required DateTime bugun,
   CiftlikRaporu? muhasebe,
   MaliyetTakip? mt,
+  List<DetaySatir> detay = const [],
 }) {
   final g = <KGosterge>[
-    _satilamayanSut(gunluk, girisler, bugun),
+    _satilamayanSut(gunluk, girisler, bugun, detay: detay),
     _sagmal(sureme, gunluk, girisler),
     _mastit(hastalik, girisler, bugun),
     _gebelik(sureme, girisler, bugun),
@@ -144,7 +145,106 @@ KritikSonuc kritikHesapla({
 
 typedef _Hafta = (DateTime, double, double, double, double, int);
 
-KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun) {
+/// Şube günlük raporlarında satılamayan sütün kalemleri (gösterge adı → rapor adı).
+const _satilamayanKalemleri = {
+  'antibiyot.sut': 'Antibiyotikli süt',
+  'buzag.ver.sut': 'Buzağıya verilen süt',
+  'ant tank': 'Antibiyotik tankı',
+  'kalan süt': 'Kalan süt',
+  'kolostrum': 'Kolostrum',
+  'buzag.ver.kolostrum': 'Buzağıya verilen kolostrum',
+  'dokulen kolostrum': 'Dökülen kolostrum',
+};
+
+/// [bas]–[son] arasında şube raporlarındaki satılamayan süt kalemleri: (şube, kalem, miktar). Şube başına "kg"
+/// bölümü esas alınır; yoksa "LT" bölümü (Fethiye süt kalemlerini LT bölümünde raporlar).
+List<(String, String, double)> satilamayanDagilimi(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final t = <(String, String, String), double>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    final b = d.bolum.trim().toLowerCase();
+    if (b != 'kg' && b != 'lt') continue;
+    final k = _satilamayanKalemleri[d.gosterge.trim().toLowerCase()];
+    if (k == null || d.deger <= 0) continue;
+    final ky = (d.isletme, b, k);
+    t[ky] = (t[ky] ?? 0) + d.deger;
+  }
+  final sonuc = <(String, String, double)>[];
+  for (final i in {for (final k in t.keys) k.$1}) {
+    final bolum = t.keys.any((k) => k.$1 == i && k.$2 == 'kg') ? 'kg' : 'lt';
+    for (final e in t.entries) {
+      if (e.key.$1 == i && e.key.$2 == bolum) sonuc.add((i.replaceAll(' Şube', ''), e.key.$3, e.value));
+    }
+  }
+  return sonuc..sort((a, b) => b.$3.compareTo(a.$3));
+}
+
+/// [bas]–[son] arasında buzağı başına günlük süt (ya da mama): (şube, "süt"/"mama", birim, toplam miktar,
+/// ortalama süt emen buzağı, buzağı başına günlük miktar). Süt emen buzağı = dişi + erkek, günlük sayıların toplamı.
+List<(String, String, String, double, double, double)> buzagiBasinaSut(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final miktar = <(String, String, String), double>{};
+  final buzagiGun = <String, double>{};
+  final gunler = <String, Set<DateTime>>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    final g = d.gosterge.trim().toLowerCase(), b = d.bolum.trim().toLowerCase();
+    if (g == 'sut emen buzagi' && (b == 'disiler' || b == 'erkekler')) {
+      buzagiGun[d.isletme] = (buzagiGun[d.isletme] ?? 0) + d.deger;
+      (gunler[d.isletme] ??= {}).add(d.tarih);
+    } else if ((g == 'buzag.ver.sut' || g == 'buzag.ver.mama') && (b == 'kg' || b == 'lt') && d.deger > 0) {
+      final k = (d.isletme, g.endsWith('mama') ? 'mama' : 'süt', b == 'kg' ? 'kg' : 'L');
+      miktar[k] = (miktar[k] ?? 0) + d.deger;
+    }
+  }
+  return [
+    for (final e in miktar.entries)
+      if ((buzagiGun[e.key.$1] ?? 0) > 0)
+        (
+          e.key.$1.replaceAll(' Şube', ''),
+          e.key.$2,
+          e.key.$3,
+          e.value,
+          buzagiGun[e.key.$1]! / gunler[e.key.$1]!.length,
+          e.value / buzagiGun[e.key.$1]!,
+        )
+  ];
+}
+
+/// [bas]–[son] döneminin son rapor günündeki buzağı sayıları: (şube, son gün, dişi süt emen, erkek süt emen,
+/// dişi sütten kesilen, erkek sütten kesilen).
+List<(String, DateTime, double, double, double, double)> buzagiSayilari(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final sonGun = <String, DateTime>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    if (!d.gosterge.toLowerCase().contains('buzagi')) continue;
+    final s = sonGun[d.isletme];
+    if (s == null || d.tarih.isAfter(s)) sonGun[d.isletme] = d.tarih;
+  }
+  double bul(String i, DateTime t, String bolum, String gosterge) {
+    var v = 0.0;
+    for (final d in detay) {
+      if (d.isletme == i && d.tarih == t && d.bolum.trim().toLowerCase() == bolum && d.gosterge.trim().toLowerCase() == gosterge) {
+        v += d.deger;
+      }
+    }
+    return v;
+  }
+
+  return [
+    for (final e in sonGun.entries)
+      (
+        e.key.replaceAll(' Şube', ''),
+        e.value,
+        bul(e.key, e.value, 'disiler', 'sut emen buzagi'),
+        bul(e.key, e.value, 'erkekler', 'sut emen buzagi'),
+        bul(e.key, e.value, 'disiler', 'sutten kesilen buzagi'),
+        bul(e.key, e.value, 'erkekler', 'sutten kesilen buzagi'),
+      )
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
+KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun,
+    {List<DetaySatir> detay = const []}) {
   // Pazartesi–Pazar haftaları; en az 5 günü olan tamamlanmış haftalar.
   final sonPazar = DateTime(bugun.year, bugun.month, bugun.day).subtract(Duration(days: bugun.weekday % 7));
   final haftalar = <_Hafta>[]; // baş, sağılan F, satılan F, sağılan E, satılan E, gün
@@ -182,6 +282,43 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
       if (toplam(d) > 0) (d.replaceAll(' (kg)', ''), '${sayi(toplam(d))} kg'),
   ];
   final aciklanan = dagilim.isEmpty ? 0.0 : ['Buzağıya içirilen süt (kg)', 'İlaçlı dökülen süt (kg)', 'Reddedilen süt (kg)', 'Diğer süt firesi (kg)'].fold(0.0, (t, d) => t + toplam(d));
+  // Dağılım öncelikle şube günlük raporlarından (antibiyotikli süt, buzağıya verilen süt, kolostrum...).
+  final sube = satilamayanDagilimi(detay, bas, son);
+  if (sube.isNotEmpty) {
+    final kalem = <String, double>{};
+    for (final x in sube) {
+      kalem[x.$2] = (kalem[x.$2] ?? 0) + x.$3;
+    }
+    final sAciklanan = kalem.values.fold(0.0, (t, v) => t + v);
+    return KGosterge(
+      ad: 'Satılamayan süt',
+      siklik: 'Günlük kayıt · haftalık değerlendirme',
+      kaynak: 'Hayvan_Günlük (sağılan − satılan); dağılım: şube günlük raporları',
+      deger: _yuzde(oran(s)),
+      alt: '${sayi(kg)} kg · ${et(bas)}–${et(son)}',
+      birim: '%',
+      seri: seri,
+      durum: _durum(oran(s), [for (final h in haftalar.take(haftalar.length - 1)) oran(h)], hedef, buyukIyi: false),
+      hedef: hedef,
+      hedefAdi: ad,
+      yorum: 'Şube raporlarına göre satılamayan sütün ${_yuzde(kg == 0 ? 0 : sAciklanan / kg * 100)} kadarı açıklanıyor: '
+          '${[for (final e in kalem.entries) '${e.key.toLowerCase()} ${sayi(e.value)} kg'].join(', ')}.',
+      ayrinti: [
+        ('Fethiye', '${sayi(s.$2 - s.$3)} kg (${_yuzde(s.$2 == 0 ? 0 : (s.$2 - s.$3) / s.$2 * 100)})'),
+        ('Erentepe', '${sayi(s.$4 - s.$5)} kg (${_yuzde(s.$4 == 0 ? 0 : (s.$4 - s.$5) / s.$4 * 100)})'),
+        for (final x in sube) ('${x.$1} · ${x.$2}', '${sayi(x.$3)} kg'),
+        for (final b in buzagiBasinaSut(detay, bas, son))
+          ('${b.$1} · Buzağı başına ${b.$2}',
+              '${sayi(b.$6, ondalik: 1)} ${b.$3}/buzağı/gün (ort. ${sayi(b.$5)} süt emen buzağı)'),
+        for (final b in buzagiSayilari(detay, bas, son)) ...[
+          ('${b.$1} · Süt emen buzağı (${b.$2.day}.${b.$2.month})',
+              '${sayi(b.$3 + b.$4)} (${sayi(b.$3)} dişi · ${sayi(b.$4)} erkek)'),
+          ('${b.$1} · Sütten kesilen buzağı (${b.$2.day}.${b.$2.month})',
+              '${sayi(b.$5 + b.$6)} (${sayi(b.$5)} dişi · ${sayi(b.$6)} erkek)'),
+        ],
+      ],
+    );
+  }
   return KGosterge(
     ad: 'Satılamayan süt',
     siklik: 'Günlük kayıt · haftalık değerlendirme',
