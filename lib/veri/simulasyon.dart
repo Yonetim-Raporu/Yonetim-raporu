@@ -13,7 +13,11 @@ class SimTaban {
     required this.ortSagmal,
     required this.gunSayisi,
     required this.antibiyotikOrani,
+    this.sagmalDonemi = '',
   });
+
+  /// Ortalama sağmalın hesaplandığı dönem (ör. "son 28 gün").
+  final String sagmalDonemi;
 
   final String donem;
   final int ayAdedi;
@@ -50,7 +54,31 @@ class SimTaban {
     final ayNolar = {for (final b in sut) b.ayNo};
     final sonAy = ayNolar.reduce((a, b) => a > b ? a : b);
     final bas = DateTime(yil), son = DateTime(yil, sonAy + 1, 0);
-    final gl = [for (final g in gunluk) if (!g.tarih.isBefore(bas) && !g.tarih.isAfter(son)) g];
+    // Ortalama sağmal: dönemin günlük kayıtları; yoksa son 28 günün kayıtları; o da yoksa şube raporları.
+    var gl = [for (final g in gunluk) if (!g.tarih.isBefore(bas) && !g.tarih.isAfter(son) && g.sagmal > 0) g];
+    var sagmalDonemi = donem;
+    double? sagmal = gl.isEmpty ? null : gl.fold<double>(0, (t, g) => t + g.sagmal) / gl.length;
+    if (sagmal == null) {
+      final tum = [for (final g in gunluk) if (g.sagmal > 0) g]..sort((a, b) => a.tarih.compareTo(b.tarih));
+      if (tum.isNotEmpty) {
+        final b28 = tum.last.tarih.subtract(const Duration(days: 27));
+        gl = [for (final g in tum) if (!g.tarih.isBefore(b28)) g];
+        sagmal = gl.fold<double>(0, (t, g) => t + g.sagmal) / gl.length;
+        sagmalDonemi = 'son 28 gün';
+      }
+    }
+    if (sagmal == null && detay.isNotEmpty) {
+      final gunler = <DateTime, double>{};
+      for (final d in detay) {
+        if (d.gosterge.trim().toLowerCase() == 'sagilan hayvan sayisi') gunler[d.tarih] = (gunler[d.tarih] ?? 0) + d.deger;
+      }
+      if (gunler.isNotEmpty) {
+        final g = gunler.keys.toList()..sort();
+        final son28 = g.where((x) => !x.isBefore(g.last.subtract(const Duration(days: 27)))).toList();
+        sagmal = son28.fold<double>(0, (t, x) => t + gunler[x]!) / son28.length;
+        sagmalDonemi = 'son 28 gün, şube raporları';
+      }
+    }
     // Antibiyotik oranı: şube raporlarının son 28 günü.
     double? oran;
     if (detay.isNotEmpty) {
@@ -73,7 +101,8 @@ class SimTaban {
       sutTl: sut.fold(0.0, (t, b) => t + b.satisTl),
       yemTl: sut.fold(0.0, (t, b) => t + (b.bilesen['Hammadde (yem)'] ?? 0)),
       net: net,
-      ortSagmal: gl.isEmpty ? 0 : gl.fold(0.0, (t, g) => t + g.sagmal) / gl.length,
+      ortSagmal: sagmal ?? 0,
+      sagmalDonemi: sagmalDonemi,
       gunSayisi: son.difference(bas).inDays + 1,
       antibiyotikOrani: oran,
     );
