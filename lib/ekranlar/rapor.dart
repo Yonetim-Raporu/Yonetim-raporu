@@ -10,6 +10,7 @@ import '../servis/rapor_arsivi.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart' show CiftlikRaporu;
+import '../veri/mali_ozet.dart';
 import '../veri/model.dart';
 import 'ayarlar.dart';
 import 'bilesenler.dart';
@@ -264,7 +265,7 @@ class _RaporEkranState extends State<RaporEkran> {
     if (_mali) {
       final r = await _muhasebe;
       if (r == null) throw StateError('Muhasebe Çiftlik Raporları verisi henüz alınmadı.');
-      return maliRaporPdf(r, a);
+      return maliRaporPdf(MaliSonucOzeti.olustur(r), a);
     }
     if (_tarim) {
       final t = _aylik ? ay! : (_haftalik ? hafta! : gun!);
