@@ -36,14 +36,27 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
   static String _mn(double v) => '${v < 0 ? '−' : '+'}${sayi(v.abs() / 1e6, ondalik: 1)} mn ₺';
   static String _mn0(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 1)} mn ₺';
 
-  Widget _surgu(String ad, String deger, double v, double min, double max, int bolme, ValueChanged<double> degisti) => Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Row(children: [
-          SizedBox(width: 128, child: Text(ad, style: const TextStyle(fontSize: 13.5))),
-          Expanded(child: Slider(value: v.clamp(min, max), min: min, max: max, divisions: bolme, onChanged: (x) => setState(() => degisti(x)))),
-          SizedBox(width: 92, child: Text(deger, textAlign: TextAlign.right, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+  /// Başlık ve değer üstte; altında eksiltme düğmesi, sürgü ve artırma düğmesi (her basış bir adım).
+  Widget _surgu(String ad, String deger, double v, double min, double max, int bolme, ValueChanged<double> degisti) {
+    final adim = (max - min) / bolme;
+    void ayarla(double x) => setState(() => degisti(double.parse(x.clamp(min, max).toStringAsFixed(4))));
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text(ad, style: const TextStyle(fontSize: 14))),
+          Text(deger, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
         ]),
-      );
+        Row(children: [
+          IconButton.outlined(
+              tooltip: 'Azalt', onPressed: v <= min ? null : () => ayarla(v - adim), icon: const Icon(Icons.remove, size: 18)),
+          Expanded(child: Slider(value: v.clamp(min, max), min: min, max: max, divisions: bolme, onChanged: ayarla)),
+          IconButton.outlined(
+              tooltip: 'Artır', onPressed: v >= max ? null : () => ayarla(v + adim), icon: const Icon(Icons.add, size: 18)),
+        ]),
+      ]),
+    );
+  }
 
   Future<void> _kaydet(SimTaban t, SimSonuc s) async {
     final degisen = [
@@ -109,7 +122,8 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
                 const SizedBox(height: 4),
                 Text(
                     'Mevcut: süt ${sayi(t.fiyat, ondalik: 2)} ₺/L · antibiyotikli süt %${a0 == null ? '—' : sayi(a0, ondalik: 1)} (son 28 gün) · '
-                    'dönem yem maliyeti ${_mn0(t.yemTl)} · ortalama ${sayi(t.ortSagmal)} sağmal',
+                    'dönem yem maliyeti ${_mn0(t.yemTl)} · ortalama ${sayi(t.ortSagmal)} sağmal'
+                    '${t.sagmalDonemi.isEmpty || t.sagmalDonemi == t.donem ? '' : ' (${t.sagmalDonemi})'}',
                     style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
               ]),
             ),
