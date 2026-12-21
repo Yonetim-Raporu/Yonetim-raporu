@@ -35,4 +35,15 @@ void main() {
     expect(l.single.$5, 29);
     expect(l.single.$6, 6);
   });
+
+  test('Buzağı sayıları: dönemin son rapor günü, dişi ve erkek ayrı', () {
+    final d = [
+      DetaySatir(DateTime(2026, 12, 14), 'Erentepe Şube', 'disiler', 'sut emen buzagi', 14),
+      DetaySatir(DateTime(2026, 12, 20), 'Erentepe Şube', 'disiler', 'sut emen buzagi', 18),
+      DetaySatir(DateTime(2026, 12, 20), 'Erentepe Şube', 'erkekler', 'sut emen buzagi', 11),
+      DetaySatir(DateTime(2026, 12, 20), 'Erentepe Şube', 'disiler', 'sutten kesilen buzagi', 3),
+    ];
+    final l = buzagiSayilari(d, DateTime(2026, 12, 14), DateTime(2026, 12, 20));
+    expect(l.single, ('Erentepe', DateTime(2026, 12, 20), 18.0, 11.0, 3.0, 0.0));
+  });
 }

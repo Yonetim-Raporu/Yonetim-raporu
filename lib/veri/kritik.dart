@@ -210,6 +210,39 @@ List<(String, String, String, double, double, double)> buzagiBasinaSut(List<Deta
   ];
 }
 
+/// [bas]–[son] döneminin son rapor günündeki buzağı sayıları: (şube, son gün, dişi süt emen, erkek süt emen,
+/// dişi sütten kesilen, erkek sütten kesilen).
+List<(String, DateTime, double, double, double, double)> buzagiSayilari(List<DetaySatir> detay, DateTime bas, DateTime son) {
+  final sonGun = <String, DateTime>{};
+  for (final d in detay) {
+    if (d.tarih.isBefore(bas) || d.tarih.isAfter(son)) continue;
+    if (!d.gosterge.toLowerCase().contains('buzagi')) continue;
+    final s = sonGun[d.isletme];
+    if (s == null || d.tarih.isAfter(s)) sonGun[d.isletme] = d.tarih;
+  }
+  double bul(String i, DateTime t, String bolum, String gosterge) {
+    var v = 0.0;
+    for (final d in detay) {
+      if (d.isletme == i && d.tarih == t && d.bolum.trim().toLowerCase() == bolum && d.gosterge.trim().toLowerCase() == gosterge) {
+        v += d.deger;
+      }
+    }
+    return v;
+  }
+
+  return [
+    for (final e in sonGun.entries)
+      (
+        e.key.replaceAll(' Şube', ''),
+        e.value,
+        bul(e.key, e.value, 'disiler', 'sut emen buzagi'),
+        bul(e.key, e.value, 'erkekler', 'sut emen buzagi'),
+        bul(e.key, e.value, 'disiler', 'sutten kesilen buzagi'),
+        bul(e.key, e.value, 'erkekler', 'sutten kesilen buzagi'),
+      )
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
 KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateTime bugun,
     {List<DetaySatir> detay = const []}) {
   // Pazartesi–Pazar haftaları; en az 5 günü olan tamamlanmış haftalar.
@@ -277,6 +310,12 @@ KGosterge _satilamayanSut(List<GunlukSatir> gunluk, List<TakipGirisi> gir, DateT
         for (final b in buzagiBasinaSut(detay, bas, son))
           ('${b.$1} · Buzağı başına ${b.$2}',
               '${sayi(b.$6, ondalik: 1)} ${b.$3}/buzağı/gün (ort. ${sayi(b.$5)} süt emen buzağı)'),
+        for (final b in buzagiSayilari(detay, bas, son)) ...[
+          ('${b.$1} · Süt emen buzağı (${b.$2.day}.${b.$2.month})',
+              '${sayi(b.$3 + b.$4)} (${sayi(b.$3)} dişi · ${sayi(b.$4)} erkek)'),
+          ('${b.$1} · Sütten kesilen buzağı (${b.$2.day}.${b.$2.month})',
+              '${sayi(b.$5 + b.$6)} (${sayi(b.$5)} dişi · ${sayi(b.$6)} erkek)'),
+        ],
       ],
     );
   }
