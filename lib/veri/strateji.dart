@@ -48,7 +48,7 @@ class Olcum {
 /// Güncel durum ölçümleri: süt, antibiyotikli süt oranı, çiftliklerin dönem net sonucu, atıl kapasite, kayıt tutarsızlığı.
 List<Olcum> durumOlcumleri(RaporVerisi v, {Senaryo? senaryo, int? tutarsiz}) {
   final l = <Olcum>[];
-  for (final (isl, birim) in [('Fethiye Şube', 'L'), ('Erentepe Şube', 'kg')]) {
+  for (final (isl, birim) in [('Fethiye Şube', 'L'), ('Erentepe Şube', 'L')]) {
     final s = subeSut(v, isl);
     if (s == null || s.sut <= 0) continue;
     final kisa = isl.split(' ').first;

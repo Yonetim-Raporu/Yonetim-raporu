@@ -73,12 +73,12 @@ void main() {
     // Günlük
     expect(find.text('Günlük Pano'), findsOneWidget);
     expect(find.text('2.079'), findsWidgets);
-    expect(find.text('12.648 kg'), findsOneWidget);
+    expect(find.text('12.648 L'), findsOneWidget);
 
     // Haftalık
     await t.tap(find.text('Haftalık'));
     await t.pumpAndSettle();
-    expect(find.text('53.187 kg'), findsOneWidget);
+    expect(find.text('53.187 L'), findsOneWidget);
     await t.drag(find.byType(ListView).last, const Offset(0, -1500));
     await t.pumpAndSettle();
 

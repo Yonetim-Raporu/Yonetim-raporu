@@ -117,7 +117,7 @@ void main() {
 
     final suru = suruSatirlari(v.gunlukBul(pzt), v.gunlukBul(DateTime(2026, 11, 5)));
     expect(suru[0], ['Toplam hayvan', '1.792', '1.792', '—', '283', '287', '+4']);
-    expect(suru[4], ['Sağılan süt (kg)', '10.471', '9.382', '-1.089', '3.170', '3.266', '+96']);
+    expect(suru[4], ['Sağılan süt (L)', '10.471', '9.382', '-1.089', '3.170', '3.266', '+96']);
 
     final sut = gunlukSutSatirlari(v.gunlukDonem(pzt, DateTime(2026, 11, 8)));
     expect(sut.last[0], 'Hafta Toplamı');

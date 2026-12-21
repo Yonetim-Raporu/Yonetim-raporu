@@ -9,7 +9,7 @@ const isletmeBasliklari = [
   'Taşeron',
   'Hayvan',
   'Sağılan',
-  'Süt (kg)',
+  'Süt (L)',
   'Ort. Verim',
   'İnek/Düve Kesim-Satış',
   'Buzağı Ölümü',
@@ -74,9 +74,9 @@ List<List<String>> suruSatirlari(GunlukSatir? ilk, GunlukSatir? son) {
     satir('Sağmal', (s) => s.sagmal),
     satir('Kuru gebe', (s) => s.kuruGebe),
     satir('Erkek', (s) => s.erkek),
-    satir('Sağılan süt (kg)', (s) => s.sut),
-    satir('Süt ortalaması (kg)', (s) => s.ortalama, ondalik: 2),
-    satir('Satılan süt (kg)', (s) => s.satilan),
+    satir('Sağılan süt (L)', (s) => s.sut),
+    satir('Süt ortalaması (L)', (s) => s.ortalama, ondalik: 2),
+    satir('Satılan süt (L)', (s) => s.satilan),
   ];
 }
 

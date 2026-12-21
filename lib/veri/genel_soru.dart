@@ -383,9 +383,9 @@ void _sut(RaporVerisi v, _Soru q, List<CevapBolumu> b) {
       final top = f(p.last).toplam;
       final ort = sagmal > 0 ? sut / gun / sagmal : 0.0;
       final oSut = o.isEmpty ? 0.0 : o.fold<double>(0, (t, x) => t + f(x).sut) / o.length;
-      kisa.add('$ad ${sayi(sut / gun)} kg/gün${o.isEmpty ? '' : _yuzde(sut / gun, oSut)}, inek başı ${sayi(ort, ondalik: 1)} kg');
-      par.add('$ad: toplam ${sayi(sut)} kg süt (günlük ortalama ${sayi(sut / gun)} kg${o.isEmpty ? '' : _yuzde(sut / gun, oSut)}), '
-          'satılan ${sayi(sat)} kg; ortalama ${sayi(sagmal)} sağmal, inek başı ${sayi(ort, ondalik: 1)} kg/gün. '
+      kisa.add('$ad ${sayi(sut / gun)} L/gün${o.isEmpty ? '' : _yuzde(sut / gun, oSut)}, inek başı ${sayi(ort, ondalik: 1)} L');
+      par.add('$ad: toplam ${sayi(sut)} L süt (günlük ortalama ${sayi(sut / gun)} L${o.isEmpty ? '' : _yuzde(sut / gun, oSut)}), '
+          'satılan ${sayi(sat)} L; ortalama ${sayi(sagmal)} sağmal, inek başı ${sayi(ort, ondalik: 1)} L/gün. '
           'Son gün (${tarihKisa(p.last.tarih)}) sürü ${sayi(top)} baş, sağmal ${sayi(f(p.last).sagmal)}, kuru/gebe ${sayi(f(p.last).kuruGebe)}.');
     }
     if (o.isNotEmpty) par.add('Parantezdeki değişim, bir önceki eşit uzunluktaki dönemin (${tarihKisa(o.first.tarih)} – ${tarihKisa(o.last.tarih)}) günlük ortalamasına göredir.');

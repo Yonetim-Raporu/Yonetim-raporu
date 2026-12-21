@@ -201,12 +201,12 @@ class _TarimEkranState extends State<TarimEkran> {
               ),
               GostergeKarti(
                 baslik: const ['Günlük Süt', 'Haftalık Süt', 'Aylık Süt', 'Yıllık Süt'][_donem],
-                deger: kg(hg.sut),
+                deger: lt(hg.sut),
                 ikon: Icons.local_drink_outlined,
                 renk: Renk.mavi,
                 alt: hg.ortVerim == null
                     ? null
-                    : 'Ort. ${sayi(hg.ortVerim, ondalik: 1)} kg/baş/gün',
+                    : 'Ort. ${sayi(hg.ortVerim, ondalik: 1)} L/baş/gün',
               ),
               GostergeKarti(
                 baslik: 'Doğan Buzağı',

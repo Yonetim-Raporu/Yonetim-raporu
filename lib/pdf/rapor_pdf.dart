@@ -241,7 +241,7 @@ Future<Uint8List> aylikRaporPdf(RaporVerisi v, DateTime ay, RaporAyari a) async 
       if (haftaSatirlari.isEmpty)
         _not('Bu ay için günlük süt verisi bulunmuyor.')
       else ...[
-        _tablo(const ['Hafta', 'Gün', 'Süt (kg)', 'Satılan (kg)', 'Satılamayan (kg)', 'Ort. Verim'],
+        _tablo(const ['Hafta', 'Gün', 'Süt (L)', 'Satılan (L)', 'Satılamayan (L)', 'Ort. Verim'],
             haftaSatirlari,
             genislik: const {0: pw.FlexColumnWidth(2.6)}, vurguSon: true),
         _not('Satılamayan = sağılan süt − satılan süt (Fethiye + Erentepe).'),
@@ -325,7 +325,7 @@ Future<Uint8List> yillikRaporPdf(RaporVerisi v, int yil, RaporAyari a) async {
       if (aySatirlari.isEmpty)
         _not('Bu yıl için günlük süt verisi bulunmuyor.')
       else ...[
-        _tablo(const ['Ay', 'Gün', 'Süt (kg)', 'Satılan (kg)', 'Satılamayan (kg)', 'Ort. Verim'], aySatirlari,
+        _tablo(const ['Ay', 'Gün', 'Süt (L)', 'Satılan (L)', 'Satılamayan (L)', 'Ort. Verim'], aySatirlari,
             genislik: const {0: pw.FlexColumnWidth(2.0)}, vurguSon: true),
         _not('Satılamayan = sağılan süt − satılan süt (Fethiye + Erentepe).'),
       ],
@@ -681,12 +681,12 @@ pw.Widget _gostergeler(Gostergeler g,
     ('Sağılan Hayvan', sayi(g.sagilan), null),
     (
       aylik ? 'Aylık Süt' : (haftalik ? 'Haftalık Süt' : 'Süt Üretimi'),
-      kg(g.sut),
+      lt(g.sut),
       g.ortVerim == null
           ? null
-          : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} kg/baş${haftalik ? '/gün' : ''}'
+          : 'Ort. ${sayi(g.ortVerim, ondalik: 1)} L/baş${haftalik ? '/gün' : ''}'
     ),
-    ('Satılan Süt', kg(g.satilan), 'Fethiye + Erentepe'),
+    ('Satılan Süt', lt(g.satilan), 'Fethiye + Erentepe'),
     (
       'Personel / Taşeron',
       '${sayi(g.ciftlikPersonel)} / ${sayi(g.ciftlikTaseron)}',
