@@ -112,7 +112,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<SimTaban?>(
+  Widget build(BuildContext context) => FutureBuilder<(SimTaban?, double?)>(
         future: _f,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
