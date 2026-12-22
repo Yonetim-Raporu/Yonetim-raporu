@@ -350,7 +350,7 @@ Widget _gecmisKart(String urun, List<DonemFiyati> l) {
   final ilkYil = yillar.isEmpty ? null : yillar.first;
   final yilSayisi = yillar.length - 1;
   final bilesik = ilkYil?.ortalama != null && sonYil?.ortalama != null && yilSayisi > 0 && ilkYil!.ortalama! > 0
-      ? (pow(sonYil!.ortalama! / ilkYil!.ortalama!, 1 / yilSayisi).toDouble() - 1) * 100
+      ? (pow(sonYil!.ortalama! / ilkYil.ortalama!, 1 / yilSayisi).toDouble() - 1) * 100
       : null;
   final ayFark = sonAy == null ? null : yuzdeDegisim(sonAy.ortalama, sonYil?.ortalama);
   return _Kart(baslik: urun, alt: 'Konya Ticaret Borsası · ağırlıklı ortalama', cocuklar: [
