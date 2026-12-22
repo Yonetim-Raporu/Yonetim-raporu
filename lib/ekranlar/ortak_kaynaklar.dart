@@ -4,7 +4,9 @@ import '../bicim.dart';
 import '../servis/donem.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import '../veri/ciftlik_rapor.dart';
 import '../veri/ortak_kaynaklar.dart';
+import '../veri/sut_kullanim.dart';
 import 'bilesenler.dart';
 import 'esk.dart' show tl;
 
@@ -506,10 +508,10 @@ class _SutSuruKontrolEkranState extends State<SutSuruKontrolEkran> {
   @override
   Widget build(BuildContext context) => _Iskelet(
         baslik: 'Süt ve Sürü Kontrol',
-        sekmeler: const ['Süt Üretimi', 'Doğum ve Ölüm Oranları'],
+        sekmeler: const ['Süt Üretimi', 'Doğum ve Ölüm Oranları', 'Satılmayan Süt'],
         kaynak: 'Kaynak: HAYVANCILIK GÜNLÜK RAPORLAR ortak drive\'ı – Günlük Üretilen Süt Bilgileri ve Doğum - Ölüm Oranları. '
             'Bu dosyalar kontrol kaynağıdır; resmi değerler şube günlük raporları ve SAP sürü envanteridir.',
-        govde: (v) => [_sut(v), _oran(v)],
+        govde: (v) => [_sut(v), _oran(v), const _SatilmayanSut()],
       );
 
   Widget _aySecici(List<int> aylar) {
@@ -632,4 +634,221 @@ List<String> suAnalizUyarilari() {
       if ((sayiAl(x['uygunDegil']) ?? 0) > 0)
         '${x['isletme']}: ${x['tarih']} tarihli içme suyu analizinde ${sayi(sayiAl(x['uygunDegil']))} parametre uygun değil.'
   ];
+}
+
+
+/// Satılmayan süt kontrolü: sağılan − satılan = buzağıya verilen süt + antibiyotikli süt.
+/// Şube raporlarının bütün ay sayfalarından; tutarlar çiftliğin o ayki süt satış fiyatıyla (muhasebe) değerlenir.
+class _SatilmayanSut extends StatefulWidget {
+  const _SatilmayanSut();
+
+  @override
+  State<_SatilmayanSut> createState() => _SatilmayanSutState();
+}
+
+class _SatilmayanSutState extends State<_SatilmayanSut> {
+  String _ciftlik = 'Şekersüt';
+  int? _sira;
+  late final Future<CiftlikRaporu?> _rapor = CiftlikRaporu.yukle(tum: true).then<CiftlikRaporu?>((r) => r, onError: (_) => null);
+
+  static String _ay(SutKullanimAy a) => '${_ayAdlari[a.ay - 1]} ${a.yil}';
+  static String _l(double v) => '${sayi(v)} L';
+
+  /// Antibiyotikli süt (şube raporu) ile Özemek'e faturalanan süt; normal satış fiyatına göre gelir kaybı (SAP satış raporu).
+  List<Widget> _ozemek(String c, SutKullanimAy secili, List<SutKullanimAy> l) {
+    final gg = (VeriDeposu.ben.tumVeri ?? VeriDeposu.ben.veri)?.mali.gelirGider;
+    if (gg == null || gg.gelir.isEmpty) return const [];
+    final oz = gg.ozemekAylari(), normal = gg.normalSutAylari();
+    if (!oz.keys.any((k) => k.$1 == c)) {
+      final ab = l.fold(0.0, (t, a) => t + a.antibiyotik);
+      return [
+        _Kart(baslik: 'Antibiyotikli süt satışı', cocuklar: [
+          Text(
+              'SAP satış raporunda $c için Özemek\'e süt satışı yok. Antibiyotikli süt (kayıtlı ${sayi(ab)} L) satılmıyor; '
+              'nereye verildiği şubeden teyit edilmeli.',
+              style: const TextStyle(color: Renk.amber, fontSize: 13)),
+        ]),
+      ];
+    }
+    double? nf(int y, int a) {
+      final n = normal[(c, y, a)];
+      return n == null || n.$2 <= 0 ? null : n.$1 / n.$2;
+    }
+    final o = oz[(c, secili.yil, secili.ay)];
+    final yil = [for (final a in l) if (a.yil == secili.yil && a.sira <= secili.sira) a];
+    var abT = 0.0, ozL = 0.0, ozNet = 0.0, normalDeger = 0.0;
+    var fiyatsiz = false, bekleyen = 0;
+    for (final a in yil) {
+      abT += a.antibiyotik;
+      final x = oz[(c, a.yil, a.ay)];
+      if (x == null) continue;
+      ozL += x.$1;
+      ozNet += x.$2;
+      final f = nf(a.yil, a.ay);
+      if (f == null) {
+        fiyatsiz = true;
+      } else {
+        normalDeger += x.$1 * f;
+        if (x.$1 > 0 && x.$2 / x.$1 > f * 0.75) bekleyen++;
+      }
+    }
+    final f = nf(secili.yil, secili.ay);
+    final dekontBekliyor = o != null && f != null && o.$1 > 0 && o.$2 / o.$1 > f * 0.75;
+    return [
+      _Kart(
+        baslik: 'Özemek\'e satılan antibiyotikli süt – ${_ay(secili)}',
+        alt: 'SAP satış raporu; alacak dekontu fiyatın yarısını geri verir',
+        cocuklar: o == null
+            ? [const Text('Bu ay için Özemek faturası yok (ay kapanmamış olabilir).', style: TextStyle(color: Renk.soluk))]
+            : [
+                _Satir('Antibiyotikli süt (şube raporu)', _l(secili.antibiyotik)),
+                _Satir('Özemek\'e faturalanan', _l(o.$1)),
+                _Satir('Fark', _l(secili.antibiyotik - o.$1),
+                    renk: (secili.antibiyotik - o.$1).abs() > secili.antibiyotik * 0.05 ? Renk.amber : null),
+                _Satir('Özemek net geliri', tl(o.$2)),
+                _Satir('Özemek net fiyatı', o.$1 == 0 ? '—' : '${sayi(o.$2 / o.$1, ondalik: 2)} ₺/L',
+                    renk: dekontBekliyor ? Renk.amber : null),
+                _Satir('Normal süt satış fiyatı', f == null ? '—' : '${sayi(f, ondalik: 2)} ₺/L'),
+                if (f != null && !dekontBekliyor)
+                  _Satir('Normal fiyattan farkı (gelir kaybı)', tl(o.$1 * f - o.$2), renk: Renk.kirmizi, kalin: true),
+                if (dekontBekliyor)
+                  const Text('Bu ayın alacak dekontu (fiyatın yarısı) henüz kesilmemiş görünüyor; net tutar kesinleşmedi.',
+                      style: TextStyle(color: Renk.amber, fontSize: 12.5)),
+              ],
+      ),
+      _Kart(
+        baslik: '${secili.yil} Özemek toplamı (Ocak–${_ayAdlari[secili.ay - 1]})',
+        cocuklar: [
+          _Satir('Antibiyotikli süt (şube raporu)', _l(abT)),
+          _Satir('Özemek\'e faturalanan', '${_l(ozL)} · fark ${_l(abT - ozL)}'),
+          _Satir('Özemek net geliri', '${tl(ozNet)}${ozL > 0 ? ' · ${sayi(ozNet / ozL, ondalik: 2)} ₺/L' : ''}'),
+          if (!fiyatsiz) ...[
+            _Satir('Normal fiyattan satılsaydı', tl(normalDeger)),
+            _Satir('Gelir kaybı', tl(normalDeger - ozNet), renk: Renk.kirmizi, kalin: true),
+          ],
+          if (bekleyen > 0)
+            Text('$bekleyen ayın alacak dekontu henüz kesilmemiş; gelir kaybı kesinleşince artar.',
+                style: const TextStyle(color: Renk.amber, fontSize: 12.5)),
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CiftlikRaporu?>(
+        future: _rapor,
+        builder: (context, snap) {
+          final tum = VeriDeposu.ben.tumVeri?.sutKullanim ?? VeriDeposu.ben.veri?.sutKullanim ?? const <SutKullanimAy>[];
+          if (tum.isEmpty) {
+            return _bos('Şube raporlarından aylık süt verisi henüz alınmadı; sunucu bir sonraki eşitlemede okur.');
+          }
+          final birim = snap.data?.birim ?? const <BirimAy>[];
+          final ciftlikler = [for (final c in const ['Şekersüt', 'Pan-Gev']) if (tum.any((a) => a.ciftlik == c)) c];
+          final c = ciftlikler.contains(_ciftlik) ? _ciftlik : ciftlikler.first;
+          final l = [for (final a in tum) if (a.ciftlik == c) a];
+          final secili = l.firstWhere((a) => a.sira == _sira, orElse: () => l.last);
+          final fiyat = sutFiyati(birim, c, secili.yil, secili.ay);
+          double? deger(double litre) => fiyat == null ? null : litre * fiyat.$1;
+          // Karşılaştırma: seçili aydan önceki 12 ay ortalaması ve geçen yılın aynı ayı.
+          final onceki = [for (final a in l) if (a.sira < secili.sira && a.sira >= secili.sira - 12) a];
+          double ort(double Function(SutKullanimAy) f) => onceki.isEmpty ? 0 : onceki.fold(0.0, (t, a) => t + f(a)) / onceki.length;
+          final abOrt = ort((a) => a.antibiyotik), bzOrt = ort((a) => a.buzagiSut);
+          final gecenYil = l.where((a) => a.sira == secili.sira - 12).firstOrNull;
+          final abYuksek = onceki.length >= 3 && abOrt > 0 && secili.antibiyotik > abOrt * 1.5;
+          final yilAylar = [for (final a in l) if (a.yil == secili.yil && a.sira <= secili.sira) a];
+          double yilT(double Function(SutKullanimAy) f) => yilAylar.fold(0.0, (t, a) => t + f(a));
+          double? yilDeger(double Function(SutKullanimAy) f) {
+            var t = 0.0;
+            for (final a in yilAylar) {
+              final p = sutFiyati(birim, c, a.yil, a.ay);
+              if (p == null) return null;
+              t += f(a) * p.$1;
+            }
+            return t;
+          }
+
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (ciftlikler.length > 1)
+              Wrap(spacing: 8, children: [
+                for (final x in ciftlikler)
+                  ChoiceChip(label: Text(x), selected: x == c, onSelected: (_) => setState(() => _ciftlik = x)),
+              ]),
+            const SizedBox(height: 6),
+            Secici<int>(
+              secenekler: [for (final a in l.reversed) a.sira],
+              secili: secili.sira,
+              etiket: (s) => _ay(l.firstWhere((a) => a.sira == s)),
+              degisti: (s) => setState(() => _sira = s),
+            ),
+            const SizedBox(height: 8),
+            _Kart(
+              baslik: '${_ay(secili)} – $c',
+              alt: '${secili.gun} günlük şube raporu',
+              renk: secili.tutarli ? null : Renk.amber,
+              cocuklar: [
+                _Satir('Sağılan süt', _l(secili.sagilan)),
+                _Satir('Satılan süt', _l(secili.satilan)),
+                _Satir('Satılmayan süt', '${_l(secili.satilmayan)} · %${sayi(secili.satilmayan / secili.sagilan * 100, ondalik: 1)}',
+                    kalin: true),
+                _Satir('Buzağıya verilen süt',
+                    '${_l(secili.buzagiSut)}${secili.buzagiBasinaGunluk == null ? '' : ' · buzağı başına ${sayi(secili.buzagiBasinaGunluk!, ondalik: 1)} L/gün'}'),
+                _Satir('Antibiyotikli süt', '${_l(secili.antibiyotik)} · %${sayi(secili.antibiyotikOrani, ondalik: 1)}',
+                    renk: abYuksek ? Renk.kirmizi : null),
+                if (secili.mama > 0) _Satir('Buzağıya verilen mama (sütten ayrı)', _l(secili.mama)),
+                _Satir('Kontrol (satılmayan − buzağı − antibiyotikli)',
+                    secili.tutarli ? 'Tutarlı' : '${_l(secili.fark)} açıklanamayan',
+                    renk: secili.tutarli ? Renk.yesil : Renk.amber),
+              ],
+            ),
+            _Kart(
+              baslik: 'Değer (süt satış fiyatıyla)',
+              alt: fiyat == null
+                  ? 'Bu çiftlik için muhasebe süt satış fiyatı bulunamadı.'
+                  : 'Süt satış fiyatı ${sayi(fiyat.$1, ondalik: 2)} ₺/L'
+                      '${fiyat.$2 == secili.yil && fiyat.$3 == secili.ay ? '' : ' (${_ayAdlari[fiyat.$3 - 1]} ${fiyat.$2}; bu ayın fiyatı henüz yok)'}',
+              cocuklar: [
+                _Satir('Buzağıya verilen süt', tl(deger(secili.buzagiSut))),
+                _Satir('Antibiyotikli süt', tl(deger(secili.antibiyotik)), renk: abYuksek ? Renk.kirmizi : null),
+                _Satir('Satılmayan süt toplamı', tl(deger(secili.satilmayan)), kalin: true),
+              ],
+            ),
+            ..._ozemek(c, secili, l),
+            _Kart(
+              baslik: 'Karşılaştırma',
+              alt: onceki.isEmpty ? 'Önceki ay verisi yok.' : 'Önceki ${onceki.length} ayın ortalaması ve geçen yılın aynı ayı',
+              cocuklar: [
+                if (onceki.isNotEmpty) ...[
+                  _Satir('Antibiyotikli süt: bu ay / ortalama',
+                      '${_l(secili.antibiyotik)} / ${_l(abOrt)}${abOrt > 0 ? ' (${secili.antibiyotik >= abOrt ? '+' : ''}%${sayi((secili.antibiyotik / abOrt - 1) * 100)})' : ''}',
+                      renk: abYuksek ? Renk.kirmizi : null),
+                  _Satir('Buzağıya verilen süt: bu ay / ortalama', '${_l(secili.buzagiSut)} / ${_l(bzOrt)}'),
+                ],
+                if (gecenYil != null) ...[
+                  _Satir('Geçen yıl ${_ay(gecenYil)}: antibiyotikli', '${_l(gecenYil.antibiyotik)} · %${sayi(gecenYil.antibiyotikOrani, ondalik: 1)}'),
+                  _Satir('Geçen yıl ${_ay(gecenYil)}: buzağıya verilen', _l(gecenYil.buzagiSut)),
+                ],
+                if (abYuksek)
+                  const Padding(
+                      padding: EdgeInsets.only(top: 4),
+                      child: Text('Antibiyotikli süt ortalamanın 1,5 katını aşıyor; mastit ve tedavi kayıtlarıyla kontrol edilmeli.',
+                          style: TextStyle(color: Renk.kirmizi, fontSize: 12.5))),
+              ],
+            ),
+            _Kart(
+              baslik: '${secili.yil} toplamı (Ocak–${_ayAdlari[secili.ay - 1]})',
+              cocuklar: [
+                _Satir('Buzağıya verilen süt', '${_l(yilT((a) => a.buzagiSut))} · ${tl(yilDeger((a) => a.buzagiSut))}'),
+                _Satir('Antibiyotikli süt', '${_l(yilT((a) => a.antibiyotik))} · ${tl(yilDeger((a) => a.antibiyotik))}'),
+                _Satir('Satılmayan süt', '${_l(yilT((a) => a.satilmayan))} · ${tl(yilDeger((a) => a.satilmayan))}', kalin: true),
+                _Satir('Tutarsız ay', '${yilAylar.where((a) => !a.tutarli).length}'),
+              ],
+            ),
+            const Text(
+                'Kaynak: Fethiye ve Erentepe şube günlük raporları (bütün ay sayfaları). Satılmayan süt = sağılan − satılan; '
+                'buzağıya verilen süt ile antibiyotikli sütün toplamına eşit olmalıdır. Fiyat: muhasebe Çiftlik Raporları, '
+                'süt satış tutarı ÷ satış miktarı. Fethiye\'de buzağılara verilen mama sağılan sütten ayrıdır.',
+                style: TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+          ]);
+        },
+      );
 }

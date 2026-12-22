@@ -302,6 +302,9 @@ function veriTopla_(gun) {
         return r[0] instanceof Date && r[0] >= new Date(Date.now() - 70 * 86400000);
       })
       .map(function (r) { return r.map(hucre); }),
+    // İşletme, yyyy-MM, gün, sağılan, satılan, antibiyotikli, buzağıya verilen süt, mama, süt emen buzağı —
+    // şube raporlarının bütün ay sayfalarından (Satılmayan Süt kontrolü)
+    sutKullanim: (function () { try { return sutKullanimOku_(); } catch (err) { return []; } })(),
     // Tarih, Çiftlik, Faaliyet[, Kaynak] — icmal + formen bildirim formu
     tarim: tarihli(satirlar(SAYFALAR.tarim, 3), 0)
       .concat(tarihli(formBildirimleri_(), 0))

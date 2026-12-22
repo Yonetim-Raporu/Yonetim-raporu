@@ -193,6 +193,61 @@ function detayEsitle_(ss, aySayisi, notlar) {
   return gunSay;
 }
 
+// ---------------------------------------------------------------------------
+// SATILMAYAN SÜT: Fethiye ve Erentepe şube raporlarının bütün ay sayfalarından aylık toplamlar.
+// Satılmayan süt = sağılan − satılan = buzağıya verilen süt + antibiyotikli süt (kontrol).
+// KVKK: detaySayfaOku_ PERSONEL bloğunu okumaz; yalnızca süt ve buzağı sayısı satırları kullanılır.
+// Satır: [işletme, yyyy-MM, gün, sağılan, satılan, antibiyotikli, buzağıya verilen süt, buzağıya verilen mama,
+//         süt emen buzağı (günlük ort.)]
+// ---------------------------------------------------------------------------
+var SUT_KULLANIM_DOSYALAR_ = [
+  { isletme: 'Fethiye Şube', ara: 'fethiye şube raporları' },
+  { isletme: 'Erentepe Şube', ara: 'erentepe şube raporları' }
+];
+
+function sutKullanimOku_() {
+  var cache = CacheService.getScriptCache(), ck = 'sutKullanim_v1';
+  var c = cache.get(ck);
+  if (c) return JSON.parse(c);
+  var out = [];
+  SUT_KULLANIM_DOSYALAR_.forEach(function (df) {
+    var dosya;
+    try { dosya = detayDosyasi_(df.ara); } catch (e) { dosya = null; }
+    if (!dosya) return;
+    var aylar = {};
+    dosya.getSheets().forEach(function (sh) {
+      var gunler = detaySayfaOku_(sh, null), gl = Object.keys(gunler);
+      if (!gl.length) return;
+      var ay = gl[0].slice(0, 7);
+      if (aylar[ay]) return;   // aynı ay iki sayfada varsa ilki
+      var t = { sag: 0, sat: 0, ab: 0, bs: 0, mama: 0, emen: 0, gun: 0 };
+      gl.forEach(function (k) {
+        var sagVar = false;
+        gunler[k].forEach(function (x) {
+          var b = String(x[0]).toLocaleLowerCase('tr-TR').trim(), g = String(x[1]).toLocaleLowerCase('tr-TR').trim(), v = Number(x[2]) || 0;
+          if (b === 'lt' || b === 'kg') {
+            if (/^sag[iı]lan/.test(g)) { t.sag += v; sagVar = true; }
+            else if (/^sat[iı]lan/.test(g)) t.sat += v;
+            else if (/^antibiyot/.test(g)) t.ab += v;
+            else if (/^buzag\.ver\.s[uü]t/.test(g)) t.bs += v;
+            else if (/^buzag\.ver\.mama/.test(g)) t.mama += v;
+          } else if (/^(di[sş]iler|erkekler)$/.test(b) && /^s[uü]t emen buza/.test(g)) {
+            t.emen += v;
+          }
+        });
+        if (sagVar) t.gun++;
+      });
+      if (!t.gun || !t.sag) return;
+      aylar[ay] = true;
+      var y = function (v) { return Math.round(v * 10) / 10; };
+      out.push([df.isletme, ay, t.gun, y(t.sag), y(t.sat), y(t.ab), y(t.bs), y(t.mama), y(t.emen / t.gun)]);
+    });
+  });
+  out.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0; });
+  try { cache.put(ck, JSON.stringify(out), 6 * 3600); } catch (e) {}
+  return out;
+}
+
 /** Bir kez editörden çalıştırın: son 12 ayın işletme raporlarını aktarır. */
 function detayGecmisiAl() {
   ScriptApp.getProjectTriggers().forEach(function (x) { if (x.getHandlerFunction() === 'detayGecmisiAl') ScriptApp.deleteTrigger(x); });
