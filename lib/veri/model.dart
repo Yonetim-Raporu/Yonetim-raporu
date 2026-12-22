@@ -19,6 +19,7 @@ import 'stok_suru.dart';
 import 'esk_kaynak.dart';
 import 'arac_masraf.dart';
 import 'gecmis_ozet.dart';
+import 'sut_kullanim.dart';
 import 'hasat_durumu.dart';
 import 'ciftlik_rapor_tam.dart';
 import 'kritik.dart';
@@ -1185,6 +1186,7 @@ class RaporVerisi {
     this.urunTeslimat = const UrunTeslimat(),
     this.kaynakTarihleri = const [],
     this.suruHareketleri = const SuruHareketleri(),
+    this.sutKullanim = const [],
     this.stokSayimi = const StokSayimi(),
     this.stokSayimlari = const [],
     this.takipGirisi = const [],
@@ -1308,6 +1310,9 @@ class RaporVerisi {
 
   /// Sürü hareketleri (hayvan sayısının asıl kaynağı) ve en yeni stok sayımı.
   final SuruHareketleri suruHareketleri;
+
+  /// Şube raporlarından aylık satılmayan süt kontrolü (Şekersüt, Pan-Gev).
+  final List<SutKullanimAy> sutKullanim;
   final StokSayimi stokSayimi;
 
   /// Kritik Göstergeler: son dolu stok sayımları (dönem sırasıyla) ve Takip_Girişleri satırları.
@@ -1370,6 +1375,7 @@ class RaporVerisi {
       tarimsalUretim: TarimsalUretim.json(yillik('tarimsalUretimYillik') ?? j['tarimsalUretim']),
       urunTeslimat: UrunTeslimat.json(j['urunTeslimat']),
       suruHareketleri: SuruHareketleri.json(j['suruHareketleri']),
+      sutKullanim: SutKullanimAy.oku(j['sutKullanim']),
       stokSayimi: StokSayimi.json(j['stokSayimi']),
       stokSayimlari: [for (final x in _liste(j['stokSayimlari'])) StokSayimi.json(x)]..removeWhere((x) => x.bos),
       takipGirisi: oku('takipGirisi', TakipGirisi.oku),
