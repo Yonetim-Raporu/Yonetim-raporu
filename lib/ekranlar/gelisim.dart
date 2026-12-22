@@ -14,7 +14,7 @@ import 'bilesenler.dart';
 import 'parsel_secim_haritasi.dart';
 
 /// Yönetici Gelişimi: kişisel liderlik boyutları (Durum), teknik konuların takibi (Yönlendirme), gruplara göre
-/// öz eleştiri ve kayıtlar. Yalnızca sahibine özeldir; PIN arkasındadır, paylaşılmaz ve gönderilmez.
+/// öz eleştiri ve kayıtlar. Yalnızca sahibine özeldir; paylaşılmaz ve gönderilmez.
 class GelisimEkran extends StatefulWidget {
   const GelisimEkran({super.key, required this.veri});
   final RaporVerisi veri;

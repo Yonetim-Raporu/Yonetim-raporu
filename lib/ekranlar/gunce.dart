@@ -7,8 +7,8 @@ import '../veri/ozel.dart';
 import 'bilesenler.dart';
 import 'form.dart';
 
-/// Günlük (sırdaş defteri): aklından geçenler; kimseyle paylaşılmaz. PIN
-/// arkasındadır, rapora ve toplantı mailine girmez.
+/// Günlük (sırdaş defteri): aklından geçenler; kimseyle paylaşılmaz.
+/// Rapora ve toplantı mailine girmez.
 class GunceEkran extends StatefulWidget {
   const GunceEkran({super.key});
 

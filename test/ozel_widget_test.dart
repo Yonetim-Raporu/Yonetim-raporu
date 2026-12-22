@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yonetim_raporu/ekranlar/gunce.dart';
-import 'package:yonetim_raporu/ekranlar/kilit.dart';
 import 'package:yonetim_raporu/ekranlar/toplanti.dart';
 import 'package:yonetim_raporu/servis/veri_servisi.dart';
 import 'package:yonetim_raporu/tema.dart';
@@ -77,20 +76,8 @@ void main() {
 
   testWidgets('Günlük yazısı gösterir', (t) async {
     _telefon(t);
-    KilitKapisi.testAcik = true;
-    addTearDown(() => KilitKapisi.testAcik = false);
-    await t.pumpWidget(_uygulama(
-        const KilitKapisi(baslik: 'Günlük', child: GunceEkran())));
+    await t.pumpWidget(_uygulama(const GunceEkran()));
     await t.pumpAndSettle();
     expect(find.textContaining('Bugün şunu düşündüm'), findsOneWidget);
-  });
-
-  testWidgets('Kilit PIN ister (ilk açılış)', (t) async {
-    _telefon(t);
-    KilitKapisi.testAcik = false;
-    await t.pumpWidget(_uygulama(
-        const KilitKapisi(baslik: 'Günlük', child: GunceEkran())));
-    await t.pumpAndSettle();
-    expect(find.text('PIN oluştur'), findsOneWidget);
   });
 }
