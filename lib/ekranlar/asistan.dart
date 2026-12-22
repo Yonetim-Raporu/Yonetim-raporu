@@ -129,6 +129,7 @@ class AsistanEkran extends StatelessWidget {
 /// Yıllar (açılış) ekranının en üstünde. Açılışta ve uygulama öne geldiğinde sunucunun saatlik hazırladığı veriyi
 /// kendiliğinden alır (birkaç saniye). Dokunma da hızlı yeniler. Kaynak dosyaların o anda yeniden okunması (uzun
 /// sürer) yalnızca "Kaynakları şimdi eşitle" ile yapılır; sunucu bunu saatte bir kendisi yapar.
+/// Android'de uygulama kapalıyken de veri yaklaşık saatte bir yenilenir (servis/arka_plan.dart).
 class AnlikGuncelle extends StatefulWidget {
   const AnlikGuncelle({super.key});
 
