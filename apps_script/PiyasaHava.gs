@@ -20,7 +20,10 @@ var PH_SAYFALAR_ = [
     ['enAz', 'enCok', 'ortalama', 'miktar']],
   ['hayvancilik', 'Hayvancılık Fiyatları', ['tarih', 'kalem', 'deger', 'birim', 'kurum', 'degisim', 'kaynak'], ['deger', 'degisim']],
   ['girdi', 'Girdi Fiyatları', ['tarih', 'kalem', 'deger', 'birim', 'kurum', 'degisim', 'kaynak'], ['deger', 'degisim']],
-  ['duyurular', 'Duyurular', ['tarih', 'konu', 'kurum', 'ozet', 'sonTarih', 'onem', 'baglanti'], []]
+  ['duyurular', 'Duyurular', ['tarih', 'konu', 'kurum', 'ozet', 'sonTarih', 'onem', 'baglanti'], []],
+  // 22.12.2026: KTB aylık (2026) ve yıllık (2021–2025) bültenlerinden ürün bazında ağırlıklı ortalamalar.
+  ['gecmis', 'Borsa Aylık Ortalamalar', ['donem', 'tur', 'urun', 'birim', 'enAz', 'enCok', 'ortalama', 'miktar', 'degisim', 'kaynak'],
+    ['enAz', 'enCok', 'ortalama', 'miktar', 'degisim']]
 ];
 
 /** Zamanlanmış iş: tablonun tamamını okuyup piyasa_hava.json'ı yeniden yazar. */

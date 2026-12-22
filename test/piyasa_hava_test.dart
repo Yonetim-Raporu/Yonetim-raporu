@@ -30,6 +30,12 @@ Map<String, dynamic> _ornek() => {
         {'tarih': '01.12.2029', 'gun': '2029-12-01', 'kalem': 'Çiğ süt tavsiye fiyatı', 'deger': 16, 'birim': 'TL/L', 'kurum': 'Ulusal Süt Konseyi', 'degisim': null, 'kaynak': ''},
       ],
       'girdi': [],
+      'gecmis': [
+        {'donem': '2024', 'tur': 'Yıllık', 'urun': 'Arpa (beyaz)', 'birim': 'TL/kg', 'enAz': 5, 'enCok': 10, 'ortalama': 10, 'miktar': 100, 'degisim': null},
+        {'donem': '2025', 'tur': 'Yıllık', 'urun': 'Arpa (beyaz)', 'birim': 'TL/kg', 'enAz': 7, 'enCok': 17, 'ortalama': 12, 'miktar': 100, 'degisim': 20},
+        {'donem': 'Ocak 2030', 'tur': 'Aylık', 'urun': 'Arpa (beyaz)', 'birim': 'TL/kg', 'enAz': 13, 'enCok': 15, 'ortalama': 14, 'miktar': 10, 'degisim': null},
+        {'donem': 'Şubat 2030', 'tur': 'Aylık', 'urun': 'Arpa (beyaz)', 'birim': 'TL/kg', 'enAz': 14, 'enCok': 16, 'ortalama': 15, 'miktar': 10, 'degisim': 7.1},
+      ],
       'duyurular': [
         {'tarih': '10.01.2030', 'gun': '2030-01-10', 'konu': 'Şap karantinası', 'kurum': 'Konya İl Tarım ve Orman Müdürlüğü', 'ozet': 'Deneme özeti.',
           'sonTarih': '', 'onem': 'Yüksek', 'baglanti': 'https://example.org'},
@@ -98,6 +104,19 @@ void main() {
     await t.tap(find.text('Hayvancılık'));
     await t.pumpAndSettle();
     expect(find.text('+25,0%'), findsOneWidget);
+  });
+
+  testWidgets('Ürün › Geçmiş dönem: son ay yıllık ortalamayla karşılaştırılır', (t) async {
+    await t.pumpWidget(const MaterialApp(home: PiyasaHavaEkran()));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ürün'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Geçmiş dönem karşılaştırması'));
+    await t.pumpAndSettle();
+    expect(find.text('Son ay (Şubat 2030)'), findsOneWidget);
+    expect(find.text('+25,0%'), findsOneWidget); // 15 / 12
+    expect(find.text('2024–2025 yıllık ortalama artış'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('veri yoksa açıklama gösterilir', (t) async {

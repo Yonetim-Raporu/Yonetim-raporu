@@ -38,6 +38,25 @@ class PiyasaHava {
   List<FiyatKaydi> get hayvancilik => [for (final x in haritalar(_j['hayvancilik'])) FiyatKaydi._(x)];
   List<FiyatKaydi> get girdi => [for (final x in haritalar(_j['girdi'])) FiyatKaydi._(x)];
   List<Duyuru> get duyurular => [for (final x in haritalar(_j['duyurular'])) Duyuru._(x)];
+  List<DonemFiyati> get gecmis => [for (final x in haritalar(_j['gecmis'])) DonemFiyati._(x)];
+}
+
+/// Konya Ticaret Borsası aylık / yıllık bülten ortalaması (sayfa "Borsa Aylık Ortalamalar"; 22.12.2026).
+/// Dönem "2025" (yıllık) veya "Kasım 2026" (aylık); ortalama işlem miktarına göre ağırlıklıdır.
+class DonemFiyati {
+  DonemFiyati._(Map<String, dynamic> x)
+      : donem = metinAl(x['donem']),
+        tur = metinAl(x['tur']),
+        urun = metinAl(x['urun']),
+        birim = metinAl(x['birim']),
+        enAz = sayiAl(x['enAz']),
+        enCok = sayiAl(x['enCok']),
+        ortalama = sayiAl(x['ortalama']),
+        miktar = sayiAl(x['miktar']),
+        degisim = sayiAl(x['degisim']);
+  final String donem, tur, urun, birim;
+  final double? enAz, enCok, ortalama, miktar, degisim;
+  bool get yillik => tur.toLowerCase().startsWith('yıl');
 }
 
 /// "Önemli risk yok" dışındaki risk değerlendirmeleri uyarı sayılır.
