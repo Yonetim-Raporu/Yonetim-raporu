@@ -131,3 +131,36 @@ SimSonuc simule(SimTaban t, {double fiyatFarki = 0, double? antibiyotikHedef, do
   ];
   return SimSonuc(kalemler, t.net + kalemler.fold(0.0, (s, k) => s + k.$2));
 }
+
+/// Boş çiftlik senaryosu (Aslım, ESK bakım modeli): Taşağıl'da gerçekleşen ESK aylarının birim değerleri.
+/// Tahmini ve devam eden aylar dışarıda bırakılır. Kira (tesise özgü sabit tutar) birim değere katılmaz.
+class EskTaban {
+  const EskTaban({required this.ayAdedi, required this.hayvanGun, required this.bakim, required this.gider});
+  final int ayAdedi;
+  final double hayvanGun, bakim, gider;
+
+  /// TL / baş / gün.
+  double get bakimBasGun => bakim / hayvanGun;
+  double get giderBasGun => gider / hayvanGun;
+
+  static EskTaban? olustur(List<EskAy> aylar) {
+    final k = [
+      for (final a in aylar)
+        if ((a.hayvanGun ?? 0) > 0 && (a.bakim ?? 0) > 0 && a.gider != null && !a.tahmini && !a.devamEdiyor) a
+    ];
+    if (k.isEmpty) return null;
+    return EskTaban(
+      ayAdedi: k.length,
+      hayvanGun: k.fold(0.0, (t, a) => t + a.hayvanGun!),
+      bakim: k.fold(0.0, (t, a) => t + a.bakim!),
+      gider: k.fold(0.0, (t, a) => t + a.gider!),
+    );
+  }
+}
+
+/// Aylık (365/12 gün) gelir, gider ve net katkı.
+(double gelir, double gider, double net) bosCiftlikAylik(EskTaban t, double bas) {
+  const gun = 365 / 12;
+  final gelir = bas * gun * t.bakimBasGun, gider = bas * gun * t.giderBasGun;
+  return (gelir, gider, gelir - gider);
+}

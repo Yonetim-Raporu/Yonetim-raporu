@@ -24,6 +24,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
   late final Future<SimTaban?> _f = _yukle();
   double _fiyat = 0, _yem = 0, _verim = 0;
   double? _antibiyotik;
+  double _bas = 4000;
 
   Future<SimTaban?> _yukle() async {
     final r = await CiftlikRaporu.yukle(tum: true);
@@ -141,6 +142,8 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
                   ),
               ]),
             ),
+            _bosCiftlik(),
+            const SizedBox(height: 8),
             const Text(
                 'Varsayımlar: fiyat tüm satılan süte uygulanır; antibiyotikli süt azalınca aynı süt satışa gider; verim değişimi yem '
                 'tüketimini değiştirmez; yem değişimi muhasebedeki süt üretimi yem maliyetine uygulanır.',
@@ -163,4 +166,39 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
           ]);
         },
       );
+
+  /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl'ın gerçekleşen birim değerleriyle).
+  Widget _bosCiftlik() {
+    final t = EskTaban.olustur(widget.veri.eskAylik);
+    if (t == null) {
+      return const Panel(
+          baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
+          child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK aylık verisi henüz alınmadı.'));
+    }
+    final (gelir, gider, net) = bosCiftlikAylik(t, _bas);
+    Widget satir(String a, String d, {Color? renk}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(child: Text(a, style: const TextStyle(fontSize: 14))),
+          Text(d, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: renk ?? Renk.yazi)),
+        ]));
+    return Panel(
+      baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _surgu('Hayvan sayısı', '${sayi(_bas)} baş', _bas, 0, 9500, 95, (x) => _bas = x),
+        const Text('Kullanılabilir kapasite 4.000 baş; bakılabilir kapasite 9.500 başa kadar.',
+            style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        const SizedBox(height: 6),
+        satir('Bakım geliri (aylık)', _mn0(gelir)),
+        satir('Gider (aylık)', _mn0(-gider)),
+        satir('Net katkı (aylık)', _mn(net), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Net katkı (yıllık)', _mn(net * 12), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        const SizedBox(height: 4),
+        Text(
+            'Taşağıl ESK gerçekleşen ${t.ayAdedi} ay: bakım ${sayi(t.bakimBasGun, ondalik: 2)} ₺/baş/gün, gider '
+            '${sayi(t.giderBasGun, ondalik: 2)} ₺/baş/gün. Kira, ahır onarımı, ek personel ve yatırım giderleri dahil değildir.',
+            style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+      ]),
+    );
+  }
 }

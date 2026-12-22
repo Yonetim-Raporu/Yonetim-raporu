@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/model.dart';
 import 'package:yonetim_raporu/veri/simulasyon.dart';
 
 void main() {
@@ -21,5 +22,20 @@ void main() {
     // Sağılan = 1.000.000 / 0,95; %2 daha az antibiyotikli süt × 26 ₺/L
     expect(k['Antibiyotikli süt oranı']!.round(), (1000000 / 0.95 * 0.02 * 26).round());
     expect(k['Süt verimi']!.round(), (1 * 500 * 304 * 0.97 * 26).round());
+  });
+
+  test('boş çiftlik: Taşağıl birim değerleri, tahmini ay hariç', () {
+    final t = EskTaban.olustur(const [
+      EskAy(ay: 'Ocak 2030', hayvanGun: 1000, bakim: 100000, gider: 60000),
+      EskAy(ay: 'Şubat 2030', hayvanGun: 1000, bakim: 100000, gider: 40000),
+      EskAy(ay: 'Mart 2030', hayvanGun: 1000, bakim: 999999, gider: 0, durum: 'tahmini'),
+    ])!;
+    expect(t.ayAdedi, 2);
+    expect(t.bakimBasGun, 100);
+    expect(t.giderBasGun, 50);
+    final (g, d, n) = bosCiftlikAylik(t, 120);
+    expect(g, closeTo(120 * 365 / 12 * 100, 0.01));
+    expect(n, closeTo(g - d, 0.01));
+    expect(EskTaban.olustur(const []), isNull);
   });
 }
