@@ -121,7 +121,7 @@ class _CaprazAnalizState extends State<_CaprazAnaliz> {
     final m = widget.m;
     if (m.bos || _c == null) {
       return ListView(padding: const EdgeInsets.all(14), children: const [
-        BilgiKutusu(yazi: 'Bölümlerden henüz veri alınamadı. Önce Yıllar ekranındaki "Anlık güncelleme" ile verileri yenileyin.', uyari: true),
+        BilgiKutusu(yazi: 'Bölümlerden henüz veri alınamadı. Yıllar ekranındaki "Güncel veri" ile yenileyin; gerekirse "Kaynakları şimdi eşitle"yi kullanın.', uyari: true),
       ]);
     }
     final c = _c!;
