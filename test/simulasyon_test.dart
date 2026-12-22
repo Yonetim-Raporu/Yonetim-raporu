@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/veri/esk_rapor.dart';
+import 'package:yonetim_raporu/veri/model.dart';
 import 'package:yonetim_raporu/veri/simulasyon.dart';
 
 void main() {
@@ -32,5 +33,18 @@ void main() {
     expect(n, closeTo(1161040, 0.01)); // ESK_Bilgi senaryosu: 4.000 baş/gün
     expect(t.basabas, closeTo(3236.16, 0.01));
     expect(EskTaban.olustur(const EskBirimler()), isNull);
+  });
+
+  test('kendi besimiz: Şekersüt kesim değerlendirmesi, yeniden eskiye', () {
+    final l = besiDonemleri(const [
+      GecmisVeri(yil: '2025', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 6732621,
+          not: '441 baş (365 normal. 76 zorunlu). ort. karkas 349.95 kg.'),
+      GecmisVeri(yil: '2026', ay: 'Ocak–Ekim', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: -799996,
+          not: '374 baş (40 zorunlu).'),
+      GecmisVeri(yil: '2025', alan: 'Aslım', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 1, not: '1 baş'),
+    ]);
+    expect(l.map((d) => d.donem), ['2026 Ocak–Ekim', '2025']);
+    expect(l.last.basBasi, closeTo(15266.7, 0.1));
+    expect(l.first.basBasi, closeTo(-2139.0, 0.1));
   });
 }

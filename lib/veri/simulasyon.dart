@@ -156,3 +156,25 @@ const _ayGun = 30.4;
   final gelir = bas * _ayGun * t.bakimUcreti + t.kira;
   return (gelir, t.sabitGider, gelir - t.sabitGider);
 }
+
+/// Kendi besimiz (Şekersüt düzeni): kesim değerlendirmesindeki erkek besi net kazancı ve kesilen baş (Geçmiş Yıllar).
+class BesiDonemi {
+  const BesiDonemi(this.donem, this.net, this.bas);
+  final String donem;
+  final double net, bas;
+  double get basBasi => net / bas;
+}
+
+/// [ciftlik] için "Erkek besi net kazanç" kayıtları (yeniden eskiye). Kesilen baş not alanından okunur.
+List<BesiDonemi> besiDonemleri(List<GecmisVeri> gecmis, {String ciftlik = 'Şekersüt'}) {
+  final l = <(int, BesiDonemi)>[];
+  for (final g in gecmis) {
+    if (g.alan != ciftlik || g.konu != 'Kesim' || g.gosterge != 'Erkek besi net kazanç' || g.sayi == null) continue;
+    final m = RegExp(r'^\s*([\d.]+)\s*baş').firstMatch(g.not);
+    final bas = m == null ? null : double.tryParse(m.group(1)!.replaceAll('.', ''));
+    if (bas == null || bas <= 0) continue;
+    l.add((g.yilNo, BesiDonemi(g.ay.isEmpty ? g.yil : '${g.yil} ${g.ay}', g.sayi!, bas)));
+  }
+  l.sort((a, b) => b.$1.compareTo(a.$1));
+  return [for (final x in l) x.$2];
+}
