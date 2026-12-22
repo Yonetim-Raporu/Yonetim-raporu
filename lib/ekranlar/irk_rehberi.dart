@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../tema.dart';
 import '../veri/irk_rehberi.dart';
@@ -23,7 +24,7 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
       appBar: AppBar(title: const Text('Irk Rehberi')),
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final (n, ad) in const [(0, 'Irklar'), (1, 'Besi'), (2, 'Yaş ve Kilo'), (3, 'ESK Fiyatları'), (4, 'Süt Mevzuatı')])
+          for (final (n, ad) in const [(0, 'Irklar'), (1, 'Besi'), (2, 'Yaş ve Kilo'), (3, 'ESK Fiyatları'), (4, 'Mevzuat')])
             ChoiceChip(label: Text(ad), selected: _bolum == n, onSelected: (_) => setState(() => _bolum = n)),
         ]),
         const Divider(height: 18),
@@ -62,15 +63,34 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
             ]),
           ),
         if (_bolum == 3) const _Fiyatlar(),
-        if (_bolum == 4)
-          Card(
-            child: Column(children: [
-              for (final m in sutMevzuati)
-                ListTile(dense: true, title: Text(m.$1), subtitle: m.$2.isEmpty ? null : Text(m.$2)),
-            ]),
-          ),
+        if (_bolum == 4) ...[
+          const BilgiKutusu(
+              yazi: 'Çiftliklerimizi doğrudan ilgilendiren mevzuat. Destek tebliğleri her yıl yenilenir; başvurudan önce güncel '
+                  'karar Resmî Gazete\'den kontrol edilmelidir.'),
+          for (final m in mevzuatListesi)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 4),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.ad, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(m.kunye, style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+                  const SizedBox(height: 4),
+                  Text(m.aciklama, style: const TextStyle(fontSize: 13, height: 1.35)),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => launchUrl(Uri.parse(m.baglanti), mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.open_in_new, size: 16),
+                      label: const Text('Resmî metni aç'),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+        ],
         const SizedBox(height: 8),
-        const Text(irkKaynak, style: TextStyle(fontSize: 11.5, color: Renk.soluk)),
+        Text(_bolum == 4 ? 'Kaynak: Resmî Gazete (resmigazete.gov.tr)' : irkKaynak, style: const TextStyle(fontSize: 11.5, color: Renk.soluk)),
       ]),
     );
   }

@@ -177,25 +177,59 @@ const eskDuyurular = <(String, String)>[
       'işletmeler için 2027_12 numaralı sözleşmeye davet listesi ve ödeme takvimi yayımlandı.'),
 ];
 
-/// Süt ile ilgili mevzuat (ESK listesi): ad, Resmî Gazete tarihi ve sayısı (varsa).
-const sutMevzuati = <(String, String)>[
-  ('Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu', 'RG 13.06.2010 / 27610'),
-  ('Okul Sütü Programı Uygulama Esasları Hakkında Karar (2013/5171)', 'RG 17.08.2013 / 28738'),
-  ('Ulusal Süt Konseyi Kuruluş ve Çalışma Esasları Hakkında Yönetmelik', ''),
-  ('Ulusal Kırmızı Et Konseyi Kuruluş, Çalışma, Usul ve Esasları Hakkında Yönetmelik', 'RG 08.06.2013 / 28671'),
-  ('Hayvansal Gıdalar İçin Özel Hijyen Kuralları Yönetmeliği', 'RG 27.12.2011 / 28155'),
-  ('Okul Sütü Programı Uygulama Tebliği (2017/28)', 'RG 12.08.2017 / 30152'),
-  ('GAP Eylem Planı kapsamındaki illerde süt sığırcılığı yatırımlarının desteklenmesi tebliği (2009/57)', 'RG 20.11.2009 / 27412'),
-  ('TGK Koyulaştırılmış Süt ve Süt Tozlarının Kimyasal Analizi İçin Numune Alma Metotları Tebliği (2012/3)', 'RG 04.01.2012 / 28163'),
-  ('Çiğ Sütün Değerlendirilmesine Yönelik Destekleme Uygulama Esasları Tebliği (2016/6)', 'RG 01.02.2016 / 29611'),
-  ('Çiğ Sütün Sözleşmeli Usulde Alım Satımına İlişkin Yönetmelik', 'RG 16.04.2015 / 29328'),
-  ('TGK Fermente Süt Ürünleri Tebliği (2009/25)', 'RG 16.02.2009 / 27143'),
-  ('TGK Tereyağı, Diğer Süt Yağı Esaslı Sürülebilir Ürünler ve Sadeyağ Tebliği (2005/19)', 'RG 12.04.2005 / 25784'),
-  ('TGK Koyulaştırılmış Süt ve Süt Tozu Tebliği (2005/18)', 'RG 12.04.2005 / 25784'),
-  ('Hayvancılık Desteklemeleri Hakkında Uygulama Esasları Tebliği (2013/29)', 'RG 25.05.2013 / 28657'),
-  ('Kırsal kalkınma kapsamında makine ve ekipman alımlarının desteklenmesi tebliği (2012/36)', 'RG 03.07.2012 / 28342'),
-  ('Çiğ Sütün Değerlendirilmesine Yönelik Destekleme Uygulama Esasları Tebliği (2012/52)', 'RG 03.07.2012 / 28342'),
-  ('AB\'ye Süt Ürünleri İhracatı Genelgesi (2012-18)', ''),
-  ('Su Ürünleri, Kanatlı Hayvan ve Etleri, Bal ve Çiğ Sütte Kalıntı İzleme Genelgesi (2006/05)', ''),
-  ('Süt ve Süt Ürünlerinin AB Pazarına Girişinin Sağlanması Talimatı', ''),
+/// Çiftliklerimizi doğrudan ilgilendiren mevzuat (22.12.2026): ad, Resmî Gazete künyesi, işletme açısından anlamı ve
+/// Resmî Gazete'deki resmi metin. Destek tebliğleri her yıl değişir; güncel karar kontrol edilmelidir.
+class Mevzuat {
+  const Mevzuat(this.ad, this.kunye, this.aciklama, this.baglanti);
+  final String ad, kunye, aciklama, baglanti;
+}
+
+const mevzuatListesi = <Mevzuat>[
+  Mevzuat(
+      'Çiğ Sütün Sözleşmeli Usulde Alım Satımına İlişkin Yönetmelik',
+      'RG 16.04.2015 / 29328',
+      'Süt satış sözleşmelerimiz bu yönetmeliğe göre yapılır: sütün cinsi, miktarı, fiyatı ve teslim şartları sözleşmede yer '
+          'almalıdır. Çiğ süt desteğinde esas alınan sözleşme budur.',
+      'https://www.resmigazete.gov.tr/fihrist?tarih=2015-04-16'),
+  Mevzuat(
+      'Çiğ Süt Desteği ve Süt Piyasasının Düzenlenmesi Uygulama Tebliği (2025–2026)',
+      'RG 22.02.2025',
+      '2025–2026 çiğ süt desteği ödemelerinin usul ve esasları. Desteğin şartları (soğutma, sözleşme, satış şekli) ve '
+          'başvuru işlemleri buradan kontrol edilir.',
+      'https://www.resmigazete.gov.tr/eskiler/2025/02/20250222-2.htm'),
+  Mevzuat(
+      'Hayvancılık Desteklemeleri Uygulama Tebliği (2024/23)',
+      'RG 17.08.2024 / 32635',
+      'Buzağı, besilik erkek sığır ve diğer hayvancılık desteklerinin şartları ve başvuru dönemleri (2024–2026 Cumhurbaşkanı '
+          'Kararı uygulaması).',
+      'https://www.resmigazete.gov.tr/eskiler/2024/08/20240817-11.htm'),
+  Mevzuat(
+      'Hayvancılık Desteklemeleri Uygulama Tebliği değişikliği (2026/29)',
+      'RG 24.11.2026 / 33440',
+      '2024/23 sayılı tebliğde 2026 desteklerine ilişkin değişiklikler. 2026 başvurularında bu değişiklik birlikte okunmalıdır.',
+      'https://www.resmigazete.gov.tr/eskiler/2026/11/20261124-4.htm'),
+  Mevzuat(
+      'Ulusal Süt Konseyi Kuruluş, Çalışma Usul ve Esasları Hakkında Yönetmelik',
+      'RG 08.06.2013 / 28671',
+      'Ulusal Süt Konseyinin görev ve yetkileri. Konseyin açıkladığı çiğ süt tavsiye fiyatı, süt satış fiyatının '
+          'değerlendirilmesinde referans alınır.',
+      'https://www.resmigazete.gov.tr/eskiler/2013/06/20130608-2.htm'),
+  Mevzuat(
+      'Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu (5996)',
+      'RG 13.06.2010 / 27610',
+      'Hayvan sağlığı, hayvan kayıt ve hareketleri, gıda ve yem güvenliği için temel kanun; resmi kontrol ve idari yaptırımlar '
+          'bu kanuna dayanır.',
+      'https://www.resmigazete.gov.tr/eskiler/2010/06/20100613-12.htm'),
+  Mevzuat(
+      'Hayvansal Gıdalar İçin Özel Hijyen Kuralları Yönetmeliği',
+      'RG 27.12.2011 / 28155',
+      'Hayvansal gıda üreten işletmelerin uyması gereken özel hijyen kuralları ve otokontroller; çiğ sütün üretimi ve '
+          'muhafazasına ilişkin hijyen şartları bu yönetmelikte yer alır.',
+      'https://resmigazete.gov.tr/eskiler/2011/12/20111227-10.htm'),
+  Mevzuat(
+      'Sözleşmeli Üretimin Usul ve Esasları Hakkında Yönetmelik',
+      'RG 15.09.2023 / 32310',
+      'Tarımsal üretim sözleşmelerinin (ör. besi, karkas et) yazılı yapılması, Bakanlığın tip sözleşmelerine uygunluğu ve '
+          'il/ilçe müdürlüğüne kaydı.',
+      'https://www.resmigazete.gov.tr/eskiler/2023/09/20230915-19.htm'),
 ];
