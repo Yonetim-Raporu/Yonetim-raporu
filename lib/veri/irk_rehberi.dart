@@ -114,6 +114,10 @@ const yasTayini = <(String, String)>[
   ('2 yaş', 'Kalıcı ön kesiciler tamamen büyümüş.'),
   ('2,5 yaş', 'Geçici birinci orta kesiciler düşmek üzere veya düşmüş.'),
   ('3 yaş', 'Kalıcı birinci orta kesiciler tamamen büyümüş.'),
+  ('3,5 yaş', 'Geçici ikinci orta kesiciler düşmek üzere veya düşmüş.'),
+  ('4 yaş', 'Kalıcı ikinci orta kesiciler tamamen büyümüş.'),
+  ('4,5 yaş', 'Geçici son kesiciler düşmek üzere veya düşmüş.'),
+  ('5 yaş', 'Kalıcı son kesiciler tamamen büyümüş.'),
   ('Sınır', 'Dişlerle yaş tayini 6 yaşa kadar güvenilirdir; 6 yaştan sonra güvenilirliği düşer.'),
 ];
 
