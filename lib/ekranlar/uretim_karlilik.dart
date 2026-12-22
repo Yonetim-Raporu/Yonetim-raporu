@@ -187,6 +187,23 @@ class _GenelToplam extends StatelessWidget {
           for (final e in u.ekGelirler) _Satir('+ ${_basHarf(e.$1)}', _tl(e.$2)),
           _Satir('Planlanan toplam kazanç', _tl(g.planNet + u.ekGelirToplami), renk: Renk.yesil, kalin: true),
         ],
+        if (u.oncekiPlan != null)
+          _Satir('Önceki plan (ÜRÜN BAZINDA) net kazanç', _tl(u.oncekiPlan!.net)),
+        if (u.satilan.isNotEmpty || u.hayvancilikta.isNotEmpty) ...[
+          const Divider(),
+          for (final (b, l) in [('Satılan ürünler', u.satilan), ('Hayvancılıkta kullanılan ürünler', u.hayvancilikta)])
+            if (l.isNotEmpty) ...[
+              Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 2),
+                      child: Text(b, style: const TextStyle(fontWeight: FontWeight.w700)))),
+              for (final x in l)
+                _Satir('${x.ad}${x.tonaj > 0 ? ' · ${_ton(x.tonaj)}' : ''}', _tl(x.net),
+                    renk: x.net >= 0 ? Renk.yesil : Renk.kirmizi),
+              _Satir('Toplam net', _tl(l.fold(0.0, (a, x) => a + x.net)), kalin: true),
+            ],
+        ],
         const Divider(),
         _Satir('Teslim edilen (net)', g.teslimatVar ? _ton(g.net) : '—'),
         _Satir('Şu ana kadarki satış geliri', g.teslimatVar ? _tl(g.gelir) : '—', kalin: true),

@@ -60,4 +60,32 @@ void main() {
     final k = u.ciftlikler.first.urunler.first;
     expect([k.satis, k.stokDegeri, k.urunDegeri, k.netKazanc], [1800, 200, 2000, 1500]);
   });
+
+  test('ÜRÜN BAZINDA2 (sunucu satırları), önceki plan ve ÖZET YENİ okunur', () {
+    final u = TarimsalUretim.json({
+      'dosya': 'Deneme › ÜRÜN BAZINDA2',
+      'urunBasligi': '2030 YILI ÇİFTLİKLER TARIMSAL ÜRETİMİ',
+      'satirlar': [
+        ['İŞLETME', 'ÜRÜN', 'AÇIKLAMA', 'DEKAR', 'DEKARA VERİM', 'TOPLAM VERİM', 'SATIŞ FİYATI', 'SATIŞ', 'DEKAR MALİYETİ',
+          'KG MALİYETİ', 'TOPLAM MALİYET', 'NET KAZANÇ', '', 'STOK DEĞERİ'],
+        ['ŞEKERSÜT', 'ŞEKER PANCARI', 'A + C kotası', 700, 8000, 5600000, 3.6, 20160000, 20000, 2.5, 14000000, 6160000, '', ''],
+        ['ASLIM ', 'YONCA', '', 100, 1500, 150000, 11.5, 1725000, 10000, 6.7, 1000000, 725000, '', ''],
+        ['', 'ARPA BALYASI', 100000],
+        ['', 'TOPLAM KAZANÇ', 6985000],
+      ],
+      'oncekiPlan': {'satis': 1, 'maliyet': 1, 'net': 7000000},
+      'ozet': {
+        'satilan': [['ŞEKERPANCARI', 700, 5600000, 3.6, 20160000, 14000000, 6160000]],
+        'hayvancilik': [['YONCA', 100, 150000, 11.5, 1725000, 6.69, 1000000, 725000]],
+      },
+    });
+    expect(u.ciftlikler.map((c) => c.ciftlik), ['Şekersüt', 'Aslım']);
+    expect(u.urunler.first.ad, 'Şeker Pancarı');
+    expect(u.ekGelirler.single.$2, 100000);
+    expect(u.excelToplamKazanc, 6985000);
+    expect(u.oncekiPlan!.net, 7000000);
+    expect(u.satilan.single.net, 6160000);
+    expect(u.hayvancilikta.single.ad, 'Yonca');
+    expect(u.hayvancilikta.single.maliyet, 1000000);
+  });
 }

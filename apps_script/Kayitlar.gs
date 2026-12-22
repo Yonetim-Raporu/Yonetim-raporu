@@ -245,20 +245,89 @@ var CKS_KLASOR_ID = '1ghie0n4Hr8-_ANfo-v-9M0m8qNTr2zkD';
 // Ekim planı ve resmî parsel kaynakları (salt okunur; yalnızca alan/ürün/ada-parsel okunur).
 var EKIM_PLANI_ID = '1uNlVzsbJOh8n9-8g_0NwBsSioPapVGeBRWlp5niY00c';
 var TARIM_FAALIYET_ID = '1jeeLe8VF06l_a_JdcS1eF8n8yDGsgEPlIcjO4Y5T7u8';
+var TF_PARSEL_KAPALI_ = true;
 
-/** Tarımsal Faaliyet dosyası › "ÇİFTLİK BAZINDA" sayfası (A:M) ve "ÜRÜN BAZINDA" başlığı.
- * Kişi bilgisi içermez; 30 dakika önbellekte tutulur. */
+/** Tarımsal Faaliyet dosyası (22.12.2026 kararı): yalnızca ÜRÜN BAZINDA2 (esas), ÜRÜN BAZINDA (önceki plan,
+ * karşılaştırma) ve ÖZET YENİ (satılan / hayvancılıkta kullanılan ürünler) okunur; diğer sayfalar kullanılmaz.
+ * ÜRÜN BAZINDA2'nin ürün blokları uygulamanın çiftlik × ürün satır düzenine (A:N) çevrilir; pancar A ve C kotası
+ * çiftlik bazında toplanır. Kişi bilgisi içermez; 30 dakika önbellekte tutulur. */
 function tarimsalUretimOku_() {
-  return onbellekli_('tarimsalUretim_v1', 1800, function () {
+  return onbellekli_('tarimsalUretim_v2', 1800, function () {
     var ss = SpreadsheetApp.openById(TARIM_FAALIYET_ID);
-    var sh = ss.getSheetByName('ÇİFTLİK BAZINDA');
+    var sh = ss.getSheetByName('ÜRÜN BAZINDA2');
     if (!sh || sh.getLastRow() < 3) return null;
-    var v = sh.getRange(1, 1, sh.getLastRow(), 13).getValues().map(function (r) {
-      return r.map(function (x) { return x instanceof Date ? '' : x; });
+    var v = sh.getRange(1, 1, sh.getLastRow(), Math.min(sh.getLastColumn(), 14)).getValues();
+    var baslik = String(v[0][0] || '');
+    function n(x) { var y = sayi_(x); return y === '' ? 0 : y; }
+    function m(x) { return String(x === null || x === undefined ? '' : x).trim(); }
+    var urun = '', bitti = false, urunBazli = false, sira = [], tablo = {}, ek = [], toplamKazanc = null;
+    v.forEach(function (r) {
+      var a = m(r[0]), b = m(r[1]), au = a.toLocaleUpperCase('tr');
+      if (au === 'ÜRÜN BAZLI') { urunBazli = true; return; }
+      if (urunBazli) {
+        if (!a) return;
+        if (/^TOPLAM/.test(au)) { toplamKazanc = n(r[4]); urunBazli = false; return; }
+        if (/BALYASI|POSASI|KOTA TAMAMLAMA|NAKLİYE|TEŞVİK|DESTEK/.test(au) && n(r[4]) !== 0) ek.push(['', a, n(r[4])]);
+        return;
+      }
+      if (bitti || !a) return;
+      if (/^TOPLAM/.test(au)) { if (/DEKAR/.test(b.toLocaleUpperCase('tr'))) bitti = true; return; }
+      if (/DEKAR/.test(b.toLocaleUpperCase('tr'))) {
+        urun = /PANCAR/.test(au) ? 'ŞEKER PANCARI' : /4.LÜ|TRİTİKALE/.test(au) ? "TRİTİKALE (4'LÜ KARIŞIM)" : /ARPA/.test(au) ? 'ARPA'
+          : a.split('\n')[0];
+        return;
+      }
+      if (!urun || n(r[1]) <= 0) return;
+      var k = a + '|' + urun;
+      if (!tablo[k]) { tablo[k] = { c: a, u: urun, dekar: 0, verim: 0, satis: 0, maliyet: 0, kota: 0 }; sira.push(k); }
+      var t = tablo[k];
+      t.dekar += n(r[1]); t.verim += n(r[5]); t.satis += n(r[7]); t.maliyet += n(r[10]); t.kota++;
     });
-    var ub = ss.getSheetByName('ÜRÜN BAZINDA');
-    return { dosya: ss.getName(), urunBasligi: ub ? String(ub.getRange(1, 1).getValue()) : '', satirlar: v };
+    var satirlar = [['İŞLETME', 'ÜRÜN', 'AÇIKLAMA', 'DEKAR', 'DEKARA VERİM', 'TOPLAM VERİM', 'SATIŞ FİYATI', 'SATIŞ',
+      'DEKAR MALİYETİ', 'KG MALİYETİ', 'TOPLAM MALİYET', 'NET KAZANÇ', '', 'STOK DEĞERİ']];
+    sira.forEach(function (k) {
+      var t = tablo[k];
+      satirlar.push([t.c, t.u, t.kota > 1 ? 'A + C kotası' : '', t.dekar, t.dekar ? t.verim / t.dekar : 0, t.verim,
+        t.verim ? t.satis / t.verim : 0, t.satis, t.dekar ? t.maliyet / t.dekar : 0, t.verim ? t.maliyet / t.verim : 0,
+        t.maliyet, t.satis - t.maliyet, '', '']);
+    });
+    ek.forEach(function (e) { satirlar.push(e); });
+    if (toplamKazanc !== null) satirlar.push(['', 'TOPLAM KAZANÇ', toplamKazanc]);
+    return { dosya: ss.getName() + ' › ÜRÜN BAZINDA2', urunBasligi: baslik, satirlar: satirlar,
+      oncekiPlan: tfOncekiPlan_(ss), ozet: tfOzetYeni_(ss) };
   });
+}
+
+/** ÜRÜN BAZINDA (önceki plan): ÜRÜN BAZLI tablosunun TOPLAM satırı → {satis, maliyet, net}. */
+function tfOncekiPlan_(ss) {
+  var sh = ss.getSheetByName('ÜRÜN BAZINDA');
+  if (!sh || sh.getLastRow() < 3) return null;
+  var v = sh.getRange(1, 1, sh.getLastRow(), 5).getValues(), ic = false, son = null;
+  v.forEach(function (r) {
+    var a = String(r[0] || '').trim().toLocaleUpperCase('tr');
+    if (a === 'ÜRÜN BAZLI') ic = true;
+    else if (ic && /^TOPLAM/.test(a)) { son = { satis: sayi_(r[2]), maliyet: sayi_(r[3]), net: sayi_(r[4]) }; ic = false; }
+  });
+  return son;
+}
+
+/** ÖZET YENİ: satılan ürünler (G:M) ve hayvancılıkta kullanılan ürünler (O:V), TOPLAM satırına kadar. */
+function tfOzetYeni_(ss) {
+  var sh = ss.getSheetByName('ÖZET YENİ');
+  if (!sh || sh.getLastRow() < 4) return null;
+  var v = sh.getRange(1, 1, sh.getLastRow(), 22).getValues();
+  function blok(bas, son) {
+    var l = [], dur = false;
+    for (var i = 3; i < v.length && !dur; i++) {
+      var r = v[i].slice(bas, son), a = String(r[0] || '').trim();
+      if (!a) continue;
+      if (/^TOPLAM/i.test(a)) { dur = true; continue; }
+      l.push([a].concat(r.slice(1).map(function (x) { var y = sayi_(x); return y === '' ? null : y; })));
+    }
+    return l;
+  }
+  // Satılan: Ürün, Alan, Tonaj, Fiyat, Satış, Maliyet, Net · Hayvancılıkta: Ürün, Alan, Tonaj, Piyasa fiyatı, Değer, Kg maliyeti, Maliyet, Net
+  return { satilan: blok(6, 13), hayvancilik: blok(14, 22) };
 }
 
 // ---------------------------------------------------------------------------
@@ -581,6 +650,8 @@ function ekimPlaniOku_() {
 
 /** Tarımsal Faaliyet › PARSEL: [Çiftlik, İlçe, Köy, Ada, Parsel, Alan (da), Ürün]. */
 function resmiParsellerOku_() {
+  // 22.12.2026 kararı: Tarımsal Faaliyet dosyasında yalnızca ÜRÜN BAZINDA2, ÜRÜN BAZINDA ve ÖZET YENİ okunur; PARSEL kapalı.
+  if (TF_PARSEL_KAPALI_) return [];
   return onbellekli_('resmiParsel', 3600, function () {
     var sh = SpreadsheetApp.openById(TARIM_FAALIYET_ID).getSheetByName('PARSEL');
     if (!sh) return [];
