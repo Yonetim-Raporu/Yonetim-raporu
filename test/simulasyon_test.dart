@@ -30,7 +30,7 @@ void main() {
     expect(g, closeTo(4000 * 30.4 * 50 + 900000, 0.01));
     expect(d, 5818960);
     expect(n, closeTo(1161040, 0.01)); // ESK_Bilgi senaryosu: 4.000 baş/gün
-    expect(t.basabas, closeTo(3236.8, 0.1));
+    expect(t.basabas, closeTo(3236.16, 0.01));
     expect(EskTaban.olustur(const EskBirimler()), isNull);
   });
 }

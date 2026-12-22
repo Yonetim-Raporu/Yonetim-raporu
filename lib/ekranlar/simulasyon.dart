@@ -168,7 +168,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
         },
       );
 
-  /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl'ın gerçekleşen birim değerleriyle).
+  /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl sözleşmesi ve sabit gideriyle).
   Widget _bosCiftlik() {
     final t = EskTaban.olustur(EskBirimler.oku(widget.veri.eskBilgi));
     if (t == null) {
