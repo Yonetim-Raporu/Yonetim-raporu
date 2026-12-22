@@ -84,13 +84,11 @@ class AsistanEkran extends StatelessWidget {
                   final n = PanelDegisiklikServisi.ben.gorulmemis + eskiKaynak;
                   return n > 0 ? '$n' : null;
                 }),
+          MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
+              rozet: () => maliUyari > 0 ? '$maliUyari' : null),
           MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
           if (sahip) MenuIkonu('Sistem Yönetimi', Icons.tune_outlined, const Color(0xFF185FA5), () => ac(const _SistemYonetimi())),
-        ]),
-        GrupKarti(baslik: 'Mali', ikon: Icons.account_balance_outlined, palet: GrupPaleti.amber, ogeler: [
-          MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
-              rozet: () => maliUyari > 0 ? '$maliUyari' : null),
         ]),
         GrupKarti(baslik: 'Ziraat', ikon: Icons.grass_outlined, palet: GrupPaleti.cimen, ogeler: [
           MenuIkonu('Ürün Takibi', Icons.insights_outlined, const Color(0xFF3B6D11), () => ac(UretimKarlilikEkran(veri: veri))),
@@ -105,9 +103,7 @@ class AsistanEkran extends StatelessWidget {
                 return veri.vetPanelAcik && n > 0 ? '$n' : null;
               }),
           MenuIkonu('Yem ve Rasyon', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(_YemRasyon(veri: veri))),
-          MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(const BesiKesimEkran())),
-          MenuIkonu('Irk Rehberi', Icons.menu_book_outlined, const Color(0xFF5F5E5A), () => ac(const IrkRehberiEkran())),
-          MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => ac(EskEkran(veri: veri))),
+          MenuIkonu('Besi ve ESK', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(_BesiEsk(veri: veri))),
         ]),
         GrupKarti(baslik: 'Ortak', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
           MenuIkonu('Makine ve Bakım', Icons.agriculture, const Color(0xFF5F5E5A), () => ac(_MakineBakim(veri: veri))),
@@ -336,6 +332,24 @@ class _SuruSagligi extends StatelessWidget {
                 final n = veri.vetBildirimleri.where((b) => b.yeni).length;
                 return veri.vetPanelAcik && n > 0 ? '$n' : null;
               }),
+        ],
+      );
+}
+
+/// Besi ve ESK (22.12.2026 menü birleştirmesi): besi ve kesim, ESK bakım hizmeti ve ırk rehberi.
+class _BesiEsk extends StatelessWidget {
+  const _BesiEsk({required this.veri});
+  final RaporVerisi veri;
+
+  @override
+  Widget build(BuildContext context) => _AltMenu(
+        baslik: 'Besi ve ESK',
+        ikon: Icons.scale_outlined,
+        aciklama: 'Besi ve kesim sonuçları, ESK bakım hizmeti (Taşağıl) ve ESK Bilgi Bankası özetleri.',
+        ogeler: [
+          MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => _git(context, const BesiKesimEkran())),
+          MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => _git(context, EskEkran(veri: veri))),
+          MenuIkonu('Irk Rehberi', Icons.menu_book_outlined, const Color(0xFF5F5E5A), () => _git(context, const IrkRehberiEkran())),
         ],
       );
 }

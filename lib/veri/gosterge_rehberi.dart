@@ -8,7 +8,7 @@ enum RehberEkran { kokpitGostergeler, kokpitStrateji, veriMutabakat }
 
 const rehberEkranAdi = {
   RehberEkran.kokpitGostergeler: 'Yönetim Kokpiti › Göstergeler',
-  RehberEkran.kokpitStrateji: 'Yönetim Kokpiti › Strateji ve Hedefler',
+  RehberEkran.kokpitStrateji: 'Yönetim Kokpiti › Strateji',
   RehberEkran.veriMutabakat: 'Veri Kontrol Merkezi › Mutabakat ve Kapanış',
 };
 
