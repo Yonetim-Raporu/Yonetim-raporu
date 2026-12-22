@@ -16,6 +16,7 @@ import '../servis/birlesik_panel_servisi.dart';
 import '../servis/bildirim_servisi.dart';
 import 'stok_suru.dart';
 import 'hastalik.dart';
+import 'irk_rehberi.dart';
 import 'gelisim.dart';
 import 'gosterge_rehberi.dart';
 import 'kokpit.dart';
@@ -105,6 +106,7 @@ class AsistanEkran extends StatelessWidget {
               }),
           MenuIkonu('Yem ve Rasyon', Icons.grass_outlined, const Color(0xFF3B6D11), () => ac(_YemRasyon(veri: veri))),
           MenuIkonu('Besi ve Kesim', Icons.scale_outlined, const Color(0xFF993C1D), () => ac(const BesiKesimEkran())),
+          MenuIkonu('Irk Rehberi', Icons.menu_book_outlined, const Color(0xFF5F5E5A), () => ac(const IrkRehberiEkran())),
           MenuIkonu('ESK', Icons.agriculture_outlined, const Color(0xFF993556), () => ac(EskEkran(veri: veri))),
         ]),
         GrupKarti(baslik: 'Ortak', ikon: Icons.handyman_outlined, palet: GrupPaleti.gri, ogeler: [
