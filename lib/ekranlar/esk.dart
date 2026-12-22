@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../bicim.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
+import '../veri/esk_kaynak.dart' show eskAyAdi;
 import '../veri/esk_rapor.dart';
 import '../veri/model.dart';
 import 'kaynak_kapsami.dart';
@@ -284,7 +285,8 @@ class _MenuSatiri extends StatelessWidget {
       );
 }
 
-/// Başabaş ve son ayın durumu.
+/// Başabaş ve güncel durum: devam eden ay (günlük rapordan), altında son
+/// kapanan ay. Devam eden ayın verisi yoksa yalnızca son kapanan ay.
 class _DurumKarti extends StatelessWidget {
   const _DurumKarti({required this.veri});
   final RaporVerisi veri;
@@ -294,8 +296,11 @@ class _DurumKarti extends StatelessWidget {
     final min = eskBasabas(veri.eskBilgi);
     final aylar = veri.eskAylik.where((a) => a.ortBas != null).toList();
     final son = aylar.isEmpty ? null : aylar.last;
-    if (min == null && son == null) return const SizedBox.shrink();
-    final altta = son != null && min != null && (son.ortBas ?? 0) < min;
+    final devam = eskDevamEdenAy(veri);
+    final ort = devam?.ortBas ?? son?.ortBas;
+    if (min == null && ort == null) return const SizedBox.shrink();
+    final altta = ort != null && min != null && ort < min;
+    final sonuc = altta ? 'zarar' : 'kâr';
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -305,10 +310,15 @@ class _DurumKarti extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (son != null) ...[
-            Text('Güncel durum · ${son.ay}',
+          if (ort != null) ...[
+            Text(
+                devam == null
+                    ? 'Son kapanan ay · ${son!.ay}'
+                    : 'Güncel durum · ${eskAyAdi(devam.sonGun.year, devam.sonGun.month)} '
+                        '(1–${devam.sonGun.day}, devam ediyor)'
+                        '${devam.gun < devam.sonGun.day ? ' · ${devam.gun} günlük veri' : ''}',
                 style: const TextStyle(fontSize: 13, color: Renk.soluk)),
-            Text('Ortalama ${sayi(son.ortBas)} baş / gün',
+            Text('Ortalama ${sayi(ort)} baş / gün',
                 style:
                     const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
           ],
@@ -316,11 +326,16 @@ class _DurumKarti extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Başabaş ${sayi(min)} baş. '
-              '${son == null ? '' : altta ? 'Başabaşın ${sayi(min - (son.ortBas ?? 0))} baş altında: ay zarar yazar.' : 'Başabaşın üstünde: ay kâr yazar.'}',
+              '${ort == null ? '' : 'Başabaşın ${altta ? '${sayi(min - ort)} baş altında' : 'üstünde'}: ${devam == null ? 'ay $sonuc yazar.' : 'ortalama böyle sürerse ay $sonuc yazar.'}'}',
               style: TextStyle(
                   fontWeight: FontWeight.w700,
                   color: altta ? Renk.kirmizi : Renk.yesil),
             ),
+          ],
+          if (devam != null && son != null) ...[
+            const SizedBox(height: 4),
+            Text('Son kapanan ay: ${son.ay} · ort. ${sayi(son.ortBas)} baş',
+                style: const TextStyle(fontSize: 13, color: Renk.soluk)),
           ],
         ],
       ),
