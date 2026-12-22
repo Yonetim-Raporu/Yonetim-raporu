@@ -134,12 +134,11 @@ def sut_litre(ws):
             ayno = AYLAR_UST.index(tr_ust(ay)) + 1 if tr_ust(ay) in AYLAR_UST else None
             if ayno is None:
                 continue
-            for j, yil in enumerate((2024, 2025, 2026)):
-                v = deger(r[kolon + 1 + j])
-                if isinstance(v, float):
-                    satis = deger(r[kolon + 4]) if yil == 2026 else None
-                    out.append(dict(ciftlik=ciftlik, yil=yil, ay=ayno, maliyet=v,
-                                    satis=satis if isinstance(satis, float) else None))
+            # Yalnızca dosyanın kendi yılı; 2024 ve 2025 sütunları alınmaz (22.12.2026 kararı)
+            v, satis = deger(r[kolon + 3]), deger(r[kolon + 4])
+            if isinstance(v, float):
+                out.append(dict(ciftlik=ciftlik, yil=2026, ay=ayno, maliyet=v,
+                                satis=satis if isinstance(satis, float) else None))
     # Tablonun dışında kalan başıboş hücreler
     disari = []
     for i, r in enumerate(satirlar, 1):

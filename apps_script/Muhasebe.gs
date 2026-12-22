@@ -720,16 +720,14 @@ function maliyetTakipUretCekirdek_(oku, yil) {
     ekilis.push({ ciftlik: cf, urun: URUN[urun] || urun, dekar: mtSayiMi_(dek) ? dek : null, aylik: aylik, toplam: Math.round(top * 100) / 100 });
   }
   var yazili = t[6] ? mtDeger_(t[6][19]) : null;
-  // 3) Süt litre maliyeti
+  // 3) Süt litre maliyeti: yalnızca dosyanın kendi yılı (22.12.2026 kararı; sayfadaki önceki iki yılın sütunları alınmaz)
   var su = oku('SÜT MALİYETİ') || [], sut = [], disari = [];
   [['Şekersüt', 0], ['Pan-Gev', 7]].forEach(function (x) {
     su.slice(5, 17).forEach(function (row) {
       var ay = MT_AYLAR_UST_.indexOf(mtUst_(row[x[1]]).trim()) + 1;
       if (!ay) return;
-      [yil - 2, yil - 1, yil].forEach(function (sy, jj) {
-        var v = mtDeger_(row[x[1] + 1 + jj]);
-        if (mtSayiMi_(v)) { var sa = sy === yil ? mtDeger_(row[x[1] + 4]) : null; sut.push({ ciftlik: x[0], yil: sy, ay: ay, maliyet: v, satis: mtSayiMi_(sa) ? sa : null }); }
-      });
+      var v = mtDeger_(row[x[1] + 3]), sa = mtDeger_(row[x[1] + 4]);
+      if (mtSayiMi_(v)) sut.push({ ciftlik: x[0], yil: yil, ay: ay, maliyet: v, satis: mtSayiMi_(sa) ? sa : null });
     });
   });
   su.forEach(function (row, i) { row.forEach(function (v, jj) { if (jj >= 13 && v !== null && v !== '') disari.push(sutunHarf_(jj + 1) + (i + 1)); }); });
@@ -815,7 +813,7 @@ function maliyetTakipUret_() {
 
 /** Maliyet Takip dosyası değiştiyse yeniden üretir (veri toplanırken ve günlük çalışmada çağrılır). */
 // Okuma kodu değişince (ör. 17.12.2026 başlıktan ay okuma) dosya değişmemiş olsa da JSON yeniden üretilir.
-var MT_KOD_SURUMU_ = 2;
+var MT_KOD_SURUMU_ = 3;
 function maliyetTakipGuncelle_() {
   var pr = PropertiesService.getScriptProperties();
   var imza = DriveApp.getFileById(MALIYET_TAKIP_ID_).getLastUpdated().getTime() + ':k' + MT_KOD_SURUMU_;
