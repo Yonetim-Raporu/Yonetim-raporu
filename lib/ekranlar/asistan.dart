@@ -22,7 +22,6 @@ import 'kokpit.dart';
 import 'veri_kontrol.dart';
 import 'gunce.dart';
 import 'kaynak_merkezi.dart';
-import 'kilit.dart';
 import 'mali.dart';
 import 'ortak_kaynaklar.dart';
 import 'paylasim.dart';
@@ -74,7 +73,7 @@ class AsistanEkran extends StatelessWidget {
               () => ac(KokpitEkran(veri: veri, sahip: sahip))),
           if (sahip)
             MenuIkonu('Yönetici Gelişimi', Icons.explore_outlined, const Color(0xFF534AB7),
-                () => ac(KilitKapisi(baslik: 'Yönetici Gelişimi', child: GelisimEkran(veri: veri)))),
+                () => ac(GelisimEkran(veri: veri))),
           if (sahip)
             MenuIkonu('Bildirimler', Icons.notifications_none, const Color(0xFF185FA5), () => ac(BildirimlerEkran(veri: veri)),
                 rozet: () => BildirimServisi.ben.okunmamis > 0 ? '${BildirimServisi.ben.okunmamis}' : null),
@@ -119,7 +118,7 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Geçmiş Yıllar', Icons.history_edu_outlined, const Color(0xFF2C7469), () => ac(GecmisEkran(veri: veri))),
           MenuIkonu('Toplantı Notları', Icons.groups_outlined, const Color(0xFF534AB7), () => ac(const ToplantiEkran())),
           MenuIkonu('Günlük', Icons.menu_book_outlined, const Color(0xFF854F0B),
-              () => ac(const KilitKapisi(baslik: 'Günlük', child: GunceEkran()))),
+              () => ac(const GunceEkran())),
         ]),
       ],
     );

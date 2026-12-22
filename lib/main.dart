@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ekranlar/ana.dart';
 import 'servis/kritik_arsivi.dart';
@@ -53,6 +54,8 @@ Future<void> _baslat() async {
       await KritikArsivi.guncelle(v);
     };
     unawaited(arkaPlanKur());
+    // PIN kilidi kaldırıldı (22.12.2026): telefonda kayıtlı PIN silinir.
+    unawaited(SharedPreferences.getInstance().then((p) => p.remove('ozel_pin')));
     final onceki = VeriDeposu.ben.veri;
     if (onceki != null && onceki.paylasim == null) unawaited(BildirimServisi.ben.kontrolEt(onceki));
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
