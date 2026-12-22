@@ -1,5 +1,6 @@
 import 'ciftlik_rapor.dart';
 import 'esk_rapor.dart' show EskBirimler;
+import 'maliyet_takip.dart';
 import 'model.dart';
 
 /// "Ne olur?" simülasyonunun başlangıç noktası: muhasebenin kapanmış dönemi (Ocak–son ay) ve şube raporları.
@@ -157,42 +158,84 @@ const _ayGun = 30.4;
   return (gelir, t.sabitGider, gelir - t.sabitGider);
 }
 
-/// Kendi besimiz (Şekersüt düzeni): kesim değerlendirmesindeki erkek besi net kazancı ve kesilen baş (Geçmiş Yıllar).
-class BesiDonemi {
-  const BesiDonemi(this.donem, this.net, this.bas, {this.maliyet});
+/// Aslım'a kendi besimiz konursa: Aslım'ın sabit gideri (işçilik, amortisman, diğer) hayvan olsa da olmasa da oluşur;
+/// her hayvan satıştan yalnızca kendi alış bedelini ve yemini düşer, kalanı sabit gideri karşılar.
+/// Kaynak: ÇİFTLİKLER : MALİYET TAKİP (Aslım, tam aylar) ve Geçmiş Yıllar'daki Aslım kesim değerlendirmesi.
+class AslimBesiTaban {
+  const AslimBesiTaban({required this.donem, required this.sabitAylik, required this.yemAylikBas, this.karkasFiyati});
   final String donem;
-  final double net, bas;
 
-  /// Kesilen hayvanların toplam maliyeti (hayvan, yem, bakım; kesim değerlendirmesi notundan).
-  final double? maliyet;
-  double get basBasi => net / bas;
-  double? get maliyetBasi => maliyet == null ? null : maliyet! / bas;
-}
+  /// Aylık sabit gider (işçilik + amortisman + diğer), tam ayların ortalaması.
+  final double sabitAylik;
 
-/// Aslım'a konan [bas] hayvanın bir besi dönemindeki sonucu ve Aslım giderinin ne kadarını karşıladığı.
-({double maliyet, double net, double? karsilananAy, double? basBasiGider}) kendiBesiSonucu(
-    BesiDonemi d, double bas, double? aslimAylikGider) {
-  final net = bas * d.basBasi;
-  return (
-    maliyet: bas * (d.maliyetBasi ?? 0),
-    net: net,
-    karsilananAy: aslimAylikGider == null || aslimAylikGider <= 0 ? null : net / aslimAylikGider,
-    basBasiGider: aslimAylikGider == null || bas <= 0 ? null : aslimAylikGider * 12 / bas,
-  );
-}
+  /// Hayvan başına aylık yem gideri (dönem yem toplamı ÷ hayvan-ay).
+  final double yemAylikBas;
 
-/// [ciftlik] için "Erkek besi net kazanç" kayıtları (yeniden eskiye). Kesilen baş not alanından okunur.
-List<BesiDonemi> besiDonemleri(List<GecmisVeri> gecmis, {String ciftlik = 'Şekersüt'}) {
-  final l = <(int, BesiDonemi)>[];
-  for (final g in gecmis) {
-    if (g.alan != ciftlik || g.konu != 'Kesim' || g.gosterge != 'Erkek besi net kazanç' || g.sayi == null) continue;
-    final m = RegExp(r'^\s*([\d.]+)\s*baş').firstMatch(g.not);
-    final bas = m == null ? null : double.tryParse(m.group(1)!.replaceAll('.', ''));
-    if (bas == null || bas <= 0) continue;
-    final mm = RegExp(r'maliyet\s+([\d.]+)').firstMatch(g.not);
-    final maliyet = mm == null ? null : double.tryParse(mm.group(1)!.replaceAll('.', ''));
-    l.add((g.yilNo, BesiDonemi(g.ay.isEmpty ? g.yil : '${g.yil} ${g.ay}', g.sayi!, bas, maliyet: maliyet)));
+  /// Son Aslım kesim değerlendirmesinden karkas satış fiyatı (₺/kg); bulunamazsa null.
+  final double? karkasFiyati;
+
+  static AslimBesiTaban? olustur(MaliyetTakip? mt, List<GecmisVeri> gecmis, {int yil = 2026}) {
+    if (mt == null) return null;
+    final l = [for (final h in mt.hayvanAylar('Aslım', yil)) if ((h.toplam ?? 0) > 0) h];
+    if (l.isEmpty) return null;
+    double t(double? Function(MtHayvan) f) => l.fold(0.0, (s, h) => s + (f(h) ?? 0));
+    final hayvanAy = t((h) => h.hayvan);
+    if (hayvanAy <= 0) return null;
+    return AslimBesiTaban(
+      donem: '$yil ${_ayAdi(l.first.ay)}–${_ayAdi(l.last.ay)}',
+      sabitAylik: (t((h) => h.iscilik) + t((h) => h.amortisman) + t((h) => h.diger)) / l.length,
+      yemAylikBas: t((h) => h.yem) / hayvanAy,
+      karkasFiyati: aslimKarkasFiyati(gecmis),
+    );
   }
-  l.sort((a, b) => b.$1.compareTo(a.$1));
-  return [for (final x in l) x.$2];
+}
+
+String _ayAdi(int a) => const ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'][a - 1];
+
+/// En yeni Aslım "Erkek besi net kazanç" kaydından karkas satış fiyatı: satış ÷ (baş × ortalama karkas).
+double? aslimKarkasFiyati(List<GecmisVeri> gecmis) {
+  double? sayiOku(String? x) => x == null ? null : double.tryParse(x.replaceAll('.', '').replaceAll(',', '.'));
+  (int, double)? en;
+  for (final g in gecmis) {
+    if (g.alan != 'Aslım' || g.konu != 'Kesim' || g.gosterge != 'Erkek besi net kazanç') continue;
+    final bas = sayiOku(RegExp(r'^\s*([\d.]+)\s*baş').firstMatch(g.not)?.group(1));
+    final karkas = RegExp(r'ort\. karkas\s+([\d]+)[.,](\d+)\s*kg').firstMatch(g.not);
+    final satis = sayiOku(RegExp(r'satış\s+([\d.]+)').firstMatch(g.not)?.group(1));
+    if (bas == null || karkas == null || satis == null || bas <= 0) continue;
+    final kg = double.parse('${karkas.group(1)}.${karkas.group(2)}');
+    if (kg <= 0) continue;
+    if (en == null || g.yilNo > en.$1) en = (g.yilNo, satis / (bas * kg));
+  }
+  return en?.$2;
+}
+
+/// Aslım'ın son besi grubunun gerçekleşen değerleri (varsayılan; ekranda değiştirilebilir).
+/// SAP geçmiş envanter (Aslım, Temmuz 2026): 18.12.2025 girişli 282 baş, ortalama giriş 390 kg, ortalama 271 gün;
+/// kesim değerlendirmesi (aslimnormal toplamı): ortalama kesim canlı ağırlığı 635 kg, randıman %59,3.
+const aslimGunlukArtis = 0.9, aslimKesimCanliKg = 635.0, aslimRandiman = 0.593;
+
+/// [bas] hayvan, [girisKg] canlı ağırlıkta [alisFiyati] ₺/kg'dan alınıp [kesimKg]'a kadar beslenirse.
+({double gun, double alis, double yem, double satis, double katkiBas, double katki, double sabitDonem, double? basabasAlis})
+    aslimBesiSonucu(AslimBesiTaban t,
+        {required double bas,
+        required double girisKg,
+        required double alisFiyati,
+        required double karkasFiyati,
+        double gunlukArtis = aslimGunlukArtis,
+        double kesimKg = aslimKesimCanliKg,
+        double randiman = aslimRandiman}) {
+  final gun = gunlukArtis <= 0 || kesimKg <= girisKg ? 0.0 : (kesimKg - girisKg) / gunlukArtis;
+  final ay = gun / _ayGun;
+  final alis = girisKg * alisFiyati, yem = t.yemAylikBas * ay, satis = kesimKg * randiman * karkasFiyati;
+  final katkiBas = satis - alis - yem;
+  return (
+    gun: gun,
+    alis: alis,
+    yem: yem,
+    satis: satis,
+    katkiBas: katkiBas,
+    katki: bas * katkiBas,
+    sabitDonem: t.sabitAylik * ay,
+    basabasAlis: girisKg <= 0 ? null : (satis - yem) / girisKg,
+  );
 }

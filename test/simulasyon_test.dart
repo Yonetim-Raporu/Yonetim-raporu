@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/veri/esk_rapor.dart';
+import 'package:yonetim_raporu/veri/maliyet_takip.dart';
 import 'package:yonetim_raporu/veri/model.dart';
 import 'package:yonetim_raporu/veri/simulasyon.dart';
 
@@ -35,28 +36,47 @@ void main() {
     expect(EskTaban.olustur(const EskBirimler()), isNull);
   });
 
-  test('kendi besimiz: Şekersüt kesim değerlendirmesi, yeniden eskiye', () {
-    final l = besiDonemleri(const [
-      GecmisVeri(yil: '2025', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 6732621,
-          not: '441 baş (365 normal. 76 zorunlu). ort. karkas 349.95 kg.'),
-      GecmisVeri(yil: '2026', ay: 'Ocak–Ekim', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: -799996,
-          not: '374 baş (40 zorunlu).'),
-      GecmisVeri(yil: '2025', alan: 'Aslım', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 1, not: '1 baş'),
-    ]);
-    expect(l.map((d) => d.donem), ['2026 Ocak–Ekim', '2025']);
-    expect(l.last.basBasi, closeTo(15266.7, 0.1));
-    expect(l.first.basBasi, closeTo(-2139.0, 0.1));
-  });
+  test('Aslım kendi besi: sabit gider, yem ve karkas fiyatı Maliyet Takip ve kesim değerlendirmesinden', () {
+    final mt = MaliyetTakip(
+        kaynak: '',
+        hayvan: const [
+          MtHayvan('Aslım', 2026, 1, 1000000, 1500000, 1500000, 1000000, 5000000, 300),
+          MtHayvan('Aslım', 2026, 2, 2000000, 2500000, 1500000, 1000000, 7000000, 100),
+          MtHayvan('Aslım', 2026, 3, null, null, null, null, 0, 50), // tutarı olmayan ay hariç
+          MtHayvan('Şekersüt', 2026, 1, 9, 9, 9, 9, 36, 9),
+        ],
+        ortak: const [],
+        ekilis: const [],
+        sut: const [],
+        karkas: const [],
+        canli: const [],
+        yem: const [],
+        yemGenel: const {},
+        refHatalari: const [],
+        ozetRef: 0,
+        toplamPangevKopya: 0,
+        tasagilKopya: false,
+        sutTabloDisi: const [],
+        yemToplamsiz: const []);
+    final a = AslimBesiTaban.olustur(mt, const [
+      GecmisVeri(yil: '2025', alan: 'Aslım', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 1,
+          not: '1299 baş. ort. karkas 375.62 kg. maliyet 180.289.980 TL.'),
+      GecmisVeri(yil: '2026', ay: 'Ocak–Ekim', alan: 'Aslım', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: -22884409,
+          not: '366 baş (15 zorunlu). ort. karkas 372.07 kg. maliyet 100.815.107 / satış 77.930.698 TL.'),
+    ])!;
+    expect(a.donem, '2026 Ocak–Şubat');
+    expect(a.sabitAylik, 4500000); // (4 mn + 5 mn) / 2 ay
+    expect(a.yemAylikBas, 7500); // 3 mn yem / 400 hayvan-ay
+    expect(a.karkasFiyati, closeTo(77930698 / (366 * 372.07), 1e-6));
+    expect(AslimBesiTaban.olustur(null, const []), isNull);
 
-  test('kendi besimiz: 400 baş, maliyet ve Aslım giderine katkı', () {
-    final d = besiDonemleri(const [
-      GecmisVeri(yil: '2025', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 6732621,
-          not: '441 baş (365 normal. 76 zorunlu). ort. karkas 349.95 kg. maliyet 53.257.888 TL. baş başı net 15.267 TL'),
-    ]).single;
-    expect(d.maliyetBasi, closeTo(120766.2, 0.1));
-    final s = kendiBesiSonucu(d, 400, 1000000);
-    expect(s.net, closeTo(400 * 6732621 / 441, 0.01));
-    expect(s.karsilananAy, closeTo(s.net / 1000000, 1e-9));
-    expect(s.basBasiGider, 30000);
+    final s = aslimBesiSonucu(a, bas: 300, girisKg: 300, alisFiyati: 500, karkasFiyati: 572, gunlukArtis: 0.9);
+    expect(s.gun, closeTo(335 / 0.9, 1e-9));
+    expect(s.alis, 150000);
+    expect(s.yem, closeTo(7500 * s.gun / 30.4, 1e-6));
+    expect(s.satis, closeTo(635 * 0.593 * 572, 1e-6));
+    expect(s.katki, closeTo(300 * (s.satis - 150000 - s.yem), 1e-6));
+    expect(s.sabitDonem, closeTo(4500000 * s.gun / 30.4, 1e-6));
+    expect(s.basabasAlis, closeTo((s.satis - s.yem) / 300, 1e-9));
   });
 }
