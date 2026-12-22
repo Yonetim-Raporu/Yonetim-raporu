@@ -1,4 +1,5 @@
-// Tarımsal Faaliyet dosyası › "ÇİFTLİK BAZINDA" sayfasından üretim ve kârlılık:
+// Tarımsal Faaliyet dosyası › "ÜRÜN BAZINDA2" sayfasından (22.12.2026 kararı; sunucu çiftlik × ürün satırına çevirir)
+// üretim ve kârlılık; ÜRÜN BAZINDA önceki plan olarak, ÖZET YENİ satılan / hayvancılıkta kullanılan ayrımı için okunur:
 // ekim alanı, dekara verim, toplam verim, satış tutarı, toplam maliyet, net kazanç.
 // Ürün bazında değerler çiftlik satırlarının toplamıdır (dekara verim: toplam verim / alan).
 // Kişi bilgisi içermez.
@@ -68,7 +69,17 @@ class TarimsalUretim {
     this.ciftlikler = const [],
     this.ekGelirler = const [],
     this.excelToplamKazanc,
+    this.oncekiPlan,
+    this.satilan = const [],
+    this.hayvancilikta = const [],
   });
+
+  /// ÜRÜN BAZINDA (önceki plan) genel toplamı: satış, maliyet, net.
+  final ({double satis, double maliyet, double net})? oncekiPlan;
+
+  /// ÖZET YENİ: satılan ürünler (ürün, tonaj, satış, maliyet, net) ve hayvancılıkta kullanılan ürünler
+  /// (ürün, tonaj, piyasa değeri, maliyet, net).
+  final List<OzetUrun> satilan, hayvancilikta;
 
   final String dosya, yilBasligi;
   final List<CiftlikUretimi> ciftlikler;
@@ -181,12 +192,37 @@ class TarimsalUretim {
           ));
     }
     final yil = RegExp(r'(20\d\d)').firstMatch('${v['urunBasligi'] ?? ''}')?[1] ?? '';
+    final op = v['oncekiPlan'];
+    final oz = v['ozet'];
+    List<OzetUrun> ozetOku(Object? l, {required bool hayvan}) => [
+          for (final r in l is List ? l : const [])
+            if (r is List && r.isNotEmpty)
+              OzetUrun(
+                ad: urunAdi('${r[0]}'),
+                tonaj: n(r, 2),
+                deger: n(r, 4),
+                maliyet: n(r, hayvan ? 6 : 5),
+                net: n(r, hayvan ? 7 : 6),
+              ),
+        ];
     return TarimsalUretim(
       dosya: '${v['dosya'] ?? ''}',
       yilBasligi: yil,
       ciftlikler: ciftlikler.values.toList(),
       ekGelirler: ek,
       excelToplamKazanc: toplamKazanc,
+      oncekiPlan: op is Map
+          ? (satis: sayiOku(op['satis']) ?? 0, maliyet: sayiOku(op['maliyet']) ?? 0, net: sayiOku(op['net']) ?? 0)
+          : null,
+      satilan: oz is Map ? ozetOku(oz['satilan'], hayvan: false) : const [],
+      hayvancilikta: oz is Map ? ozetOku(oz['hayvancilik'], hayvan: true) : const [],
     );
   }
+}
+
+/// ÖZET YENİ satırı: satılan ürünlerde değer = satış tutarı; hayvancılıkta kullanılanlarda piyasa fiyatıyla değer.
+class OzetUrun {
+  const OzetUrun({required this.ad, this.tonaj = 0, this.deger = 0, this.maliyet = 0, this.net = 0});
+  final String ad;
+  final double tonaj, deger, maliyet, net;
 }

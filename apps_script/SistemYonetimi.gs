@@ -20,7 +20,7 @@ var KA_KAYNAKLAR_ = [
     not: '2027 ve sonraki yılların dosyaları ("TARIM YÖNETİM DOSYASI <yıl>") adından otomatik bulunur.' },
   { anahtar: 'ekimPlani', ad: '2026-2027 Ekim Planı', bolum: 'Ziraat', tur: 'tablo', degisken: ['EKIM_PLANI_ID'] },
   { anahtar: 'tarimFaaliyet', ad: 'Tarımsal Faaliyet', bolum: 'Ziraat', tur: 'tablo', degisken: ['TARIM_FAALIYET_ID'],
-    yapi: ['PARSEL', 'ÇİFTLİK BAZINDA'] },
+    yapi: ['ÜRÜN BAZINDA2', 'ÜRÜN BAZINDA', 'ÖZET YENİ'] },
   { anahtar: 'patatesFire', ad: 'Patates fire listesi', bolum: 'Ziraat', tur: 'tablo', degisken: ['PATATES_FIRE_ID'], yapi: ['LİSTE'] },
   { anahtar: 'formTablo', ad: 'Günlük Tarım Bildirimleri (form yanıtları)', bolum: 'Ziraat', tur: 'tablo', degisken: ['FORM_TABLO_ID'] },
   { anahtar: 'canliHayvan', ad: 'Canlı Hayvan Güncel Özet Raporu (yedek dosya)', bolum: 'Hayvancılık', tur: 'tablo',
