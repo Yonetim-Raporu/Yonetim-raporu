@@ -126,9 +126,10 @@ class AsistanEkran extends StatelessWidget {
   }
 }
 
-/// Yıllar (açılış) ekranının en üstünde: kaynak tablolardaki yeni günleri rapora çeker
-/// (Eşitle), ardından rapor ve özel bölümleri (danışmanlık, toplantı…)
-/// yeniden okur. Son güncelleme saatini gösterir.
+/// Yıllar (açılış) ekranının en üstünde. Açılışta ve uygulama öne geldiğinde sunucunun saatlik hazırladığı veriyi
+/// kendiliğinden alır (birkaç saniye). Dokunma da hızlı yeniler. Kaynak dosyaların o anda yeniden okunması (uzun
+/// sürer) yalnızca "Kaynakları şimdi eşitle" ile yapılır; sunucu bunu saatte bir kendisi yapar.
+/// Android'de uygulama kapalıyken de veri yaklaşık saatte bir yenilenir (servis/arka_plan.dart).
 class AnlikGuncelle extends StatefulWidget {
   const AnlikGuncelle({super.key});
 
@@ -136,10 +137,50 @@ class AnlikGuncelle extends StatefulWidget {
   State<AnlikGuncelle> createState() => _AnlikGuncelleState();
 }
 
-class _AnlikGuncelleState extends State<AnlikGuncelle> {
+class _AnlikGuncelleState extends State<AnlikGuncelle> with WidgetsBindingObserver {
   bool _calisiyor = false;
 
-  Future<void> _guncelle() async {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _kendiliginden());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _kendiliginden();
+  }
+
+  /// Veri 5 dakikadan eskiyse hazır veriyi sessizce alır.
+  void _kendiliginden() {
+    final d = VeriDeposu.ben;
+    if (d.yukleniyor || d.esitleniyor) return;
+    final son = d.sonAlinma;
+    if (son == null || DateTime.now().difference(son).inMinutes >= 5) d.yenile();
+  }
+
+  /// Hızlı yenileme: sunucunun hazırladığı son veri ve özel bölümler.
+  Future<void> _yenile() async {
+    final d = VeriDeposu.ben;
+    setState(() => _calisiyor = true);
+    await d.yenile();
+    try {
+      await d.ozelGetir();
+    } catch (_) {/* özel bölümler okunamazsa rapor yine güncel */}
+    if (!mounted) return;
+    setState(() => _calisiyor = false);
+    bildir(context, d.hata ?? 'Güncel veri alındı (${zamanBicim(d.veriSaati ?? DateTime.now())}).');
+  }
+
+  /// Kaynak dosyaları o anda yeniden okur (birkaç dakika sürebilir).
+  Future<void> _esitle() async {
     final d = VeriDeposu.ben;
     setState(() => _calisiyor = true);
     String mesaj;
@@ -147,9 +188,8 @@ class _AnlikGuncelleState extends State<AnlikGuncelle> {
       mesaj = await d.esitle();
       try {
         await d.ozelGetir();
-      } catch (_) {/* özel bölümler okunamazsa rapor yine güncel */}
+      } catch (_) {}
     } catch (e) {
-      // Eşitleme yapılamazsa en azından tablodaki son hali al.
       await d.yenile(canli: true);
       mesaj = d.hata ?? 'Tablodaki son veri alındı (eşitleme yapılamadı: $e).';
     }
@@ -165,64 +205,56 @@ class _AnlikGuncelleState extends State<AnlikGuncelle> {
       listenable: d,
       builder: (context, _) {
         final mesgul = _calisiyor || d.yukleniyor || d.esitleniyor;
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: mesgul ? null : _guncelle,
-          child: Container(
+        return Container(
           margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-          decoration: BoxDecoration(
-            color: Renk.anaAcik,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(children: [
-            const Icon(Icons.cloud_sync_outlined, color: Renk.anaKoyu),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Anlık güncelleme',
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu)),
-                Text(
-                    mesgul
-                        ? 'Yeni veriler çekiliyor…'
-                        : d.hata != null
-                            ? 'Güncellenemedi: ${d.hata} · tekrar denemek için dokun'
-                            : d.veriSaati == null
-                                ? 'Henüz güncellenmedi'
-                                : 'Veri: ${zamanBicim(d.veriSaati!)} · yenilemek için dokun',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: !mesgul && d.hata != null ? Renk.kirmizi : Renk.soluk)),
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 4),
+          decoration: BoxDecoration(color: Renk.anaAcik, borderRadius: BorderRadius.circular(18)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            InkWell(
+              onTap: mesgul ? null : _yenile,
+              child: Row(children: [
+                const Icon(Icons.cloud_sync_outlined, color: Renk.anaKoyu),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Güncel veri',
+                        overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: Renk.anaKoyu)),
+                    Text(
+                        d.esitleniyor
+                            ? 'Kaynak dosyalar okunuyor… (birkaç dakika sürebilir)'
+                            : mesgul
+                                ? 'Veri alınıyor…'
+                                : d.hata != null
+                                    ? 'Güncellenemedi: ${d.hata} · tekrar denemek için dokun'
+                                    : d.veriSaati == null
+                                        ? 'Henüz alınmadı'
+                                        : 'Veri: ${zamanBicim(d.veriSaati!)} · sunucu saatte bir hazırlar',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: !mesgul && d.hata != null ? Renk.kirmizi : Renk.soluk)),
+                  ]),
+                ),
+                mesgul
+                    ? const Padding(
+                        padding: EdgeInsets.all(10),
+                        child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)))
+                    : IconButton.filled(tooltip: 'Yenile', onPressed: _yenile, icon: const Icon(Icons.sync)),
               ]),
             ),
-            mesgul
-                ? const Padding(
-                    padding: EdgeInsets.all(10),
-                    child: SizedBox(
-                        width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4)),
-                  )
-                : IconButton.filled(
-                    tooltip: 'Şimdi güncelle',
-                    onPressed: _guncelle,
-                    icon: const Icon(Icons.sync),
-                  ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: mesgul ? null : _esitle,
+                icon: const Icon(Icons.manage_history_outlined, size: 18),
+                label: const Text('Kaynakları şimdi eşitle (uzun sürer)', style: TextStyle(fontSize: 12.5)),
+              ),
+            ),
           ]),
-        ),
         );
       },
     );
   }
 }
-
-
-
-
-
-
-
-
-
 
 /// Hayvancılık alt menüsü: başlık ve menü simgeleri (16.12.2026 menü birleştirmesi).
 class _AltMenu extends StatelessWidget {
