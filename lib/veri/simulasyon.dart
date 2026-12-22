@@ -1,4 +1,5 @@
 import 'ciftlik_rapor.dart';
+import 'esk_rapor.dart' show EskBirimler;
 import 'model.dart';
 
 /// "Ne olur?" simülasyonunun başlangıç noktası: muhasebenin kapanmış dönemi (Ocak–son ay) ve şube raporları.
@@ -132,35 +133,48 @@ SimSonuc simule(SimTaban t, {double fiyatFarki = 0, double? antibiyotikHedef, do
   return SimSonuc(kalemler, t.net + kalemler.fold(0.0, (s, k) => s + k.$2));
 }
 
-/// Boş çiftlik senaryosu (Aslım, ESK bakım modeli): Taşağıl'da gerçekleşen ESK aylarının birim değerleri.
-/// Tahmini ve devam eden aylar dışarıda bırakılır. Kira (tesise özgü sabit tutar) birim değere katılmaz.
+/// Boş çiftlik senaryosu (Aslım, ESK bakım modeli – Taşağıl'daki sözleşme yapısı). Taşağıl'ın ESK_Bilgi değerleri esas
+/// alınır: güncel bakım ücreti (TL/baş/gün), aylık kira ve aylık sabit işletme gideri. Giderin büyük kısmı (işçilik,
+/// amortisman) hayvan sayısıyla değişmediği için sabit kabul edilir; Taşağıl başabaş hesabıyla aynı yöntem.
 class EskTaban {
-  const EskTaban({required this.ayAdedi, required this.hayvanGun, required this.bakim, required this.gider});
-  final int ayAdedi;
-  final double hayvanGun, bakim, gider;
+  const EskTaban({required this.bakimUcreti, required this.kira, required this.sabitGider});
+  final double bakimUcreti, kira, sabitGider;
 
-  /// TL / baş / gün.
-  double get bakimBasGun => bakim / hayvanGun;
-  double get giderBasGun => gider / hayvanGun;
-
-  static EskTaban? olustur(List<EskAy> aylar) {
-    final k = [
-      for (final a in aylar)
-        if ((a.hayvanGun ?? 0) > 0 && (a.bakim ?? 0) > 0 && a.gider != null && !a.tahmini && !a.devamEdiyor) a
-    ];
-    if (k.isEmpty) return null;
-    return EskTaban(
-      ayAdedi: k.length,
-      hayvanGun: k.fold(0.0, (t, a) => t + a.hayvanGun!),
-      bakim: k.fold(0.0, (t, a) => t + a.bakim!),
-      gider: k.fold(0.0, (t, a) => t + a.gider!),
-    );
+  static EskTaban? olustur(EskBirimler b) {
+    if (b.bakimUcreti == null || b.aylikGider == null) return null;
+    return EskTaban(bakimUcreti: b.bakimUcreti!, kira: b.aylikKira ?? 0, sabitGider: b.aylikGider!);
   }
+
+  /// Ayın sıfır sonuç verdiği ortalama baş (ay 30,4 gün).
+  double get basabas => (sabitGider - kira) / (bakimUcreti * _ayGun);
 }
 
-/// Aylık (365/12 gün) gelir, gider ve net katkı.
+const _ayGun = 30.4;
+
+/// Aylık (30,4 gün) gelir (bakım + kira), sabit gider ve net sonuç.
 (double gelir, double gider, double net) bosCiftlikAylik(EskTaban t, double bas) {
-  const gun = 365 / 12;
-  final gelir = bas * gun * t.bakimBasGun, gider = bas * gun * t.giderBasGun;
-  return (gelir, gider, gelir - gider);
+  final gelir = bas * _ayGun * t.bakimUcreti + t.kira;
+  return (gelir, t.sabitGider, gelir - t.sabitGider);
+}
+
+/// Kendi besimiz (Şekersüt düzeni): kesim değerlendirmesindeki erkek besi net kazancı ve kesilen baş (Geçmiş Yıllar).
+class BesiDonemi {
+  const BesiDonemi(this.donem, this.net, this.bas);
+  final String donem;
+  final double net, bas;
+  double get basBasi => net / bas;
+}
+
+/// [ciftlik] için "Erkek besi net kazanç" kayıtları (yeniden eskiye). Kesilen baş not alanından okunur.
+List<BesiDonemi> besiDonemleri(List<GecmisVeri> gecmis, {String ciftlik = 'Şekersüt'}) {
+  final l = <(int, BesiDonemi)>[];
+  for (final g in gecmis) {
+    if (g.alan != ciftlik || g.konu != 'Kesim' || g.gosterge != 'Erkek besi net kazanç' || g.sayi == null) continue;
+    final m = RegExp(r'^\s*([\d.]+)\s*baş').firstMatch(g.not);
+    final bas = m == null ? null : double.tryParse(m.group(1)!.replaceAll('.', ''));
+    if (bas == null || bas <= 0) continue;
+    l.add((g.yilNo, BesiDonemi(g.ay.isEmpty ? g.yil : '${g.yil} ${g.ay}', g.sayi!, bas)));
+  }
+  l.sort((a, b) => b.$1.compareTo(a.$1));
+  return [for (final x in l) x.$2];
 }

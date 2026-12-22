@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yonetim_raporu/veri/esk_rapor.dart';
 import 'package:yonetim_raporu/veri/model.dart';
 import 'package:yonetim_raporu/veri/simulasyon.dart';
 
@@ -24,18 +25,26 @@ void main() {
     expect(k['Süt verimi']!.round(), (1 * 500 * 304 * 0.97 * 26).round());
   });
 
-  test('boş çiftlik: Taşağıl birim değerleri, tahmini ay hariç', () {
-    final t = EskTaban.olustur(const [
-      EskAy(ay: 'Ocak 2030', hayvanGun: 1000, bakim: 100000, gider: 60000),
-      EskAy(ay: 'Şubat 2030', hayvanGun: 1000, bakim: 100000, gider: 40000),
-      EskAy(ay: 'Mart 2030', hayvanGun: 1000, bakim: 999999, gider: 0, durum: 'tahmini'),
-    ])!;
-    expect(t.ayAdedi, 2);
-    expect(t.bakimBasGun, 100);
-    expect(t.giderBasGun, 50);
-    final (g, d, n) = bosCiftlikAylik(t, 120);
-    expect(g, closeTo(120 * 365 / 12 * 100, 0.01));
-    expect(n, closeTo(g - d, 0.01));
-    expect(EskTaban.olustur(const []), isNull);
+  test('boş çiftlik: Taşağıl sözleşmesi, sabit gider; başabaş', () {
+    final t = EskTaban.olustur(const EskBirimler(bakimUcreti: 50, aylikKira: 900000, aylikGider: 5818960))!;
+    final (g, d, n) = bosCiftlikAylik(t, 4000);
+    expect(g, closeTo(4000 * 30.4 * 50 + 900000, 0.01));
+    expect(d, 5818960);
+    expect(n, closeTo(1161040, 0.01)); // ESK_Bilgi senaryosu: 4.000 baş/gün
+    expect(t.basabas, closeTo(3236.16, 0.01));
+    expect(EskTaban.olustur(const EskBirimler()), isNull);
+  });
+
+  test('kendi besimiz: Şekersüt kesim değerlendirmesi, yeniden eskiye', () {
+    final l = besiDonemleri(const [
+      GecmisVeri(yil: '2025', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 6732621,
+          not: '441 baş (365 normal. 76 zorunlu). ort. karkas 349.95 kg.'),
+      GecmisVeri(yil: '2026', ay: 'Ocak–Ekim', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: -799996,
+          not: '374 baş (40 zorunlu).'),
+      GecmisVeri(yil: '2025', alan: 'Aslım', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 1, not: '1 baş'),
+    ]);
+    expect(l.map((d) => d.donem), ['2026 Ocak–Ekim', '2025']);
+    expect(l.last.basBasi, closeTo(15266.7, 0.1));
+    expect(l.first.basBasi, closeTo(-2139.0, 0.1));
   });
 }

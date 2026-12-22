@@ -4,6 +4,7 @@ import '../bicim.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
+import '../veri/esk_rapor.dart' show EskBirimler;
 import '../veri/mali_ozet.dart';
 import '../veri/model.dart';
 import '../veri/simulasyon.dart';
@@ -24,7 +25,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
   late final Future<SimTaban?> _f = _yukle();
   double _fiyat = 0, _yem = 0, _verim = 0;
   double? _antibiyotik;
-  double _bas = 4000;
+  double _bas = 4000, _kesim = 2000;
 
   Future<SimTaban?> _yukle() async {
     final r = await CiftlikRaporu.yukle(tum: true);
@@ -143,6 +144,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
               ]),
             ),
             _bosCiftlik(),
+            _kendiBesi(),
             const SizedBox(height: 8),
             const Text(
                 'Varsayımlar: fiyat tüm satılan süte uygulanır; antibiyotikli süt azalınca aynı süt satışa gider; verim değişimi yem '
@@ -167,13 +169,13 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
         },
       );
 
-  /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl'ın gerçekleşen birim değerleriyle).
+  /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl sözleşmesi ve sabit gideriyle).
   Widget _bosCiftlik() {
-    final t = EskTaban.olustur(widget.veri.eskAylik);
+    final t = EskTaban.olustur(EskBirimler.oku(widget.veri.eskBilgi));
     if (t == null) {
       return const Panel(
           baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
-          child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK aylık verisi henüz alınmadı.'));
+          child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK bilgileri (bakım ücreti, sabit gider) henüz alınmadı.'));
     }
     final (gelir, gider, net) = bosCiftlikAylik(t, _bas);
     Widget satir(String a, String d, {Color? renk}) => Padding(
@@ -189,14 +191,48 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
         const Text('Kullanılabilir kapasite 4.000 baş; bakılabilir kapasite 9.500 başa kadar.',
             style: TextStyle(fontSize: 12, color: Renk.soluk)),
         const SizedBox(height: 6),
-        satir('Bakım geliri (aylık)', _mn0(gelir)),
-        satir('Gider (aylık)', _mn0(-gider)),
-        satir('Net katkı (aylık)', _mn(net), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
-        satir('Net katkı (yıllık)', _mn(net * 12), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Bakım geliri + kira (aylık)', _mn0(gelir)),
+        satir('Sabit işletme gideri (aylık)', _mn0(-gider)),
+        satir('Net sonuç (aylık)', _mn(net), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Net sonuç (yıllık)', _mn(net * 12), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Başabaş', '${sayi(t.basabas)} baş/gün'),
         const SizedBox(height: 4),
         Text(
-            'Taşağıl ESK gerçekleşen ${t.ayAdedi} ay: bakım ${sayi(t.bakimBasGun, ondalik: 2)} ₺/baş/gün, gider '
-            '${sayi(t.giderBasGun, ondalik: 2)} ₺/baş/gün. Kira, ahır onarımı, ek personel ve yatırım giderleri dahil değildir.',
+            'Taşağıl ESK sözleşmesi esas: bakım ${sayi(t.bakimUcreti)} ₺/baş/gün, kira ${_mn0(t.kira)}/ay, sabit işletme gideri '
+            '${_mn0(t.sabitGider)}/ay (işçilik ve amortisman ağırlıklı, hayvan sayısıyla değişmez). Aslım\'ın kendi gideri farklı '
+            'olabilir; ahır onarımı ve yatırım giderleri dahil değildir.',
+            style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
+      ]),
+    );
+  }
+
+  /// Kendi besimiz: Aslım'da Şekersüt düzeniyle besi; Şekersüt kesim değerlendirmesinin baş başı net kazancıyla.
+  Widget _kendiBesi() {
+    final l = besiDonemleri(widget.veri.gecmis);
+    const baslik = 'Boş çiftlik – Aslım (kendi besimiz, Şekersüt düzeni)';
+    if (l.isEmpty) {
+      return const Panel(baslik: baslik, child: BilgiKutusu(uyari: true, yazi: 'Şekersüt kesim değerlendirmesi kaydı bulunamadı.'));
+    }
+    return Panel(
+      baslik: baslik,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _surgu('Yıllık kesim', '${sayi(_kesim)} baş', _kesim, 0, 10000, 100, (x) => _kesim = x),
+        const SizedBox(height: 4),
+        for (final d in l)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Expanded(
+                  child: Text('${d.donem} esasına göre (${sayi(d.basBasi)} ₺/baş)', style: const TextStyle(fontSize: 14))),
+              Text('${_mn(_kesim * d.basBasi)} /yıl',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: d.basBasi < 0 ? Renk.kirmizi : Renk.yesil)),
+            ]),
+          ),
+        const SizedBox(height: 4),
+        Text(
+            'Şekersüt erkek besi kesim değerlendirmesi: ${[for (final d in l) '${d.donem} ${sayi(d.bas)} baş, net ${_mn0(d.net)}'].join('; ')}. '
+            'Baş başı net kazanç kesim değerlendirmesindeki maliyete (hayvan, yem, bakım) göredir; Aslım\'ın ahır onarımı ve '
+            'yatırım giderleri dahil değildir.',
             style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
       ]),
     );
