@@ -1027,7 +1027,8 @@ class EskAy {
 }
 
 /// 'ESK_Bilgi' sayfasının bir satırı: Bölüm, Başlık, Değer, Açıklama.
-/// Bölüm: Özet, Fiyat, Başabaş, Senaryo, Alım, Fatura, Öneri, Eksik.
+/// Bölüm: Özet, Fiyat, Başabaş, Senaryo, Baş maliyeti, Besi karşılaştırma,
+/// Alım, Fatura, Öneri, Eksik.
 /// Bilgi Bankası'ndaki tek bir geçmiş kayıt (yıl × çiftlik × gösterge).
 class GecmisVeri {
   const GecmisVeri({

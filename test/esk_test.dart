@@ -34,6 +34,8 @@ final _eskJson = <String, dynamic>{
     ['Fiyat', 'Bakım besleme ücreti', '50 TL/baş/gün', 'Ekim faturası'],
     ['Öneri', '1. Asgari hacim maddesi', '3.600 baş/gün', 'Al ya da öde'],
     ['Geçmiş', 'Taşağıl doluluk 2018 → 2023', '5.899 → 0 baş', ''],
+    ['Baş maliyeti', 'Örnek yem kalemi', '1 TL', ''],
+    ['Besi karşılaştırma', 'Örnek çiftlik', '2 TL/baş/gün', ''],
     ['Eksik', 'ESK sözleşmesi', 'Satın alma birimi', 'Süre, fiyat'],
   ],
 };
@@ -82,6 +84,13 @@ void main() {
     await t.tap(find.text('Haftalık rapor'));
     await t.pumpAndSettle();
     expect(find.textContaining('ESK günlük raporundan'), findsOneWidget);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Baş maliyeti ve besi karşılaştırması'));
+    await t.pumpAndSettle();
+    expect(find.text('Örnek yem kalemi'), findsOneWidget);
+    expect(find.text('2 TL/baş/gün'), findsOneWidget);
     await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
 
