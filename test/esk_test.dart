@@ -59,7 +59,7 @@ void main() {
   });
 
   testWidgets('ESK ekranı: menü, raporlar ve eksik belgeler', (t) async {
-    t.view.physicalSize = const Size(1080, 5400);
+    t.view.physicalSize = const Size(1080, 6400);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
     await t.pumpWidget(
