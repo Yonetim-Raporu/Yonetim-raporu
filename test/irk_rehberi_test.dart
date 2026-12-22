@@ -15,6 +15,13 @@ void main() {
     expect(yasTayini.map((y) => y.$1), containsAll(['3,5 yaş', '4 yaş', '4,5 yaş', '5 yaş']));
   });
 
+  test('mevzuat: her madde açıklamalı ve Resmî Gazete bağlantılı', () {
+    for (final m in mevzuatListesi) {
+      expect(m.aciklama, isNotEmpty);
+      expect(Uri.parse(m.baglanti).host, endsWith('resmigazete.gov.tr'));
+    }
+  });
+
   test('göğüs çevresi tablosu', () {
     expect(gogusCevresiAgirlik(65), (35, 35));
     expect(gogusCevresiAgirlik(105), (104, 104));
