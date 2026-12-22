@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/veri/ciftlik_rapor.dart';
+import 'package:yonetim_raporu/veri/gelir_gider.dart';
 import 'package:yonetim_raporu/veri/sut_kullanim.dart';
 
 void main() {
@@ -37,5 +38,26 @@ void main() {
     expect(sutFiyati(birim, 'Şekersüt', 2026, 12), (21.0, 2026, 10));
     expect(sutFiyati(birim, 'Pan-Gev', 2026, 11), (22.0, 2026, 11));
     expect(sutFiyati(birim, 'Şekersüt', 2026, 8), isNull);
+  });
+
+  test('Özemek: alacak dekontu 28\'inden önceyse önceki aya; normal fiyat Özemek hariç', () {
+    final gg = GelirGider.json({
+      'surum': 3,
+      'gelir': [
+        [2026, 9, 'Şekersüt', 'Çiğ süt', 'Özemek', 'L', 18356, 517639.2 + 28451.8, 0, 30],
+        [2026, 10, 'Şekersüt', 'Çiğ süt', 'Özemek', 'L', 0, -258819.6 - 14225.9, 0, 2],
+        [2026, 10, 'Şekersüt', 'Çiğ süt', 'Özemek', 'L', 24911, 772241, 0, 31],
+        [2026, 9, 'Şekersüt', 'Çiğ süt', 'Grup dışı', 'L', 307636, 9152171, 0, 30],
+        [2026, 1, 'Şekersüt', 'Çiğ süt', 'Özemek', 'L', 11168, 234528 - 117264, 0, 31],
+      ],
+    });
+    final oz = gg.ozemekAylari();
+    expect(oz[('Şekersüt', 2026, 9)]!.$1, 18356);
+    expect(oz[('Şekersüt', 2026, 9)]!.$2, closeTo(273045.5, 0.01)); // fatura + fiyat farkı − alacak dekontunun yarısı
+    expect(oz[('Şekersüt', 2026, 10)], (24911.0, 772241.0)); // dekontu henüz yok
+    expect(oz[('Şekersüt', 2026, 1)]!.$2, 117264);
+    final n = gg.normalSutAylari();
+    expect(n[('Şekersüt', 2026, 9)], (9152171.0, 307636.0));
+    expect(n.containsKey(('Şekersüt', 2026, 10)), isFalse);
   });
 }

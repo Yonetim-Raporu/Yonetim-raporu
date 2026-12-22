@@ -103,6 +103,34 @@ class GelirGider {
     return m;
   }
 
+  /// Antibiyotikli sütün Özemek'e satışı: çiftlik × ay → (litre, net tutar). Net tutar fatura, fiyat farkı ve alacak
+  /// dekontlarının toplamıdır; alacak dekontu ayın 28'inden önce kesilmişse önceki ayın faturasına aittir ve o aya yazılır.
+  Map<(String, int, int), (double, double)> ozemekAylari() {
+    final m = <(String, int, int), (double, double)>{};
+    for (final g in gelir) {
+      if (g.urun != 'Çiğ süt' || g.hesap != 'Özemek') continue;
+      var y = g.yil, a = g.ay;
+      if (g.net < 0 && g.gun > 0 && g.gun < 28) {
+        a--;
+        if (a == 0) (y, a) = (y - 1, 12);
+      }
+      final o = m[(g.ciftlik, y, a)] ?? (0, 0);
+      m[(g.ciftlik, y, a)] = (o.$1 + g.miktar, o.$2 + g.net);
+    }
+    return m;
+  }
+
+  /// Özemek dışındaki çiğ süt satışı: çiftlik × ay → (tutar, litre); normal satış fiyatı için.
+  Map<(String, int, int), (double, double)> normalSutAylari() {
+    final m = <(String, int, int), (double, double)>{};
+    for (final g in gelir) {
+      if (g.urun != 'Çiğ süt' || g.hesap == 'Özemek') continue;
+      final o = m[(g.ciftlik, g.yil, g.ay)] ?? (0, 0);
+      m[(g.ciftlik, g.yil, g.ay)] = (o.$1 + g.net, o.$2 + g.miktar);
+    }
+    return m;
+  }
+
   /// Satırlarda gün bilgisi var mı (günlük / haftalık görünüm için).
   bool get gunVar => gider.any((x) => x.gun > 0) || gelir.any((x) => x.gun > 0);
 

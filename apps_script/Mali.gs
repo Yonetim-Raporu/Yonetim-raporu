@@ -204,7 +204,11 @@ function maliUretCekirdek_(gider, gelir, linkGider, linkGelir, bugun) {
     nl++;
     var net = maliSayi_(rl[cl.net]) || 0;
     if (net < 0) { iade[0]++; iade[1] += net; }
-    var kl = [tl.getFullYear(), tl.getMonth() + 1, MALI_URETIM_YERI_[maliS_(rl[cl.ia])] || 'Diğer birim', maliGelirUrun_(rl[cl.mlz]), maliHesapG_(rl[cl.musteri]),
+    var urun = maliGelirUrun_(rl[cl.mlz]), hesap = maliHesapG_(rl[cl.musteri]);
+    // Antibiyotikli süt alıcısı (22.12.2026): Satılmayan Süt kontrolü için ayrı hesap. KVKK: yalnızca ticari unvanın
+    // "Özemek" kısmı yazılır; işletme sahibinin adı ve kimlik numarası çıktıya girmez.
+    if (urun === 'Çiğ süt' && maliNrm_(rl[cl.musteri]).indexOf('OZEMEK') >= 0) hesap = 'Özemek';
+    var kl = [tl.getFullYear(), tl.getMonth() + 1, MALI_URETIM_YERI_[maliS_(rl[cl.ia])] || 'Diğer birim', urun, hesap,
       maliUst_(rl[cl.brm]), tl.getDate()];
     var kls = JSON.stringify(kl), w = L[kls] || (L[kls] = { k: kl, v: [0, 0, 0] });
     // Borç / alacak dekontlarının (ZL2 fiyat farkı, ZG2 alacak belgesi) miktarı teslim edilmiş malı tekrar taşır;
