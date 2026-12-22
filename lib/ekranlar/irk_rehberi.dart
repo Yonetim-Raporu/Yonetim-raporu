@@ -22,16 +22,11 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
     return Scaffold(
       appBar: AppBar(title: const Text('Irk Rehberi')),
       body: ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 24), children: [
-        SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('Irklar')),
-            ButtonSegment(value: 1, label: Text('Besi')),
-            ButtonSegment(value: 2, label: Text('Yaş Tayini')),
-          ],
-          selected: {_bolum},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _bolum = s.first),
-        ),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (n, ad) in const [(0, 'Irklar'), (1, 'Besi'), (2, 'Yaş ve Kilo'), (3, 'ESK Fiyatları'), (4, 'Süt Mevzuatı')])
+            ChoiceChip(label: Text(ad), selected: _bolum == n, onSelected: (_) => setState(() => _bolum = n)),
+        ]),
+        const Divider(height: 18),
         const SizedBox(height: 10),
         if (_bolum < 2)
           Wrap(spacing: 8, children: [
@@ -41,6 +36,7 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
         const SizedBox(height: 8),
         if (_bolum == 0) for (final i in liste) _IrkKarti(irk: i),
         if (_bolum == 1) ...[
+          const BilgiKutusu(yazi: besiPerformansiNotu),
           const BilgiKutusu(yazi: 'Besi alımında kaynakta öne çıkan nitelikler. Sıralama veya puan değildir.'),
           Card(
             child: Column(children: [
@@ -53,6 +49,7 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
             ]),
           ),
         ],
+        if (_bolum == 2) ...[const _GogusCevresi(), const SizedBox(height: 8)],
         if (_bolum == 2)
           Card(
             child: Column(children: [
@@ -62,6 +59,14 @@ class _IrkRehberiEkranState extends State<IrkRehberiEkran> {
                   leading: SizedBox(width: 64, child: Text(y.$1, style: const TextStyle(fontWeight: FontWeight.w700))),
                   title: Text(y.$2),
                 ),
+            ]),
+          ),
+        if (_bolum == 3) const _Fiyatlar(),
+        if (_bolum == 4)
+          Card(
+            child: Column(children: [
+              for (final m in sutMevzuati)
+                ListTile(dense: true, title: Text(m.$1), subtitle: m.$2.isEmpty ? null : Text(m.$2)),
             ]),
           ),
         const SizedBox(height: 8),
@@ -93,4 +98,74 @@ class _IrkKarti extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Göğüs çevresinden canlı ağırlık tahmini (ESK tablosu).
+class _GogusCevresi extends StatefulWidget {
+  const _GogusCevresi();
+  @override
+  State<_GogusCevresi> createState() => _GogusCevresiState();
+}
+
+class _GogusCevresiState extends State<_GogusCevresi> {
+  int? _cm;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _cm == null ? null : gogusCevresiAgirlik(_cm!);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Göğüs çevresinden canlı ağırlık', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          TextField(
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Göğüs çevresi (cm)', isDense: true, border: OutlineInputBorder()),
+            onChanged: (v) => setState(() => _cm = int.tryParse(v.trim())),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _cm == null
+                ? 'Tablo aralığı: 65–232 cm'
+                : s == null
+                    ? 'Tablo dışında (65–232 cm)'
+                    : s.$1 == s.$2
+                        ? 'Tahmini canlı ağırlık: ${s.$1} kg'
+                        : 'Tahmini canlı ağırlık: normal ${s.$1} kg · besili ${s.$2} kg',
+            style: const TextStyle(fontWeight: FontWeight.w600, color: Renk.anaKoyu),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Fiyatlar extends StatelessWidget {
+  const _Fiyatlar();
+
+  @override
+  Widget build(BuildContext context) {
+    final (bas, son) = eskFiyatGecerlilik;
+    final gecti = DateTime.now().isAfter(son);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      BilgiKutusu(
+          uyari: gecti,
+          yazi: gecti
+              ? 'Aralık 2026 listesinin geçerliliği 04.01.2027\'de sona erdi; güncel liste için ESK sitesini kontrol edin.'
+              : 'Aralık 2026 listeleri · geçerlilik ${bas.day.toString().padLeft(2, '0')}.12.2026 – 04.01.2027'),
+      for (final (baslik, satirlar) in eskFiyatlari)
+        Card(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(baslik, style: const TextStyle(fontWeight: FontWeight.w700))),
+            for (final (a, f) in satirlar)
+              ListTile(dense: true, title: Text(a), trailing: Text(f, style: const TextStyle(fontWeight: FontWeight.w700))),
+          ]),
+        ),
+      for (final (t, d) in eskDuyurular)
+        Card(child: ListTile(dense: true, leading: const Icon(Icons.campaign_outlined), title: Text(d), subtitle: Text('ESK duyurusu · $t'))),
+    ]);
+  }
 }
