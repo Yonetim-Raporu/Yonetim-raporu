@@ -159,10 +159,26 @@ const _ayGun = 30.4;
 
 /// Kendi besimiz (Şekersüt düzeni): kesim değerlendirmesindeki erkek besi net kazancı ve kesilen baş (Geçmiş Yıllar).
 class BesiDonemi {
-  const BesiDonemi(this.donem, this.net, this.bas);
+  const BesiDonemi(this.donem, this.net, this.bas, {this.maliyet});
   final String donem;
   final double net, bas;
+
+  /// Kesilen hayvanların toplam maliyeti (hayvan, yem, bakım; kesim değerlendirmesi notundan).
+  final double? maliyet;
   double get basBasi => net / bas;
+  double? get maliyetBasi => maliyet == null ? null : maliyet! / bas;
+}
+
+/// Aslım'a konan [bas] hayvanın bir besi dönemindeki sonucu ve Aslım giderinin ne kadarını karşıladığı.
+({double maliyet, double net, double? karsilananAy, double? basBasiGider}) kendiBesiSonucu(
+    BesiDonemi d, double bas, double? aslimAylikGider) {
+  final net = bas * d.basBasi;
+  return (
+    maliyet: bas * (d.maliyetBasi ?? 0),
+    net: net,
+    karsilananAy: aslimAylikGider == null || aslimAylikGider <= 0 ? null : net / aslimAylikGider,
+    basBasiGider: aslimAylikGider == null || bas <= 0 ? null : aslimAylikGider * 12 / bas,
+  );
 }
 
 /// [ciftlik] için "Erkek besi net kazanç" kayıtları (yeniden eskiye). Kesilen baş not alanından okunur.
@@ -173,7 +189,9 @@ List<BesiDonemi> besiDonemleri(List<GecmisVeri> gecmis, {String ciftlik = 'Şeke
     final m = RegExp(r'^\s*([\d.]+)\s*baş').firstMatch(g.not);
     final bas = m == null ? null : double.tryParse(m.group(1)!.replaceAll('.', ''));
     if (bas == null || bas <= 0) continue;
-    l.add((g.yilNo, BesiDonemi(g.ay.isEmpty ? g.yil : '${g.yil} ${g.ay}', g.sayi!, bas)));
+    final mm = RegExp(r'maliyet\s+([\d.]+)').firstMatch(g.not);
+    final maliyet = mm == null ? null : double.tryParse(mm.group(1)!.replaceAll('.', ''));
+    l.add((g.yilNo, BesiDonemi(g.ay.isEmpty ? g.yil : '${g.yil} ${g.ay}', g.sayi!, bas, maliyet: maliyet)));
   }
   l.sort((a, b) => b.$1.compareTo(a.$1));
   return [for (final x in l) x.$2];

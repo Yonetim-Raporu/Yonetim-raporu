@@ -47,4 +47,16 @@ void main() {
     expect(l.last.basBasi, closeTo(15266.7, 0.1));
     expect(l.first.basBasi, closeTo(-2139.0, 0.1));
   });
+
+  test('kendi besimiz: 400 baş, maliyet ve Aslım giderine katkı', () {
+    final d = besiDonemleri(const [
+      GecmisVeri(yil: '2025', alan: 'Şekersüt', konu: 'Kesim', gosterge: 'Erkek besi net kazanç', sayi: 6732621,
+          not: '441 baş (365 normal. 76 zorunlu). ort. karkas 349.95 kg. maliyet 53.257.888 TL. baş başı net 15.267 TL'),
+    ]).single;
+    expect(d.maliyetBasi, closeTo(120766.2, 0.1));
+    final s = kendiBesiSonucu(d, 400, 1000000);
+    expect(s.net, closeTo(400 * 6732621 / 441, 0.01));
+    expect(s.karsilananAy, closeTo(s.net / 1000000, 1e-9));
+    expect(s.basBasiGider, 30000);
+  });
 }

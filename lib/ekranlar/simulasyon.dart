@@ -22,18 +22,47 @@ class SimulasyonEkran extends StatefulWidget {
 }
 
 class _SimulasyonEkranState extends State<SimulasyonEkran> {
-  late final Future<SimTaban?> _f = _yukle();
+  late final Future<(SimTaban?, double?)> _f = _yukle();
   double _fiyat = 0, _yem = 0, _verim = 0;
   double? _antibiyotik;
-  double _bas = 4000, _kesim = 2000;
+  final _basC = TextEditingController(), _besiC = TextEditingController();
+  int _besiDonem = 0;
 
-  Future<SimTaban?> _yukle() async {
+  @override
+  void dispose() {
+    _basC.dispose();
+    _besiC.dispose();
+    super.dispose();
+  }
+
+  /// Aslım'ın aylık gideri (muhasebe 2026: faaliyet giderleri + amortisman, kapanmış ay ortalaması).
+  double? _aslimAylik;
+
+  Future<(SimTaban?, double?)> _yukle() async {
     final r = await CiftlikRaporu.yukle(tum: true);
     final m = MaliSonucOzeti.olustur(r);
-    if (m.yil == null) return null;
-    return SimTaban.olustur(
+    if (m.yil == null) return (null, null);
+    final t = SimTaban.olustur(
         yil: m.yil!, donem: m.donem, birim: r.birim, net: m.toplamNet, gunluk: widget.veri.gunluk, detay: widget.veri.detay);
+    final g = r.d26('Aslım', 'Faaliyet giderleri') + r.d26('Aslım', 'Amortisman');
+    final ay = t?.ayAdedi ?? 0;
+    return (t, g > 0 && ay > 0 ? g / ay : null);
   }
+
+  static String _tl(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs())} ₺';
+
+  /// Hayvan sayısı girişi (toplantıda elle girilir; sınır yok).
+  Widget _sayiAlani(TextEditingController c, String etiket) => Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 4),
+        child: TextField(
+          controller: c,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: etiket, suffixText: 'baş', isDense: true, border: const OutlineInputBorder()),
+          onChanged: (_) => setState(() {}),
+        ),
+      );
+
+  static double _oku(TextEditingController c) => double.tryParse(c.text.trim().replaceAll('.', '')) ?? 0;
 
   static String _mn(double v) => '${v < 0 ? '−' : '+'}${sayi(v.abs() / 1e6, ondalik: 1)} mn ₺';
   static String _mn0(double v) => '${v < 0 ? '−' : ''}${sayi(v.abs() / 1e6, ondalik: 1)} mn ₺';
@@ -87,7 +116,8 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
         future: _f,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-          final t = snap.data;
+          final t = snap.data?.$1;
+          _aslimAylik = snap.data?.$2;
           if (t == null) {
             return const Padding(
                 padding: EdgeInsets.all(16), child: BilgiKutusu(uyari: true, yazi: 'Muhasebe Çiftlik Raporları verisi henüz alınmadı.'));
@@ -177,7 +207,8 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
           baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
           child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK bilgileri (bakım ücreti, sabit gider) henüz alınmadı.'));
     }
-    final (gelir, gider, net) = bosCiftlikAylik(t, _bas);
+    final bas = _oku(_basC);
+    final (gelir, gider, net) = bosCiftlikAylik(t, bas);
     Widget satir(String a, String d, {Color? renk}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
@@ -187,7 +218,7 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
     return Panel(
       baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _surgu('Hayvan sayısı', '${sayi(_bas)} baş', _bas, 0, 9500, 95, (x) => _bas = x),
+        _sayiAlani(_basC, 'Günlük ortalama hayvan sayısı'),
         const Text('Kullanılabilir kapasite 4.000 baş; bakılabilir kapasite 9.500 başa kadar.',
             style: TextStyle(fontSize: 12, color: Renk.soluk)),
         const SizedBox(height: 6),
@@ -206,33 +237,50 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
     );
   }
 
-  /// Kendi besimiz: Aslım'da Şekersüt düzeniyle besi; Şekersüt kesim değerlendirmesinin baş başı net kazancıyla.
+  /// Kendi besimiz: Aslım'da Şekersüt düzeniyle besi; Şekersüt kesim değerlendirmesinin baş başı maliyet ve net kazancıyla.
   Widget _kendiBesi() {
     final l = besiDonemleri(widget.veri.gecmis);
     const baslik = 'Boş çiftlik – Aslım (kendi besimiz, Şekersüt düzeni)';
     if (l.isEmpty) {
       return const Panel(baslik: baslik, child: BilgiKutusu(uyari: true, yazi: 'Şekersüt kesim değerlendirmesi kaydı bulunamadı.'));
     }
+    final d = l[_besiDonem.clamp(0, l.length - 1)];
+    final bas = _oku(_besiC);
+    final s = kendiBesiSonucu(d, bas, _aslimAylik);
+    Widget satir(String a, String v, {Color? renk}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(child: Text(a, style: const TextStyle(fontSize: 14))),
+          Text(v, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: renk ?? Renk.yazi)),
+        ]));
     return Panel(
       baslik: baslik,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        _surgu('Yıllık kesim', '${sayi(_kesim)} baş', _kesim, 0, 10000, 100, (x) => _kesim = x),
-        const SizedBox(height: 4),
-        for (final d in l)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              Expanded(
-                  child: Text('${d.donem} esasına göre (${sayi(d.basBasi)} ₺/baş)', style: const TextStyle(fontSize: 14))),
-              Text('${_mn(_kesim * d.basBasi)} /yıl',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: d.basBasi < 0 ? Renk.kirmizi : Renk.yesil)),
-            ]),
-          ),
+        _sayiAlani(_besiC, 'Alınacak hayvan sayısı'),
+        Wrap(spacing: 6, children: [
+          for (final (i, x) in l.indexed)
+            ChoiceChip(label: Text('${x.donem} esası'), selected: i == _besiDonem, onSelected: (_) => setState(() => _besiDonem = i)),
+        ]),
+        const SizedBox(height: 6),
+        if (bas <= 0)
+          const Text('Hayvan sayısını girin.', style: TextStyle(color: Renk.soluk))
+        else ...[
+          if (d.maliyetBasi != null) satir('Toplam maliyet (${_tl(d.maliyetBasi!)}/baş)', _tl(s.maliyet)),
+          satir('Besi sonucu (${_tl(d.basBasi)}/baş)', _tl(s.net), renk: s.net < 0 ? Renk.kirmizi : Renk.yesil),
+          if (_aslimAylik != null) ...[
+            const Divider(height: 14),
+            satir('Aslım gideri (aylık ortalama)', _tl(_aslimAylik!)),
+            if (s.karsilananAy != null)
+              satir(s.net >= 0 ? 'Besi sonucu karşılar' : 'Ek yük', '${sayi(s.karsilananAy!.abs(), ondalik: 1)} aylık gider',
+                  renk: s.net < 0 ? Renk.kirmizi : Renk.yesil),
+            if (s.basBasiGider != null) satir('Aslım yıllık gideri hayvan başına', _tl(s.basBasiGider!)),
+          ],
+        ],
         const SizedBox(height: 4),
         Text(
-            'Şekersüt erkek besi kesim değerlendirmesi: ${[for (final d in l) '${d.donem} ${sayi(d.bas)} baş, net ${_mn0(d.net)}'].join('; ')}. '
-            'Baş başı net kazanç kesim değerlendirmesindeki maliyete (hayvan, yem, bakım) göredir; Aslım\'ın ahır onarımı ve '
-            'yatırım giderleri dahil değildir.',
+            'Şekersüt erkek besi kesim değerlendirmesi (${d.donem}): ${sayi(d.bas)} baş, net ${_tl(d.net)}. Maliyet hayvan, yem ve bakım '
+            'giderini kapsar. Aslım gideri: muhasebe 2026 faaliyet giderleri + amortisman, kapanmış ayların ortalaması; hayvan '
+            'konmasa da oluşur. Şekersüt maliyetinin genel giderleri içerip içermediği muhasebeden teyit edilmelidir.',
             style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
       ]),
     );
