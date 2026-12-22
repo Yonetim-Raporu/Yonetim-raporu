@@ -4,6 +4,7 @@ import '../bicim.dart';
 import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/ciftlik_rapor.dart';
+import '../veri/esk_rapor.dart' show EskBirimler;
 import '../veri/mali_ozet.dart';
 import '../veri/model.dart';
 import '../veri/simulasyon.dart';
@@ -169,11 +170,11 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
 
   /// Boş çiftlik: Aslım'a ESK bakım modeliyle hayvan konursa (Taşağıl'ın gerçekleşen birim değerleriyle).
   Widget _bosCiftlik() {
-    final t = EskTaban.olustur(widget.veri.eskAylik);
+    final t = EskTaban.olustur(EskBirimler.oku(widget.veri.eskBilgi));
     if (t == null) {
       return const Panel(
           baslik: 'Boş çiftlik – Aslım (ESK bakım modeli)',
-          child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK aylık verisi henüz alınmadı.'));
+          child: BilgiKutusu(uyari: true, yazi: 'Taşağıl ESK bilgileri (bakım ücreti, sabit gider) henüz alınmadı.'));
     }
     final (gelir, gider, net) = bosCiftlikAylik(t, _bas);
     Widget satir(String a, String d, {Color? renk}) => Padding(
@@ -189,14 +190,16 @@ class _SimulasyonEkranState extends State<SimulasyonEkran> {
         const Text('Kullanılabilir kapasite 4.000 baş; bakılabilir kapasite 9.500 başa kadar.',
             style: TextStyle(fontSize: 12, color: Renk.soluk)),
         const SizedBox(height: 6),
-        satir('Bakım geliri (aylık)', _mn0(gelir)),
-        satir('Gider (aylık)', _mn0(-gider)),
-        satir('Net katkı (aylık)', _mn(net), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
-        satir('Net katkı (yıllık)', _mn(net * 12), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Bakım geliri + kira (aylık)', _mn0(gelir)),
+        satir('Sabit işletme gideri (aylık)', _mn0(-gider)),
+        satir('Net sonuç (aylık)', _mn(net), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Net sonuç (yıllık)', _mn(net * 12), renk: net < 0 ? Renk.kirmizi : Renk.yesil),
+        satir('Başabaş', '${sayi(t.basabas)} baş/gün'),
         const SizedBox(height: 4),
         Text(
-            'Taşağıl ESK gerçekleşen ${t.ayAdedi} ay: bakım ${sayi(t.bakimBasGun, ondalik: 2)} ₺/baş/gün, gider '
-            '${sayi(t.giderBasGun, ondalik: 2)} ₺/baş/gün. Kira, ahır onarımı, ek personel ve yatırım giderleri dahil değildir.',
+            'Taşağıl ESK sözleşmesi esas: bakım ${sayi(t.bakimUcreti)} ₺/baş/gün, kira ${_mn0(t.kira)}/ay, sabit işletme gideri '
+            '${_mn0(t.sabitGider)}/ay (işçilik ve amortisman ağırlıklı, hayvan sayısıyla değişmez). Aslım\'ın kendi gideri farklı '
+            'olabilir; ahır onarımı ve yatırım giderleri dahil değildir.',
             style: const TextStyle(fontSize: 12, color: Renk.soluk, height: 1.4)),
       ]),
     );
