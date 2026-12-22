@@ -94,7 +94,7 @@ Dogrulama? yemTuketimDogrulama(YtAy a, CiftlikRaporTam? muh) {
 
 const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
-/// Günlük raporlardaki aylık satılan süt (Fethiye = Şekersüt, Erentepe = Pan-Gev) ↔ muhasebe süt satış miktarı (kg).
+/// Günlük raporlardaki aylık satılan süt (Fethiye = Şekersüt, Erentepe = Pan-Gev) ↔ muhasebe süt satış miktarı (L).
 /// Ayın günlük kaydı eksikse (en çok bir gün eksik kabul edilir) muhasebeyle karşılaştırılmaz.
 List<Dogrulama> sutDogrulama(List<GunlukSatir> gunluk, CiftlikRaporu? r, int yil, int ay) {
   final gunSayisi = DateTime(yil, ay + 1, 0).day;
@@ -107,7 +107,7 @@ List<Dogrulama> sutDogrulama(List<GunlukSatir> gunluk, CiftlikRaporu? r, int yil
       donem: '$ciftlik · ${_aylar[ay - 1]} $yil${tam ? '' : ' (${gunler.length}/$gunSayisi gün kayıtlı)'}',
       uygulama: gunler.fold(0.0, (t, x) => t + satilan(x)),
       muhasebe: tam ? b?.satisMiktar : null,
-      birim: 'kg',
+      birim: 'L',
       kaynak: r?.kaynak ?? '',
     );
   }

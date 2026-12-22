@@ -11,6 +11,10 @@ void main() {
     expect(irklar.where((i) => i.grup == IrkGrubu.kombine).length, 3);
   });
 
+  test('yaş tayini 1 aydan 5 yaşa', () {
+    expect(yasTayini.map((y) => y.$1), containsAll(['3,5 yaş', '4 yaş', '4,5 yaş', '5 yaş']));
+  });
+
   test('göğüs çevresi tablosu', () {
     expect(gogusCevresiAgirlik(65), (35, 35));
     expect(gogusCevresiAgirlik(105), (104, 104));
