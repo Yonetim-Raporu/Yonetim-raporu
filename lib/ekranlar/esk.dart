@@ -152,6 +152,26 @@ class _Menu extends StatelessWidget {
                   )),
         ),
         _MenuSatiri(
+          ikon: Icons.compare_arrows,
+          baslik: 'Baş maliyeti ve besi karşılaştırması',
+          alt: "ESK'nın günlük baş maliyeti; Şekersüt ve Aslım besi ile karşılaştırma",
+          ac: () => ac(
+              'Baş maliyeti ve karşılaştırma',
+              (v) => ListView(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                    children: [
+                      _Grup(
+                          baslik: 'Besi karşılaştırması (TL/baş/gün)',
+                          satirlar: v.eskBilgi
+                              .where((x) => x.bolum == 'Besi karşılaştırma')),
+                      _Grup(
+                          baslik: "ESK'ya bir hayvanın maliyeti",
+                          satirlar: v.eskBilgi
+                              .where((x) => x.bolum == 'Baş maliyeti')),
+                    ],
+                  )),
+        ),
+        _MenuSatiri(
           ikon: Icons.sell_outlined,
           baslik: 'Fiyatlar ve sözleşmeler',
           alt: '${say('Fiyat')} kalem: bakım, kira, kesim, yağ, sakatat, deri, nakliye',
