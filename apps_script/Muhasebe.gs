@@ -682,7 +682,8 @@ function maliyetTakipUretCekirdek_(oku, yil) {
       var k = { ciftlik: b[1], yil: ya[0], ay: ya[1] }, bos = true;
       kalemler.forEach(function (kl) {
         var v = mtDeger_(mtHucre_(s[b[0] - 1 + kl[0]], j));
-        if (v === 'HATA') { H(['MALİYET ÖZET HAYVANCILIK', b[1], ya[0]].join('|')); v = null; }
+        // Taşağıl'da kendi hayvanımız yok, tablo kullanılmıyor (22.12.2026 kararı): hataları uyarı olarak sayılmaz.
+        if (v === 'HATA') { if (b[1] !== 'Taşağıl') H(['MALİYET ÖZET HAYVANCILIK', b[1], ya[0]].join('|')); v = null; }
         if (v !== null && v !== 0) bos = false;
         k[kl[1]] = v;
       });
@@ -813,7 +814,7 @@ function maliyetTakipUret_() {
 
 /** Maliyet Takip dosyası değiştiyse yeniden üretir (veri toplanırken ve günlük çalışmada çağrılır). */
 // Okuma kodu değişince (ör. 17.12.2026 başlıktan ay okuma) dosya değişmemiş olsa da JSON yeniden üretilir.
-var MT_KOD_SURUMU_ = 3;
+var MT_KOD_SURUMU_ = 4;
 function maliyetTakipGuncelle_() {
   var pr = PropertiesService.getScriptProperties();
   var imza = DriveApp.getFileById(MALIYET_TAKIP_ID_).getLastUpdated().getTime() + ':k' + MT_KOD_SURUMU_;
