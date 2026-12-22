@@ -72,6 +72,26 @@ void main() {
     expect(w.sonMevcut, 4283);
   });
 
+  test('devam eden ay günlük rapordan; ay kapanınca boş', () {
+    RaporVerisi v(List<EskAy> aylik) => RaporVerisi(
+          ozet: [
+            OzetSatir(tarih: DateTime(2026, 11, 30), isletme: eskBesi, hayvan: 9000),
+            OzetSatir(tarih: DateTime(2026, 12, 1), isletme: eskBesi, hayvan: 4000),
+            OzetSatir(tarih: DateTime(2026, 12, 3), isletme: eskBesi, hayvan: 3900),
+          ],
+          gunluk: const [],
+          tarim: const [],
+          eskAylik: aylik,
+        );
+    const kasim = EskAy(ay: 'Kasım 2026', ortBas: 4016);
+    final d = eskDevamEdenAy(v(const [kasim, EskAy(ay: 'Aralık 2024')]))!;
+    expect(d.sonGun, DateTime(2026, 12, 3));
+    expect(d.gun, 2);
+    expect(d.ortBas, 3950);
+    expect(eskDevamEdenAy(v(const [kasim, EskAy(ay: 'Aralık 2026', ortBas: 3950)])), isNull);
+    expect(eskDevamEdenAy(v(const [EskAy(ay: '01.12.2026', ortBas: 3950)])), isNull);
+  });
+
   test('yıllık ESK toplamları', () {
     final y = eskYillari(const [
       EskAy(ay: 'Ekim 2026', gelen: 100, hayvanGun: 3100, ortBas: 100, kesim: 10, karZarar: -5, durum: 'Tahmini'),

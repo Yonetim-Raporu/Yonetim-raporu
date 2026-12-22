@@ -8,6 +8,7 @@
 // Aylık ve yıllık rapor 'ESK_Aylık' sayfasından gelir.
 
 import 'detay.dart';
+import 'esk_plan.dart' show eskAyCoz;
 import 'model.dart';
 
 /// "50 TL/baş/gün", "900.000 TL/ay" → 50, 900000. Sayı yoksa null.
@@ -104,20 +105,43 @@ Map<DateTime, _EskGun> _detayGunleri(RaporVerisi v) {
   return g;
 }
 
+/// Gün bazında hareketler: ESK günlük raporu, o yoksa Hayvan_Özet.
+Map<DateTime, _EskGun> _gunler(RaporVerisi v) {
+  final gunler = _detayGunleri(v);
+  if (gunler.isNotEmpty) return gunler;
+  return {
+    for (final o in v.ozet.where((o) => o.isletme == eskBesi && o.hayvan > 0))
+      gunu(o.tarih): _EskGun()
+        ..mevcut = o.hayvan
+        ..giren = o.alinan
+        ..kesilen = o.kesilenDana
+        ..olen = o.olenDana,
+  };
+}
+
+/// Henüz kapanmamış (ESK_Aylık'ta satırı olmayan) ayın günlük rapordan
+/// hesaplanan durumu: verisi olan gün sayısı, son gün ve ortalama baş.
+/// Son günlük veri kapanmış bir aya aitse null.
+({DateTime sonGun, int gun, double ortBas})? eskDevamEdenAy(RaporVerisi v) {
+  final g = _gunler(v);
+  if (g.isEmpty) return null;
+  final son = g.keys.reduce((a, b) => a.isAfter(b) ? a : b);
+  for (final a in v.eskAylik) {
+    final c = eskAyCoz(a.ay);
+    if (a.ortBas == null || c == null) continue;
+    if (c.$1 * 12 + c.$2 >= son.year * 12 + son.month) return null;
+  }
+  final ay = [
+    for (final e in g.entries)
+      if (e.key.year == son.year && e.key.month == son.month) e.value.mevcut
+  ];
+  return (sonGun: son, gun: ay.length, ortBas: ay.reduce((a, b) => a + b) / ay.length);
+}
+
 /// Günlük verisi olan haftalar, yeniden eskiye.
 List<EskHafta> eskHaftalari(RaporVerisi v) {
   final b = EskBirimler.oku(v.eskBilgi);
-  var gunler = _detayGunleri(v);
-  if (gunler.isEmpty) {
-    gunler = {
-      for (final o in v.ozet.where((o) => o.isletme == eskBesi && o.hayvan > 0))
-        gunu(o.tarih): _EskGun()
-          ..mevcut = o.hayvan
-          ..giren = o.alinan
-          ..kesilen = o.kesilenDana
-          ..olen = o.olenDana,
-    };
-  }
+  final gunler = _gunler(v);
   final h = <DateTime, EskHafta>{};
   final sirali = gunler.keys.toList()..sort();
   for (final t in sirali) {

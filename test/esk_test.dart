@@ -65,8 +65,10 @@ void main() {
     await t.pumpWidget(
         _uygulama(EskEkran(veri: RaporVerisi.json(_eskJson))));
     await t.pumpAndSettle();
-    expect(find.text('Ortalama 3.039 baş / gün'), findsOneWidget);
-    expect(find.textContaining('Başabaşın 507 baş altında'), findsOneWidget);
+    expect(find.textContaining('Güncel durum · Kasım 2026 (1–'), findsOneWidget);
+    expect(find.text('Ortalama 3.774 baş / gün'), findsOneWidget);
+    expect(find.textContaining('ortalama böyle sürerse ay kâr yazar'), findsOneWidget);
+    expect(find.text('Son kapanan ay: Ekim 2026 · ort. 3.039 baş'), findsOneWidget);
 
     await t.tap(find.text('Aylık rapor'));
     await t.pumpAndSettle();
