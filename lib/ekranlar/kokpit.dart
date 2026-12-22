@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../veri/model.dart';
 import 'bilesenler.dart';
+import 'hedef_karar.dart';
 import 'kritik.dart';
 import 'simulasyon.dart';
 import 'strateji.dart';
@@ -25,13 +26,15 @@ class KokpitEkran extends StatefulWidget {
 class _KokpitEkranState extends State<KokpitEkran> {
   late int _sayfa = widget.ilkSayfa;
 
-  static const _adlar = ['Durum', 'Göstergeler', 'Değerlendirme', 'Strateji ve Hedefler', 'Ne Olur?'];
+  static const _adlar = ['Durum', 'Göstergeler', 'Değerlendirme', 'Strateji', 'Ne Olur?', 'Hedefler', 'Kararlar'];
 
   Widget _govde() => switch (_sayfa) {
         1 => KritikEkran(veri: widget.veri, gomulu: true),
         2 => YonetimDegerlendirmesiEkran(veri: widget.veri, gomulu: true),
         3 => StratejiEkran(veri: widget.veri, gomulu: true),
         4 => SimulasyonEkran(veri: widget.veri),
+        5 => HedefKararEkran(veri: widget.veri, karar: false, git: (i) => setState(() => _sayfa = i)),
+        6 => HedefKararEkran(veri: widget.veri, karar: true, git: (i) => setState(() => _sayfa = i)),
         _ => YonetimOzetiEkran(veri: widget.veri, gomulu: true),
       };
 
