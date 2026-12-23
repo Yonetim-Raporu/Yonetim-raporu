@@ -20,7 +20,7 @@ class Guncelleme {
   static String gorunen(int derleme) => derleme >= _taban ? '1.${derleme - _taban}' : '$derleme';
   static String get buGorunen => gorunen(buSurum);
 
-  static const _depo = 'ramazankcbss-alt/Yonetim-raporu';
+  static const _depo = 'Yonetim-Raporu/Yonetim-raporu';
   static const _apkAdi = 'yonetim-raporu.apk';
 
   static bool _kontrolEdildi = false;
