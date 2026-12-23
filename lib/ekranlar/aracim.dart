@@ -212,10 +212,11 @@ class _AracimEkranState extends State<AracimEkran> {
                             }),
                       ),
                     const SizedBox(height: 8),
-                    const Text(
-                        'Kayıtlar yalnızca bu telefonda tutulur; fotoğraflar saklanmaz, plaka ve kart bilgisi kaydedilmez. '
-                        'Şirkete yalnızca aylık özet paylaşılır.',
-                        style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                    Text(
+                        'Kayıtlar telefonda tutulur ve Drive\'ınızdaki "Aracım – Km ve Akaryakıt" dosyasına yedeklenir '
+                        '(${d.drive == null ? 'eşitleniyor' : d.drive == 'tamam' ? 'güncel' : 'eşitlenemedi: ${d.drive}'}). '
+                        'Fotoğraflar saklanmaz; plaka ve kart bilgisi kaydedilmez. Şirkete yalnızca aylık özet paylaşılır.',
+                        style: const TextStyle(fontSize: 12, color: Renk.soluk)),
                   ]),
           );
         },

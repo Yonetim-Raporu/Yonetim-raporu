@@ -7,6 +7,7 @@ import '../tema.dart';
 import '../veri/model.dart';
 import 'arac_masraf.dart';
 import 'aracim.dart';
+import 'puantajim.dart';
 import 'bakim_onarim.dart';
 import 'ciftlik_rapor.dart';
 import 'esk.dart';
@@ -88,6 +89,7 @@ class AsistanEkran extends StatelessWidget {
           MenuIkonu('Mali Raporlar', Icons.account_balance_wallet_outlined, const Color(0xFF854F0B), () => ac(MaliEkran(veri: veri)),
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
           MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
+          if (sahip) MenuIkonu('Puantajım', Icons.event_available_outlined, const Color(0xFF1F7A4D), () => ac(const PuantajimEkran())),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
           if (sahip) MenuIkonu('Sistem Yönetimi', Icons.tune_outlined, const Color(0xFF185FA5), () => ac(const _SistemYonetimi())),
         ]),

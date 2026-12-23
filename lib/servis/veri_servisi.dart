@@ -585,6 +585,11 @@ class VeriDeposu extends ChangeNotifier {
   }
 
   /// Kaynak Merkezi: Drive dizini ve kullanım durumu.
+  // Puantajım ve Aracım (yalnızca sahibi; sunucuda Kisisel.gs).
+  Future<Map<String, dynamic>> puantajOku(String ay) => _islem('puantajOku', {'ay': ay});
+  Future<Map<String, dynamic>> puantajYaz(Map<String, String> alan) => _islem('puantajYaz', alan);
+  Future<Map<String, dynamic>> aracOku() => _islem('aracOku', const {});
+  Future<Map<String, dynamic>> aracKaydet(String veri) => _islem('aracKaydet', {'veri': veri});
   Future<Map<String, dynamic>> kmListe() => _islem('kmListe', const {});
   Future<Map<String, dynamic>> kmTara({bool yeniden = false}) => _islem('kmTara', {'yeniden': yeniden ? '1' : '0'});
   Future<Map<String, dynamic>> kmDahilEt(String id) => _islem('kmDahilEt', {'id': id});
