@@ -6,6 +6,7 @@ import '../servis/veri_servisi.dart';
 import '../tema.dart';
 import '../veri/model.dart';
 import 'arac_masraf.dart';
+import 'aracim.dart';
 import 'bakim_onarim.dart';
 import 'ciftlik_rapor.dart';
 import 'esk.dart';
@@ -373,7 +374,7 @@ class _YemRasyon extends StatelessWidget {
       );
 }
 
-/// Makine ve Bakım: Bakım Onarım ve Araç Masrafları.
+/// Makine ve Bakım: Bakım Onarım, Araç Masrafları ve Aracım.
 class _MakineBakim extends StatelessWidget {
   const _MakineBakim({required this.veri});
   final RaporVerisi veri;
@@ -391,6 +392,8 @@ class _MakineBakim extends StatelessWidget {
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MakineParkiEkran()))),
           MenuIkonu('Araç Masrafları', Icons.local_gas_station_outlined, const Color(0xFF5F5E5A),
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AracMasrafEkran(veri: veri)))),
+          MenuIkonu('Aracım', Icons.directions_car_outlined, const Color(0xFF1D4ED8),
+              () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AracimEkran()))),
         ]),
       ]),
     );
