@@ -187,6 +187,16 @@ if os.path.exists(kok_g):
         k = (k[:i] + blok + k[i:]) if i >= 0 else (k.rstrip() + "\n\n" + blok)
         yaz(kok_g, k)
 
+# --- R8: ML Kit metin okuma yalnızca Latin modeliyle kullanılır --------------
+# Eklenti Çince/Japonca/Korece/Devanagari seçeneklerine de başvurur; bu sınıflar
+# pakette olmadığından R8 sürüm derlemesini durdurur. Flutter, app/proguard-rules.pro
+# dosyasını sürüm derlemesine kendisi ekler.
+yaz(os.path.join(APP, "proguard-rules.pro"), """-dontwarn com.google.mlkit.vision.text.chinese.**
+-dontwarn com.google.mlkit.vision.text.devanagari.**
+-dontwarn com.google.mlkit.vision.text.japanese.**
+-dontwarn com.google.mlkit.vision.text.korean.**
+""")
+
 # --- Uygulama simgesi (assets/simge/mipmap › res/mipmap-*) ----------------
 import shutil
 
