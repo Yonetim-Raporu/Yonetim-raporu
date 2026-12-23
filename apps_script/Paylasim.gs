@@ -101,7 +101,7 @@ function paylasimLinki_(p) {
 
 /** Web sürümü: depodaki "web-yayin" dalı (yalnızca program kodu, veri içermez), jsDelivr üzerinden yüklenir.
  * Her derlemede jsDelivr önbelleği yenilenir (.github/workflows/web.yml). */
-var WEB_DEPO_ = 'ramazankcbss-alt/Yonetim-raporu';
+var WEB_DEPO_ = 'Yonetim-Raporu/Yonetim-raporu';
 function webSurumAdresi_() {
   return 'https://cdn.jsdelivr.net/gh/' + WEB_DEPO_ + '@web-yayin/';
 }
