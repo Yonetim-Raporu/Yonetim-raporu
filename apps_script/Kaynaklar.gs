@@ -370,11 +370,13 @@ function aracMasrafCoz_(sayfalar) {
 }
 
 function aracMasrafOku_() {
-  return onbellekli_('aracMasraf_v1', 1800, function () {
+  return onbellekli_('aracMasraf_v2', 1800, function () {
     var it = DriveApp.searchFiles("title contains 'ARAÇ MASRAFLARI' and trashed = false"), en = null;
     while (it.hasNext()) {
       var f = it.next();
-      if (!/\.xlsx$/i.test(f.getName())) continue;
+      // Kısayol (Drive'a eklenen paylaşılan dosya): asıl dosya okunur; kısayolun kendisi okunamaz.
+      if (f.getMimeType() === MimeType.SHORTCUT) { try { f = DriveApp.getFileById(f.getTargetId()); } catch (e) { continue; } }
+      if (!/\.xlsx$/i.test(f.getName()) || f.getMimeType() === MimeType.SHORTCUT) continue;
       if (!en || f.getLastUpdated() > en.getLastUpdated()) en = f;
     }
     if (!en) return null;
