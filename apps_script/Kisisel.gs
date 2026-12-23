@@ -1,0 +1,225 @@
+/**
+ * Kişisel kayıtlar (yalnızca uygulama sahibi): Puantajım ve Aracım.
+ * KVKK: Bu veriler hazır veriye ve paylaşımlara eklenmez; yalnızca sahibin anahtarıyla
+ * doPost üzerinden okunur ve yazılır. Dosyalar sahibin kendi Drive'ındadır.
+ */
+
+var PJ_ANAHTAR = 'PUANTAJ_DOSYA';
+var ARAC_ANAHTAR = 'ARACIM_DOSYA';
+var ARAC_DOSYA_ADI = 'Aracım – Km ve Akaryakıt';
+
+function kisisel_(g) {
+  switch (g.tur) {
+    case 'puantajOku': return puantajOku_(g);
+    case 'puantajYaz': return puantajYaz_(g);
+    case 'aracOku': return aracOku_();
+    case 'aracKaydet': return aracKaydet_(g);
+  }
+  return { ok: false, hata: 'Bilinmeyen işlem.' };
+}
+
+// ---------------------------------------------------------------------------
+// Puantajım
+
+/**
+ * Puantaj dosyası: sahibin kendisine ait, içinde PUANTAJ ve AYLIK ÖZET sayfaları bulunan,
+ * adında "Puantaj" geçen en son düzenlenmiş tablo. Bulunan kimlik saklanır.
+ */
+function puantajDosyasi_() {
+  var pr = PropertiesService.getScriptProperties();
+  var id = pr.getProperty(PJ_ANAHTAR);
+  if (id) {
+    try { var ss = SpreadsheetApp.openById(id); if (ss.getSheetByName('PUANTAJ')) return ss; } catch (e) { /* yeniden ara */ }
+  }
+  var ben = Session.getEffectiveUser().getEmail();
+  var it = DriveApp.searchFiles("title contains 'Puantaj' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+  var aday = null, zaman = 0;
+  while (it.hasNext()) {
+    var f = it.next();
+    try { if (f.getOwner().getEmail() !== ben) continue; } catch (e) { continue; }
+    var t = f.getLastUpdated().getTime();
+    if (t <= zaman) continue;
+    var s = SpreadsheetApp.openById(f.getId());
+    if (s.getSheetByName('PUANTAJ') && s.getSheetByName('AYLIK ÖZET')) { aday = s; zaman = t; }
+  }
+  if (!aday) throw new Error('Puantaj dosyası bulunamadı (Drive\'ınızda PUANTAJ sayfalı, size ait bir tablo olmalı).');
+  pr.setProperty(PJ_ANAHTAR, aday.getId());
+  return aday;
+}
+
+/** Başlık satırına (2. satır) göre sütun numaraları. */
+function pjSutunlar_(sh) {
+  var bas = sh.getRange(2, 1, 1, sh.getLastColumn()).getDisplayValues()[0];
+  var s = {};
+  bas.forEach(function (b, i) { s[String(b).trim()] = i + 1; });
+  var gerekli = ['TARİH', 'DURUM', 'GİRİŞ', 'ÇIKIŞ', 'İZİN TÜRÜ', 'BAŞLANGIÇ', 'BİTİŞ', 'İZİN SÜRESİ', 'ÇALIŞILAN SÜRE', 'EBA KAYDI', 'AÇIKLAMA', 'NOT'];
+  gerekli.forEach(function (g) { if (!s[g]) throw new Error('Puantaj dosyasında "' + g + '" sütunu bulunamadı.'); });
+  return s;
+}
+
+function pjSatir_(sh, s, no, tz) {
+  var w = sh.getLastColumn();
+  var r = sh.getRange(no, 1, 1, w);
+  var d = r.getDisplayValues()[0], v = r.getValues()[0];
+  var t = v[s['TARİH'] - 1];
+  function al(ad) { return String(d[s[ad] - 1] || ''); }
+  return {
+    satir: no,
+    tarih: t instanceof Date ? Utilities.formatDate(t, tz, 'yyyy-MM-dd') : '',
+    durum: al('DURUM'), giris: al('GİRİŞ'), cikis: al('ÇIKIŞ'),
+    tur: al('İZİN TÜRÜ'), bas: al('BAŞLANGIÇ'), bit: al('BİTİŞ'),
+    izinSure: al('İZİN SÜRESİ'), calisilan: al('ÇALIŞILAN SÜRE'),
+    eba: al('EBA KAYDI'), aciklama: al('AÇIKLAMA'), not: al('NOT')
+  };
+}
+
+/** Bir ayın satırları ve aylık özet: g.ay = 'yyyy-MM'. */
+function puantajOku_(g) {
+  var ss = puantajDosyasi_();
+  var sh = ss.getSheetByName('PUANTAJ');
+  var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var s = pjSutunlar_(sh);
+  var son = sh.getLastRow();
+  if (son < 3) return { ok: true, satirlar: [] };
+  var tarihler = sh.getRange(3, s['TARİH'], son - 2, 1).getValues();
+  var ay = String(g.ay || Utilities.formatDate(new Date(), tz, 'yyyy-MM'));
+  var l = [];
+  for (var i = 0; i < tarihler.length; i++) {
+    var t = tarihler[i][0];
+    if (!(t instanceof Date) || Utilities.formatDate(t, tz, 'yyyy-MM') !== ay) continue;
+    l.push(pjSatir_(sh, s, i + 3, tz));
+  }
+  return { ok: true, ay: ay, satirlar: l, ozet: pjOzet_(ss, ay, tz) };
+}
+
+function pjOzet_(ss, ay, tz) {
+  var sh = ss.getSheetByName('AYLIK ÖZET');
+  if (!sh || sh.getLastRow() < 2) return null;
+  var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getDisplayValues();
+  var ham = sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < ham.length; i++) {
+    var t = ham[i][0];
+    if (t instanceof Date && Utilities.formatDate(t, tz, 'yyyy-MM') === ay) {
+      var o = {};
+      v[0].forEach(function (b, j) { if (j > 0) o[String(b)] = v[i + 1][j]; });
+      return o;
+    }
+  }
+  return null;
+}
+
+/**
+ * Bir günü yazar. Dosyadaki kurallar burada da uygulanır: izin türü yoksa saatler ve
+ * (tam gün izin değilse) EBA kaydı silinir; izin türü varken Durum boşsa "Çalıştı" olur.
+ */
+function puantajYaz_(g) {
+  var kilit = LockService.getScriptLock();
+  kilit.waitLock(10000);
+  try {
+    var ss = puantajDosyasi_();
+    var sh = ss.getSheetByName('PUANTAJ');
+    var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+    var s = pjSutunlar_(sh);
+    var no = parseInt(g.satir, 10);
+    if (!(no >= 3) || no > sh.getLastRow()) return { ok: false, hata: 'Gün bulunamadı; listeyi yenileyin.' };
+    var t = sh.getRange(no, s['TARİH']).getValue();
+    if (!(t instanceof Date) || Utilities.formatDate(t, tz, 'yyyy-MM-dd') !== String(g.tarih)) {
+      return { ok: false, hata: 'Tablo bu arada değişmiş; listeyi yenileyip tekrar deneyin.' };
+    }
+    var tur = String(g.izinTuru || '').trim();
+    var durum = String(g.durum || '').trim();
+    var bas = tur ? String(g.bas || '').trim() : '';
+    var bit = tur ? String(g.bit || '').trim() : '';
+    var eba = String(g.eba || '').trim();
+    if (!tur && durum !== 'İzin') eba = '';
+    if (tur && !durum) durum = 'Çalıştı';
+    sh.getRange(no, s['DURUM']).setValue(durum);
+    sh.getRange(no, s['İZİN TÜRÜ']).setValue(tur);
+    sh.getRange(no, s['BAŞLANGIÇ']).setNumberFormat('@').setValue(bas);
+    sh.getRange(no, s['BİTİŞ']).setNumberFormat('@').setValue(bit);
+    sh.getRange(no, s['EBA KAYDI']).setValue(eba);
+    sh.getRange(no, s['NOT']).setValue(String(g.not || ''));
+    SpreadsheetApp.flush();
+    return { ok: true, satir: pjSatir_(sh, s, no, tz) };
+  } finally {
+    kilit.releaseLock();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aracım
+
+function aracDosyasi_() {
+  var pr = PropertiesService.getScriptProperties();
+  var id = pr.getProperty(ARAC_ANAHTAR);
+  if (id) {
+    try { return SpreadsheetApp.openById(id); } catch (e) { /* yeniden oluştur */ }
+  }
+  var it = DriveApp.searchFiles("title = '" + ARAC_DOSYA_ADI + "' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+  var ss = it.hasNext() ? SpreadsheetApp.openById(it.next().getId()) : SpreadsheetApp.create(ARAC_DOSYA_ADI);
+  aracSayfalari_(ss);
+  pr.setProperty(ARAC_ANAHTAR, ss.getId());
+  return ss;
+}
+
+function aracSayfalari_(ss) {
+  var tanim = [
+    ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE']],
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)']],
+    ['AYAR', ['ANAHTAR', 'DEĞER']]
+  ];
+  tanim.forEach(function (t) {
+    var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
+    sh.getRange(1, 1, 1, t[1].length).setValues([t[1]]).setFontWeight('bold').setBackground('#1F7A4D').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+  });
+  var ilk = ss.getSheetByName('Sayfa1') || ss.getSheetByName('Sheet1');
+  if (ilk && ss.getSheets().length > 1) ss.deleteSheet(ilk);
+}
+
+function aracOku_() {
+  var ss = aracDosyasi_();
+  var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  function satirlar(ad, w) {
+    var sh = ss.getSheetByName(ad);
+    return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues() : [];
+  }
+  function iso(v) { return v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss") : String(v); }
+  var km = satirlar('KİLOMETRE', 2).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
+    .map(function (r) { return { z: iso(r[0]), km: Number(r[1]) }; });
+  var yakit = satirlar('AKARYAKIT', 3).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
+    .map(function (r) { return { t: iso(r[0]), l: Number(r[1]), tl: Number(r[2]) }; });
+  var mesai = null;
+  satirlar('AYAR', 2).forEach(function (r) {
+    if (r[0] === 'mesai') { try { mesai = JSON.parse(String(r[1])); } catch (e) { /* yok sayılır */ } }
+  });
+  return { ok: true, km: km, yakit: yakit, mesai: mesai };
+}
+
+/** Telefondaki kayıtların tamamı dosyaya yazılır (dosya, telefonun yedeğidir). */
+function aracKaydet_(g) {
+  var kilit = LockService.getScriptLock();
+  kilit.waitLock(10000);
+  try {
+    var v = JSON.parse(String(g.veri || '{}'));
+    var ss = aracDosyasi_();
+    aracSayfalari_(ss);
+    function zaman(s) { return new Date(String(s).replace(' ', 'T')); }
+    function yaz(ad, satirlar, w, bicim) {
+      var sh = ss.getSheetByName(ad);
+      if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(w, sh.getLastColumn())).clearContent();
+      if (!satirlar.length) return;
+      var r = sh.getRange(2, 1, satirlar.length, w);
+      r.setValues(satirlar);
+      if (bicim) sh.getRange(2, 1, satirlar.length, 1).setNumberFormat(bicim);
+    }
+    yaz('KİLOMETRE', (v.km || []).map(function (k) { return [zaman(k.z), k.km]; }), 2, 'dd.MM.yyyy HH:mm');
+    yaz('AKARYAKIT', (v.yakit || []).map(function (y) {
+      return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : ''];
+    }), 4, 'dd.MM.yyyy');
+    yaz('AYAR', [['mesai', JSON.stringify(v.mesai || {})]], 2, null);
+    return { ok: true };
+  } finally {
+    kilit.releaseLock();
+  }
+}

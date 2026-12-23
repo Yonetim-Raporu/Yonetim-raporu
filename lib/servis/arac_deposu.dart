@@ -5,8 +5,10 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../veri/arac_takip.dart';
+import 'veri_servisi.dart';
 
-/// Aracım kayıtları: yalnızca bu telefonda tutulur, sunucuya gönderilmez.
+/// Aracım kayıtları: telefonda tutulur ve sahibin Drive'ındaki "Aracım – Km ve Akaryakıt" dosyasına yedeklenir.
+/// Hazır veriye ve paylaşımlara eklenmez.
 class AracDeposu extends ChangeNotifier {
   AracDeposu._();
   static final ben = AracDeposu._();
@@ -16,6 +18,9 @@ class AracDeposu extends ChangeNotifier {
   List<YakitKaydi> yakit = [];
   MesaiAyari mesai = const MesaiAyari();
   bool yuklendi = false;
+
+  /// Drive dosyasıyla eşitleme durumu: null (henüz yok), 'tamam' ya da hata metni.
+  String? drive;
 
   Future<void> yukle() async {
     if (yuklendi) return;
@@ -31,19 +36,54 @@ class AracDeposu extends ChangeNotifier {
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
     yuklendi = true;
     notifyListeners();
+    await _driveEsitle();
   }
 
-  Future<void> _kaydet() async {
+  String _durumJson() => jsonEncode({
+        'km': [for (final k in km) k.json()],
+        'yakit': [for (final y in yakit) y.json()],
+        'mesai': mesai.json(),
+      });
+
+  bool get _sunucuVar => VeriDeposu.ben.link != null && !VeriDeposu.ben.paylasimLinki;
+
+  /// Açılışta: telefonda kayıt yoksa Drive dosyasından geri yükler; varsa dosyayı günceller.
+  Future<void> _driveEsitle() async {
+    if (!_sunucuVar) return;
+    try {
+      if (km.isEmpty && yakit.isEmpty) {
+        final j = await VeriDeposu.ben.aracOku();
+        km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
+        yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
+        if (j['mesai'] is Map) mesai = MesaiAyari.oku(j['mesai']);
+        await _yerelYaz();
+      } else {
+        await VeriDeposu.ben.aracKaydet(_durumJson());
+      }
+      drive = 'tamam';
+    } catch (e) {
+      drive = '$e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> _yerelYaz() async {
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
     final p = await SharedPreferences.getInstance();
-    await p.setString(
-        _anahtar,
-        jsonEncode({
-          'km': [for (final k in km) k.json()],
-          'yakit': [for (final y in yakit) y.json()],
-          'mesai': mesai.json(),
-        }));
+    await p.setString(_anahtar, _durumJson());
+  }
+
+  Future<void> _kaydet() async {
+    await _yerelYaz();
+    notifyListeners();
+    if (!_sunucuVar) return;
+    try {
+      await VeriDeposu.ben.aracKaydet(_durumJson());
+      drive = 'tamam';
+    } catch (e) {
+      drive = '$e';
+    }
     notifyListeners();
   }
 

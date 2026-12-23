@@ -689,6 +689,8 @@ function doPost(e) {
     // Sistem Yönetimi: Zamanlanmış İşler ve Kaynak Ayarları (yalnızca sahibi; SistemYonetimi.gs)
     if (/^(zi|ka)[A-Z]/.test(String(govde.tur))) return json_(sistemYonetimi_(govde));
     if (String(govde.tur).indexOf('paylasim') === 0) return json_(paylasimYonet_(govde));
+    // Puantajım ve Aracım (yalnızca sahibi; Kisisel.gs). Hazır veriye ve paylaşımlara eklenmez.
+    if (/^(puantaj(Oku|Yaz)|arac(Oku|Kaydet))$/.test(String(govde.tur))) return json_(kisisel_(govde));
     if (govde.tur === 'esitle') return json_(esitle_());
     // KVKK: kişi, olay, mesaj ve danışmanlık işlemleri kapatıldı.
     if (['mesaj', 'kisi', 'olay', 'danismanlik', 'danismanlikDuzenle', 'danismanlikSil']
