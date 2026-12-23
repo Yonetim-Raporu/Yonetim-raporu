@@ -32,4 +32,5 @@ jobs:
       - name: Android derleme denemesi (geçici)
         run: |
           flutter create --platforms=android --org com.panagro --project-name yonetim_raporu .
+          python3 ci/android_ayarla.py .
           flutter build apk --debug
