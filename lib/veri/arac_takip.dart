@@ -289,12 +289,23 @@ double? genelTuketim(List<KmKaydi> km, List<YakitKaydi> yakit) {
   return k > 0 ? l / k * 100 : null;
 }
 
-/// Bordro kesintisi ile uygulamanın hesabının karşılaştırması.
+/// Ortalama litre fiyatı (tüm alımlar); alım yoksa null.
+double? ortalamaLitreFiyati(List<YakitKaydi> yakit) {
+  var l = 0.0, t = 0.0;
+  for (final y in yakit) {
+    l += y.litre;
+    t += y.tutar;
+  }
+  return l > 0 ? t / l : null;
+}
+
+/// Bordrodaki akaryakıt kesintisi, şirketin takip cihazına göre belirlediği özel kullanımdır
+/// (mesai dışı kullanım, görev olarak bildirilmedikçe özel sayılır). Bu sınıf kesintiyi litre ve
+/// km'ye çevirir; uygulamanın kendi km kaydı varsa kontrol amaçlı karşılaştırır.
 class BordroKiyas {
-  BordroKiyas(this.o, this.b, {double? tuketim100, required this.cezaKayitli}) {
-    final fiyat = o.litre > 0 && o.yakitTutar > 0 ? o.yakitTutar / o.litre : null;
-    ozelOran = o.yakitTutar > 0 ? b.yakit / o.yakitTutar : null;
-    ozelLitre = fiyat == null ? null : b.yakit / fiyat;
+  BordroKiyas(this.o, this.b, {double? tuketim100, double? litreFiyati, required this.cezaKayitli}) {
+    final fiyat = o.litre > 0 && o.yakitTutar > 0 ? o.yakitTutar / o.litre : litreFiyati;
+    ozelLitre = fiyat == null || fiyat <= 0 ? null : b.yakit / fiyat;
     ozelKm = ozelLitre == null || tuketim100 == null || tuketim100 <= 0 ? null : ozelLitre! / tuketim100 * 100;
     gorevKm = ozelKm == null || o.toplamKm <= 0 ? null : (o.toplamKm - ozelKm!).clamp(0, o.toplamKm).toDouble();
   }
@@ -304,10 +315,13 @@ class BordroKiyas {
   /// Bu aya ait, bordrodan kesildi olarak işaretlenen cezaların tutarı.
   final double cezaKayitli;
 
-  /// Şirketin kesintisinden çıkan özel kullanım: yakıt tutarına oranı, litre, km (ortalama tüketimle) ve kalan görev km'si.
-  double? ozelOran, ozelLitre, ozelKm, gorevKm;
+  /// Kesintiye karşılık gelen yakıt (L), km (ortalama tüketimle) ve ayın kalan km'si (görev).
+  double? ozelLitre, ozelKm, gorevKm;
 
-  /// Kesilen − hesaplanan (pozitif: fazla kesinti).
+  /// Uygulamanın kendi km kaydı var mı (kontrol karşılaştırması için).
+  bool get kayitVar => o.toplamKm > 0 && o.yakitTutar > 0;
+
+  /// Kesilen − uygulamanın hesabı (pozitif: şirket daha fazla özel kullanım saymış).
   double get yakitFark => b.yakit - o.ozelYakitPayi;
   double get cezaFark => b.ceza - cezaKayitli;
 }

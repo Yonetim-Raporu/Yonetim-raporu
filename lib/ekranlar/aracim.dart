@@ -129,9 +129,12 @@ class _AracimEkranState extends State<AracimEkran> {
   }
 
   Future<void> _bordroGir() async {
-    final b = await showDialog<BordroKesinti>(
-        context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy(ayAnahtari(ay))));
-    if (b != null) await d.bordroYaz(b);
+    final b = await showDialog<BordroKesinti>(context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy));
+    if (b == null) return;
+    await d.bordroYaz(b);
+    // Karşılaştırma kartı görünsün diye ekran, kesintinin girildiği aya geçer.
+    final p = b.ay.split('-');
+    if (mounted) setState(() => ay = DateTime(int.parse(p[0]), int.parse(p[1])));
   }
 
   Future<bool> _silOnay(String ne) async =>
@@ -159,14 +162,18 @@ class _AracimEkranState extends State<AracimEkran> {
           final donemler = {for (final x in yakitAraliklari(d.km, d.yakit)) x.son: x};
           final bugun = DateTime.now();
           // Bu ayın cezaları ve önceki aylardan ödenmemiş olanlar.
-          final cezalar = d.ceza.where((c) => buAy(c.tarih) || !c.odendi).toList().reversed.toList();
-          final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold<double>(0, (t, c) => t + c.tutar);
+          // Cezalar ödendiği / bordrodan kesildiği aya yazılır; ödenmemişler her ay listede kalır.
+          final cezalar = d.ceza.where((c) => !c.odendi || buAy(c.odeme!)).toList().reversed.toList();
+          final ayCeza = d.ceza
+              .where((c) => c.odendi && buAy(c.odeme!))
+              .fold<double>(0, (t, c) => t + c.odenecek(bugun));
           final bekleyen = d.ceza.where((c) => !c.odendi).toList();
           final bordro = d.bordroAy(ayAnahtari(ay));
           final kiyas = bordro == null
               ? null
               : BordroKiyas(ozet, bordro,
                   tuketim100: ozet.tuketim100 ?? genelTuketim(d.km, d.yakit),
+                  litreFiyati: ortalamaLitreFiyati(d.yakit),
                   cezaKayitli: d.ceza
                       .where((c) => c.bordro && c.odeme != null && buAy(c.odeme!))
                       .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
@@ -211,11 +218,12 @@ class _AracimEkranState extends State<AracimEkran> {
                           renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Özel kullanıma düşen akaryakıt',
-                          deger: tl(ozet.ozelYakitPayi),
+                          deger: tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
+                          alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(
-                          baslik: 'Trafik cezaları',
+                          baslik: 'Bu ay ödenen trafik cezası',
                           deger: tl(ayCeza),
                           alt: bekleyen.isEmpty
                               ? 'Bekleyen ödeme yok'
@@ -253,10 +261,10 @@ class _AracimEkranState extends State<AracimEkran> {
                     ],
                     const SizedBox(height: 12),
                     const BilgiKutusu(
-                        yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
-                            'Bir sonraki okumaya kadar gidilen yol seçilen türe yazılır. Örneğin işe varışta "Görev", '
-                            'iş çıkışında "Özel" seçmeniz yeterlidir. Akaryakıt alımında kilometre sayacını girin ve '
-                            'depoyu doldurduysanız "Depo dolu" seçili kalsın; tüketim iki dolum arasında hesaplanır.'),
+                        yazi: 'Kilometreyi sıfırlamanız gerekmez; göstergedeki toplam km kullanılır. Her akaryakıt alımında fişi ve '
+                            'toplam km\'yi girin; her ay bordrodaki yakıt ve trafik cezası kesintisini girin. Mesai dışında '
+                            'görev için kullandığınızda çıkışta ve dönüşte göstergeyi "Görev" olarak kaydedin. Şirketin '
+                            'kesintisini denetlemek istediğiniz ayda mesai başı ve sonu okumaları yeterlidir.'),
                     if (kmler.isNotEmpty) const BolumBasligi('Kilometre okumaları'),
                     for (final k in kmler)
                       ListTile(
@@ -596,7 +604,9 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               title: const Text('Ödendi'),
-              subtitle: odeme == null ? null : Text('Ödeme tarihi: ${tarihKisa(odeme!)}'),
+              subtitle: odeme == null
+                  ? null
+                  : Text('${bordro ? 'Kesildiği bordro tarihi' : 'Ödeme tarihi'}: ${tarihKisa(odeme!)} · ${_ayAdi(odeme!)}'),
               value: odeme != null,
               onChanged: (v) async {
                 if (!v) return setState(() => odeme = null);
@@ -668,17 +678,17 @@ class _BordroKarti extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Akaryakıt', style: TextStyle(fontWeight: FontWeight.w700)),
-          satir('Bordrodan kesilen', tl(k.b.yakit)),
-          satir('Uygulamanın hesabı (özel kullanım)', tl(k.o.ozelYakitPayi)),
-          satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
-          const Divider(),
-          const Text('Kesintiye göre kullanım', style: TextStyle(fontWeight: FontWeight.w700)),
-          satir('Özel kullanım oranı',
-              k.ozelOran == null ? 'ayın akaryakıt alımı yok' : '%${sayi(k.ozelOran! * 100, ondalik: 1)}'),
-          if (k.ozelLitre != null) satir('Özel kullanım yakıtı', '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
+          const Text('Özel kullanım (şirketin takip cihazı kaydı)', style: TextStyle(fontWeight: FontWeight.w700)),
+          satir('Bordrodan kesilen akaryakıt', tl(k.b.yakit)),
+          satir('Karşılığı yakıt', k.ozelLitre == null ? 'litre fiyatı yok' : '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
           satir('Özel kullanım', k.ozelKm == null ? 'tüketim verisi yok' : '≈ ${sayi(k.ozelKm)} km'),
-          satir('Görev kullanımı', k.gorevKm == null ? 'ayın km kaydı yok' : '≈ ${sayi(k.gorevKm)} km'),
+          if (k.gorevKm != null) satir('Görev kullanımı (kalan)', '≈ ${sayi(k.gorevKm)} km'),
+          if (k.kayitVar) ...[
+            const Divider(),
+            const Text('Kendi kaydınızla kontrol', style: TextStyle(fontWeight: FontWeight.w700)),
+            satir('Uygulamaya göre özel kullanım', tl(k.o.ozelYakitPayi)),
+            satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
+          ],
           if (k.b.ceza > 0 || k.cezaKayitli > 0) ...[
             const Divider(),
             const Text('Trafik cezası', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -687,7 +697,9 @@ class _BordroKarti extends StatelessWidget {
             satir('Fark', fark(c), renk: c.abs() < 1 ? Renk.ana : Renk.kirmizi),
           ],
           const SizedBox(height: 4),
-          const Text('Km tahmini, kesinti ÷ ortalama litre fiyatı ve ortalama tüketimle hesaplanır.',
+          const Text(
+              'Mesai dışı kullanım, görev olarak bildirilmedikçe özel sayılır. Km tahmini: kesinti ÷ ortalama litre fiyatı '
+              've ortalama tüketim.',
               style: TextStyle(fontSize: 11, color: Renk.soluk)),
         ]),
       ),
@@ -696,9 +708,9 @@ class _BordroKarti extends StatelessWidget {
 }
 
 class _BordroDiyalog extends StatefulWidget {
-  const _BordroDiyalog({required this.ay, this.mevcut});
+  const _BordroDiyalog({required this.ay, required this.mevcut});
   final DateTime ay;
-  final BordroKesinti? mevcut;
+  final BordroKesinti? Function(String ay) mevcut;
 
   @override
   State<_BordroDiyalog> createState() => _BordroDiyalogState();
@@ -706,15 +718,40 @@ class _BordroDiyalog extends StatefulWidget {
 
 class _BordroDiyalogState extends State<_BordroDiyalog> {
   final _f = NumberFormat('0.##', 'tr_TR');
-  late final y = TextEditingController(text: (widget.mevcut?.yakit ?? 0) > 0 ? _f.format(widget.mevcut!.yakit) : '');
-  late final c = TextEditingController(text: (widget.mevcut?.ceza ?? 0) > 0 ? _f.format(widget.mevcut!.ceza) : '');
+  late DateTime ay = widget.ay;
+  final y = TextEditingController(), c = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _doldur();
+  }
+
+  /// Seçilen ayın kayıtlı kesintisini alanlara getirir.
+  void _doldur() {
+    final m = widget.mevcut(ayAnahtari(ay));
+    y.text = (m?.yakit ?? 0) > 0 ? _f.format(m!.yakit) : '';
+    c.text = (m?.ceza ?? 0) > 0 ? _f.format(m!.ceza) : '';
+  }
+
+  void _ay(int fark) => setState(() {
+        ay = DateTime(ay.year, ay.month + fark);
+        _doldur();
+      });
 
   @override
   Widget build(BuildContext context) {
     final yv = _sayiOku(y.text) ?? 0, cv = _sayiOku(c.text) ?? 0;
     return AlertDialog(
-      title: Text('Bordro kesintisi – ${_ayAdi(widget.ay)}'),
+      title: const Text('Bordro kesintisi'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          IconButton(onPressed: () => _ay(-1), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+              child: Text('Bordro ayı: ${_ayAdi(ay)}',
+                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton(onPressed: () => _ay(1), icon: const Icon(Icons.chevron_right)),
+        ]),
         const Text('Bordronun "Özel Kesintiler" bölümündeki araç kalemlerini girin. Maaş ve diğer kesintiler girilmez.',
             style: TextStyle(color: Renk.soluk)),
         TextField(
@@ -733,7 +770,7 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
         FilledButton(
             onPressed: yv < 0 || cv < 0
                 ? null
-                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(widget.ay), yakit: yv, ceza: cv)),
+                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(ay), yakit: yv, ceza: cv)),
             child: const Text('Kaydet')),
       ],
     );
