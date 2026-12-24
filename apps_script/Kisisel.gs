@@ -164,15 +164,16 @@ function aracDosyasi_() {
 
 function aracSayfalari_(ss) {
   var tanim = [
-    ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE']],
-    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)']],
-    ['AYAR', ['ANAHTAR', 'DEĞER']]
+    ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)']]
   ];
   tanim.forEach(function (t) {
     var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
     sh.getRange(1, 1, 1, t[1].length).setValues([t[1]]).setFontWeight('bold').setBackground('#1F7A4D').setFontColor('#FFFFFF');
     sh.setFrozenRows(1);
   });
+  var eski = ss.getSheetByName('AYAR'); // önceki sürümün mesai ayarı; artık kullanılmıyor
+  if (eski) ss.deleteSheet(eski);
   var ilk = ss.getSheetByName('Sayfa1') || ss.getSheetByName('Sheet1');
   if (ilk && ss.getSheets().length > 1) ss.deleteSheet(ilk);
 }
@@ -185,15 +186,11 @@ function aracOku_() {
     return sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, w).getValues() : [];
   }
   function iso(v) { return v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss") : String(v); }
-  var km = satirlar('KİLOMETRE', 2).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
-    .map(function (r) { return { z: iso(r[0]), km: Number(r[1]) }; });
+  var km = satirlar('KİLOMETRE', 3).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
+    .map(function (r) { return { z: iso(r[0]), km: Number(r[1]), o: r[2] === 'Özel' }; });
   var yakit = satirlar('AKARYAKIT', 3).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
     .map(function (r) { return { t: iso(r[0]), l: Number(r[1]), tl: Number(r[2]) }; });
-  var mesai = null;
-  satirlar('AYAR', 2).forEach(function (r) {
-    if (r[0] === 'mesai') { try { mesai = JSON.parse(String(r[1])); } catch (e) { /* yok sayılır */ } }
-  });
-  return { ok: true, km: km, yakit: yakit, mesai: mesai };
+  return { ok: true, km: km, yakit: yakit };
 }
 
 /** Telefondaki kayıtların tamamı dosyaya yazılır (dosya, telefonun yedeğidir). */
@@ -213,11 +210,10 @@ function aracKaydet_(g) {
       r.setValues(satirlar);
       if (bicim) sh.getRange(2, 1, satirlar.length, 1).setNumberFormat(bicim);
     }
-    yaz('KİLOMETRE', (v.km || []).map(function (k) { return [zaman(k.z), k.km]; }), 2, 'dd.MM.yyyy HH:mm');
+    yaz('KİLOMETRE', (v.km || []).map(function (k) { return [zaman(k.z), k.km, k.o ? 'Özel' : 'Görev']; }), 3, 'dd.MM.yyyy HH:mm');
     yaz('AKARYAKIT', (v.yakit || []).map(function (y) {
       return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : ''];
     }), 4, 'dd.MM.yyyy');
-    yaz('AYAR', [['mesai', JSON.stringify(v.mesai || {})]], 2, null);
     return { ok: true };
   } finally {
     kilit.releaseLock();

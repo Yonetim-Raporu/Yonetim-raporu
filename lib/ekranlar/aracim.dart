@@ -13,20 +13,19 @@ import 'esk.dart' show tl;
 
 const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 String _ayAdi(DateTime a) => '${_aylar[a.month - 1]} ${a.year}';
-String _saat(int dk) => '${(dk ~/ 60).toString().padLeft(2, '0')}:${(dk % 60).toString().padLeft(2, '0')}';
 
 /// Aylık kullanım bildirimi metni (şirkete iletilecek özet; saatlik döküm içermez).
 String aylikBildirim(DateTime ay, AracAyOzeti o) {
   final y = (o.ozelOran * 100).toStringAsFixed(1).replaceAll('.', ',');
   return 'Şirket Aracı Kullanım Bildirimi – ${_ayAdi(ay)}\n'
       'Toplam kullanım: ${sayi(o.toplamKm)} km\n'
-      'Görev (mesai) kullanımı: ${sayi(o.mesaiKm)} km\n'
+      'Görev kullanımı: ${sayi(o.mesaiKm)} km\n'
       'Özel kullanım: ${sayi(o.ozelKm)} km (%$y)\n'
       'Alınan akaryakıt: ${sayi(o.litre, ondalik: 1)} L, ${tl(o.yakitTutar)}\n'
       'Özel kullanıma düşen akaryakıt tutarı: ${tl(o.ozelYakitPayi)}';
 }
 
-/// Makine ve Bakım › Aracım: şirket aracının km ve akaryakıt kaydı; mesai / özel kullanım ayrımı.
+/// Aracım: şirket aracının km ve akaryakıt kaydı; görev / özel kullanım ayrımı her km okumasında seçilir.
 class AracimEkran extends StatefulWidget {
   const AracimEkran({super.key});
 
@@ -77,7 +76,8 @@ class _AracimEkranState extends State<AracimEkran> {
     if (metin == null || !mounted) return;
     final aday = kmCoz(metin, onceki: d.sonKm);
     final k = await showDialog<KmKaydi>(
-        context: context, builder: (_) => _KmDiyalog(km: aday, sonKm: d.sonKm, okundu: metin.isNotEmpty));
+        context: context,
+        builder: (_) => _KmDiyalog(km: aday, sonKm: d.sonKm, sonOzel: d.sonOzel, okundu: metin.isNotEmpty));
     if (k != null) await d.kmEkle(k);
   }
 
@@ -89,11 +89,6 @@ class _AracimEkranState extends State<AracimEkran> {
         context: context,
         builder: (_) => _YakitDiyalog(tarih: f.tarih, litre: f.litre, tutar: f.tutar, okundu: metin.isNotEmpty));
     if (y != null) await d.yakitEkle(y);
-  }
-
-  Future<void> _mesaiAyari() async {
-    final m = await showDialog<MesaiAyari>(context: context, builder: (_) => _MesaiDiyalog(m: d.mesai));
-    if (m != null) await d.mesaiAyarla(m);
   }
 
   Future<bool> _silOnay(String ne) async =>
@@ -114,15 +109,12 @@ class _AracimEkranState extends State<AracimEkran> {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: d,
         builder: (context, _) {
-          final ozet = aylikOzet(d.km, d.yakit, d.mesai)[ayAnahtari(ay)] ?? AracAyOzeti();
+          final ozet = aylikOzet(d.km, d.yakit)[ayAnahtari(ay)] ?? AracAyOzeti();
           bool buAy(DateTime t) => t.year == ay.year && t.month == ay.month;
           final kmler = d.km.where((k) => buAy(k.zaman)).toList().reversed.toList();
           final fisler = d.yakit.where((y) => buAy(y.tarih)).toList().reversed.toList();
-          final m = d.mesai;
-          final cmt = m.cumartesi ? ', Cumartesi ${_saat(m.cmtBasla)}–${_saat(m.cmtBitir)}' : '';
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
-              IconButton(tooltip: 'Mesai saatleri', onPressed: _mesaiAyari, icon: const Icon(Icons.schedule_outlined)),
               IconButton(
                 tooltip: 'Aylık bildirimi paylaş',
                 onPressed: ozet.toplamKm <= 0 && ozet.yakitTutar <= 0
@@ -147,7 +139,7 @@ class _AracimEkranState extends State<AracimEkran> {
                     ]),
                     GostergeIzgarasi(kartlar: [
                       GostergeKarti(
-                          baslik: 'Görev (mesai) kullanımı', deger: '${sayi(ozet.mesaiKm)} km', ikon: Icons.work_outline),
+                          baslik: 'Görev kullanımı', deger: '${sayi(ozet.mesaiKm)} km', ikon: Icons.work_outline),
                       GostergeKarti(
                           baslik: 'Özel kullanım',
                           deger: '${sayi(ozet.ozelKm)} km',
@@ -179,17 +171,17 @@ class _AracimEkranState extends State<AracimEkran> {
                               label: const Text('Akaryakıt Fişi'))),
                     ]),
                     const SizedBox(height: 12),
-                    BilgiKutusu(
-                        yazi: 'Mesai: hafta içi ${_saat(m.basla)}–${_saat(m.bitir)}$cmt (saat simgesinden değiştirilir). '
-                            'İki km okuması arasındaki yol, bu saatlere denk gelen süre oranında görev, kalan süre oranında '
-                            'özel kullanım sayılır. İşe varışta ve iş çıkışında birer fotoğraf yeterlidir.'),
+                    const BilgiKutusu(
+                        yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
+                            'Bir sonraki okumaya kadar gidilen yol seçilen türe yazılır. Örneğin işe varışta "Görev", '
+                            'iş çıkışında "Özel" seçmeniz yeterlidir.'),
                     if (kmler.isNotEmpty) const BolumBasligi('Kilometre okumaları'),
                     for (final k in kmler)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.speed, color: Renk.ana),
-                        title: Text('${sayi(k.km.toDouble())} km'),
+                        leading: Icon(k.ozel ? Icons.person_outline : Icons.work_outline, color: k.ozel ? Renk.turuncu : Renk.ana),
+                        title: Text('${sayi(k.km.toDouble())} km · sonrası ${k.ozel ? 'Özel' : 'Görev'}'),
                         subtitle: Text(zamanBicim(k.zaman)),
                         trailing: IconButton(
                             icon: const Icon(Icons.delete_outline, color: Renk.soluk),
@@ -229,8 +221,9 @@ double? _sayiOku(String s) {
 }
 
 class _KmDiyalog extends StatefulWidget {
-  const _KmDiyalog({required this.km, required this.sonKm, required this.okundu});
+  const _KmDiyalog({required this.km, required this.sonKm, required this.sonOzel, required this.okundu});
   final int? km, sonKm;
+  final bool? sonOzel;
   final bool okundu;
 
   @override
@@ -240,6 +233,10 @@ class _KmDiyalog extends StatefulWidget {
 class _KmDiyalogState extends State<_KmDiyalog> {
   late final c = TextEditingController(text: widget.km?.toString() ?? '');
   DateTime zaman = DateTime.now();
+  // Varsayılan: önceki okumanın tersi (işe varış → görev, iş çıkışı → özel); ilk okumada hafta içi görev.
+  late bool ozel = widget.sonOzel == null
+      ? DateTime.now().weekday >= DateTime.saturday
+      : !widget.sonOzel!;
 
   Future<void> _zamanSec() async {
     final g = await showDatePicker(
@@ -275,11 +272,22 @@ class _KmDiyalogState extends State<_KmDiyalog> {
         ),
         const SizedBox(height: 8),
         TextButton.icon(onPressed: _zamanSec, icon: const Icon(Icons.event), label: Text(zamanBicim(zaman))),
+        const SizedBox(height: 4),
+        const Text('Bu okumadan sonraki kullanım', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Görev'), icon: Icon(Icons.work_outline)),
+            ButtonSegment(value: true, label: Text('Özel'), icon: Icon(Icons.person_outline)),
+          ],
+          selected: {ozel},
+          onSelectionChanged: (s) => setState(() => ozel = s.first),
+        ),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
         FilledButton(
-            onPressed: v == null || v <= 0 ? null : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v)),
+            onPressed: v == null || v <= 0 ? null : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v, ozel: ozel)),
             child: const Text('Kaydet')),
       ],
     );
@@ -349,54 +357,4 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
       ],
     );
   }
-}
-
-class _MesaiDiyalog extends StatefulWidget {
-  const _MesaiDiyalog({required this.m});
-  final MesaiAyari m;
-
-  @override
-  State<_MesaiDiyalog> createState() => _MesaiDiyalogState();
-}
-
-class _MesaiDiyalogState extends State<_MesaiDiyalog> {
-  late int b = widget.m.basla, e = widget.m.bitir, cb = widget.m.cmtBasla, ce = widget.m.cmtBitir;
-  late bool cmt = widget.m.cumartesi;
-
-  Widget _saatSec(String ad, int dk, ValueChanged<int> ata) => ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        title: Text(ad),
-        trailing: Text(_saat(dk), style: const TextStyle(fontWeight: FontWeight.w700)),
-        onTap: () async {
-          final s = await showTimePicker(context: context, initialTime: TimeOfDay(hour: dk ~/ 60, minute: dk % 60));
-          if (s != null) setState(() => ata(s.hour * 60 + s.minute));
-        },
-      );
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Araç mesai saatleri'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          _saatSec('Hafta içi başlangıç', b, (v) => b = v),
-          _saatSec('Hafta içi bitiş', e, (v) => e = v),
-          SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Cumartesi mesai var'),
-              value: cmt,
-              onChanged: (v) => setState(() => cmt = v)),
-          if (cmt) _saatSec('Cumartesi başlangıç', cb, (v) => cb = v),
-          if (cmt) _saatSec('Cumartesi bitiş', ce, (v) => ce = v),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
-          FilledButton(
-              onPressed: e <= b || (cmt && ce <= cb)
-                  ? null
-                  : () => Navigator.pop(
-                      context, MesaiAyari(basla: b, bitir: e, cumartesi: cmt, cmtBasla: cb, cmtBitir: ce)),
-              child: const Text('Kaydet')),
-        ],
-      );
 }

@@ -16,7 +16,6 @@ class AracDeposu extends ChangeNotifier {
   static const _anahtar = 'aracim_v1';
   List<KmKaydi> km = [];
   List<YakitKaydi> yakit = [];
-  MesaiAyari mesai = const MesaiAyari();
   bool yuklendi = false;
 
   /// Drive dosyasıyla eşitleme durumu: null (henüz yok), 'tamam' ya da hata metni.
@@ -30,7 +29,6 @@ class AracDeposu extends ChangeNotifier {
       final j = jsonDecode(s) as Map<String, dynamic>;
       km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
       yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
-      mesai = MesaiAyari.oku(j['mesai']);
     }
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
@@ -42,7 +40,6 @@ class AracDeposu extends ChangeNotifier {
   String _durumJson() => jsonEncode({
         'km': [for (final k in km) k.json()],
         'yakit': [for (final y in yakit) y.json()],
-        'mesai': mesai.json(),
       });
 
   bool get _sunucuVar => VeriDeposu.ben.link != null && !VeriDeposu.ben.paylasimLinki;
@@ -55,7 +52,6 @@ class AracDeposu extends ChangeNotifier {
         final j = await VeriDeposu.ben.aracOku();
         km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
         yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
-        if (j['mesai'] is Map) mesai = MesaiAyari.oku(j['mesai']);
         await _yerelYaz();
       } else {
         await VeriDeposu.ben.aracKaydet(_durumJson());
@@ -107,13 +103,11 @@ class AracDeposu extends ChangeNotifier {
     await _kaydet();
   }
 
-  Future<void> mesaiAyarla(MesaiAyari m) async {
-    mesai = m;
-    await _kaydet();
-  }
-
   /// Son km okuması (yeni okumada makul aralık için).
   int? get sonKm => km.isEmpty ? null : km.last.km;
+
+  /// Son okumada seçilen kullanım türü (yeni okumada varsayılan tersi önerilir).
+  bool? get sonOzel => km.isEmpty ? null : km.last.ozel;
 }
 
 /// Fotoğraftaki metni telefonun içinde okur (Google ML Kit); fotoğraf hiçbir yere gönderilmez.

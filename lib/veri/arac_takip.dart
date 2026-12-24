@@ -1,18 +1,20 @@
 // Aracım: şirket aracının km ve yakıt kaydı, mesai / özel kullanım ayrımı.
 // Kayıtlar yalnızca telefonda tutulur; şirkete yalnızca aylık özet iletilir.
 
-/// Gösterge fotoğrafından alınan kilometre okuması.
+/// Gösterge fotoğrafından alınan kilometre okuması. [ozel]: bu okumadan sonraki kullanımın türü
+/// (bir sonraki okumaya kadar gidilen yol bu türe yazılır).
 class KmKaydi {
-  const KmKaydi({required this.zaman, required this.km});
+  const KmKaydi({required this.zaman, required this.km, this.ozel = false});
   final DateTime zaman;
   final int km;
+  final bool ozel;
 
-  Map<String, Object> json() => {'z': zaman.toIso8601String(), 'km': km};
+  Map<String, Object> json() => {'z': zaman.toIso8601String(), 'km': km, 'o': ozel};
   static KmKaydi? oku(Object? j) {
     if (j is! Map) return null;
     final z = DateTime.tryParse('${j['z']}');
     final k = j['km'];
-    return z == null || k is! num ? null : KmKaydi(zaman: z, km: k.toInt());
+    return z == null || k is! num ? null : KmKaydi(zaman: z, km: k.toInt(), ozel: j['o'] == true || j['o'] == 'Özel');
   }
 }
 
@@ -34,43 +36,9 @@ class YakitKaydi {
   }
 }
 
-/// Araçta mesai sayılan saatler (dakika cinsinden, gün başından itibaren).
-class MesaiAyari {
-  const MesaiAyari({
-    this.basla = 8 * 60 + 30,
-    this.bitir = 18 * 60,
-    this.cumartesi = false,
-    this.cmtBasla = 8 * 60 + 30,
-    this.cmtBitir = 13 * 60,
-  });
-  final int basla, bitir;
-  final bool cumartesi;
-  final int cmtBasla, cmtBitir;
-
-  /// Verilen günün mesai aralığı (dakika); mesai yoksa null.
-  (int, int)? gun(DateTime d) => switch (d.weekday) {
-        DateTime.saturday => cumartesi && cmtBitir > cmtBasla ? (cmtBasla, cmtBitir) : null,
-        DateTime.sunday => null,
-        _ => bitir > basla ? (basla, bitir) : null,
-      };
-
-  Map<String, Object> json() => {'b': basla, 'e': bitir, 'c': cumartesi, 'cb': cmtBasla, 'ce': cmtBitir};
-  static MesaiAyari oku(Object? j) {
-    if (j is! Map) return const MesaiAyari();
-    int s(String k, int v) => j[k] is num ? (j[k] as num).toInt() : v;
-    const d = MesaiAyari();
-    return MesaiAyari(
-      basla: s('b', d.basla),
-      bitir: s('e', d.bitir),
-      cumartesi: j['c'] == true,
-      cmtBasla: s('cb', d.cmtBasla),
-      cmtBitir: s('ce', d.cmtBitir),
-    );
-  }
-}
-
 /// Bir ayın kullanım özeti.
 class AracAyOzeti {
+  /// mesaiKm: görev kullanımı.
   double mesaiKm = 0, ozelKm = 0, litre = 0, yakitTutar = 0;
   double get toplamKm => mesaiKm + ozelKm;
   double get ozelOran => toplamKm > 0 ? ozelKm / toplamKm : 0;
@@ -83,43 +51,28 @@ class AracAyOzeti {
 /// "yyyy-MM" ay anahtarı.
 String ayAnahtari(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
-/// Ardışık km okumaları arasındaki km'yi, iki okuma arasındaki süre boyunca eşit hızla
-/// gidilmiş sayarak gün gün mesai ve özel kullanıma, ay ay paylaştırır.
-Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit, MesaiAyari m) {
+/// Ardışık iki km okuması arasındaki yol, ilk okumada seçilen kullanım türüne (görev / özel) yazılır;
+/// iki okuma farklı aylara düşerse yol, süre oranında aylara paylaştırılır.
+Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
   final s = [...km]..sort((a, b) => a.zaman.compareTo(b.zaman));
   final o = <String, AracAyOzeti>{};
   AracAyOzeti ay(DateTime d) => o.putIfAbsent(ayAnahtari(d), AracAyOzeti.new);
+  void ekle(KmKaydi a, DateTime d, double v) => a.ozel ? ay(d).ozelKm += v : ay(d).mesaiKm += v;
   for (var i = 1; i < s.length; i++) {
     final a = s[i - 1], b = s[i];
     final fark = b.km - a.km;
-    final sure = b.zaman.difference(a.zaman).inSeconds;
     if (fark <= 0) continue;
+    final sure = b.zaman.difference(a.zaman).inSeconds;
     if (sure <= 0) {
-      // Aynı anda iki okuma: o anın türüne yazılır.
-      final z = a.zaman, g = m.gun(z), dk = z.hour * 60 + z.minute;
-      final mesai = g != null && dk >= g.$1 && dk < g.$2;
-      mesai ? ay(z).mesaiKm += fark : ay(z).ozelKm += fark;
+      ekle(a, a.zaman, fark.toDouble());
       continue;
     }
-    final hiz = fark / sure; // km / sn
-    var gun = DateTime(a.zaman.year, a.zaman.month, a.zaman.day);
-    while (gun.isBefore(b.zaman)) {
-      final ertesi = DateTime(gun.year, gun.month, gun.day + 1);
-      final bas = a.zaman.isAfter(gun) ? a.zaman : gun;
-      final son = b.zaman.isBefore(ertesi) ? b.zaman : ertesi;
-      final toplam = son.difference(bas).inSeconds;
-      if (toplam > 0) {
-        var mesai = 0;
-        final g = m.gun(gun);
-        if (g != null) {
-          final mb = gun.add(Duration(minutes: g.$1)), me = gun.add(Duration(minutes: g.$2));
-          final kb = bas.isAfter(mb) ? bas : mb, ks = son.isBefore(me) ? son : me;
-          if (ks.isAfter(kb)) mesai = ks.difference(kb).inSeconds;
-        }
-        ay(gun).mesaiKm += hiz * mesai;
-        ay(gun).ozelKm += hiz * (toplam - mesai);
-      }
-      gun = ertesi;
+    var bas = a.zaman;
+    while (bas.isBefore(b.zaman)) {
+      final ayBasi = DateTime(bas.year, bas.month + 1);
+      final son = b.zaman.isBefore(ayBasi) ? b.zaman : ayBasi;
+      ekle(a, bas, fark * son.difference(bas).inSeconds / sure);
+      bas = son;
     }
   }
   for (final y in yakit) {
