@@ -128,6 +128,12 @@ class _AracimEkranState extends State<AracimEkran> {
     if (c != null) await d.cezaGuncelle(e, c);
   }
 
+  Future<void> _bordroGir() async {
+    final b = await showDialog<BordroKesinti>(
+        context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy(ayAnahtari(ay))));
+    if (b != null) await d.bordroYaz(b);
+  }
+
   Future<bool> _silOnay(String ne) async =>
       await showDialog<bool>(
         context: context,
@@ -156,6 +162,14 @@ class _AracimEkranState extends State<AracimEkran> {
           final cezalar = d.ceza.where((c) => buAy(c.tarih) || !c.odendi).toList().reversed.toList();
           final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold<double>(0, (t, c) => t + c.tutar);
           final bekleyen = d.ceza.where((c) => !c.odendi).toList();
+          final bordro = d.bordroAy(ayAnahtari(ay));
+          final kiyas = bordro == null
+              ? null
+              : BordroKiyas(ozet, bordro,
+                  tuketim100: ozet.tuketim100 ?? genelTuketim(d.km, d.yakit),
+                  cezaKayitli: d.ceza
+                      .where((c) => c.bordro && c.odeme != null && buAy(c.odeme!))
+                      .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
               IconButton(
@@ -222,8 +236,21 @@ class _AracimEkranState extends State<AracimEkran> {
                               label: const Text('Akaryakıt Fişi'))),
                     ]),
                     const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                        onPressed: _cezaEkle, icon: const Icon(Icons.gavel_outlined), label: const Text('Trafik Cezası')),
+                    Row(children: [
+                      Expanded(
+                          child: OutlinedButton.icon(
+                              onPressed: _cezaEkle, icon: const Icon(Icons.gavel_outlined), label: const Text('Trafik Cezası'))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                          child: OutlinedButton.icon(
+                              onPressed: _bordroGir,
+                              icon: const Icon(Icons.request_quote_outlined),
+                              label: const Text('Bordro Kesintisi'))),
+                    ]),
+                    if (kiyas != null) ...[
+                      const BolumBasligi('Bordro karşılaştırması'),
+                      _BordroKarti(k: kiyas),
+                    ],
                     const SizedBox(height: 12),
                     const BilgiKutusu(
                         yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
@@ -274,7 +301,7 @@ class _AracimEkranState extends State<AracimEkran> {
                         leading: Icon(Icons.gavel_outlined, color: c.odendi ? Renk.soluk : Renk.kirmizi),
                         title: Text('${c.tur} · ${tl(c.tutar)} · ${c.ozel ? 'Özel' : 'Görev'}'),
                         subtitle: Text(
-                            '${tarihKisa(c.tarih)} · ${c.odendi ? 'Ödendi ${tarihKisa(c.odeme!)} · ${tl(c.odenecek(bugun))}' : _cezaDurum(c, bugun)}',
+                            '${tarihKisa(c.tarih)} · ${c.odendi ? '${c.bordro ? 'Bordrodan kesildi' : 'Ödendi'} ${tarihKisa(c.odeme!)} · ${tl(c.odenecek(bugun))}' : _cezaDurum(c, bugun)}',
                             style: TextStyle(
                                 color: c.odendi ? Renk.soluk : c.kalanGun(bugun) <= 5 ? Renk.kirmizi : Renk.turuncu)),
                         onTap: () => _cezaDuzenle(c),
@@ -504,6 +531,8 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
   late String tur = m?.tur ?? widget.tur ?? 'Diğer';
   late bool ozel = m?.ozel ?? false;
   late DateTime? odeme = m?.odeme;
+  late bool bordro = m?.bordro ?? false;
+  late final o = TextEditingController(text: m?.odenen == null ? '' : _f.format(m!.odenen));
 
   Future<DateTime?> _gun(DateTime ilk) => showDatePicker(
       context: context, initialDate: ilk, firstDate: DateTime(2025), lastDate: DateTime.now().add(const Duration(days: 1)));
@@ -574,6 +603,24 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
                 final g = await _gun(DateTime.now());
                 if (g != null) setState(() => odeme = g);
               }),
+          if (odeme != null) ...[
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Şahsen ödendi')),
+                ButtonSegment(value: true, label: Text('Bordrodan kesildi')),
+              ],
+              selected: {bordro},
+              onSelectionChanged: (s) => setState(() => bordro = s.first),
+            ),
+            TextField(
+                controller: o,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                    labelText: bordro ? 'Bordrodan kesilen tutar' : 'Ödenen tutar',
+                    suffixText: 'TL',
+                    helperText: 'Boş bırakılırsa ${tl(gecici.odenecek(odeme!))} kabul edilir'),
+                onChanged: (_) => setState(() {})),
+          ],
           const Text('İndirim: tebliğden itibaren bir ay içinde ödenirse %25.',
               style: TextStyle(fontSize: 12, color: Renk.soluk)),
         ]),
@@ -584,7 +631,109 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
             onPressed: tv == null || tv <= 0
                 ? null
                 : () => Navigator.pop(
-                    context, CezaKaydi(tarih: tarih, teblig: teblig, tur: tur, tutar: tv, ozel: ozel, odeme: odeme)),
+                    context,
+                    CezaKaydi(
+                        tarih: tarih,
+                        teblig: teblig,
+                        tur: tur,
+                        tutar: tv,
+                        ozel: ozel,
+                        odeme: odeme,
+                        bordro: odeme != null && bordro,
+                        odenen: odeme == null ? null : _sayiOku(o.text))),
+            child: const Text('Kaydet')),
+      ],
+    );
+  }
+}
+
+class _BordroKarti extends StatelessWidget {
+  const _BordroKarti({required this.k});
+  final BordroKiyas k;
+
+  @override
+  Widget build(BuildContext context) {
+    String fark(double f) =>
+        f.abs() < 1 ? 'uyumlu' : f > 0 ? '${tl(f)} fazla kesilmiş' : '${tl(-f)} eksik kesilmiş';
+    Widget satir(String a, String b, {Color? renk}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Expanded(child: Text(a, style: const TextStyle(color: Renk.soluk))),
+            Text(b, style: TextStyle(fontWeight: FontWeight.w600, color: renk)),
+          ]),
+        );
+    final y = k.yakitFark, c = k.cezaFark;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Akaryakıt', style: TextStyle(fontWeight: FontWeight.w700)),
+          satir('Bordrodan kesilen', tl(k.b.yakit)),
+          satir('Uygulamanın hesabı (özel kullanım)', tl(k.o.ozelYakitPayi)),
+          satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
+          const Divider(),
+          const Text('Kesintiye göre kullanım', style: TextStyle(fontWeight: FontWeight.w700)),
+          satir('Özel kullanım oranı',
+              k.ozelOran == null ? 'ayın akaryakıt alımı yok' : '%${sayi(k.ozelOran! * 100, ondalik: 1)}'),
+          if (k.ozelLitre != null) satir('Özel kullanım yakıtı', '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
+          satir('Özel kullanım', k.ozelKm == null ? 'tüketim verisi yok' : '≈ ${sayi(k.ozelKm)} km'),
+          satir('Görev kullanımı', k.gorevKm == null ? 'ayın km kaydı yok' : '≈ ${sayi(k.gorevKm)} km'),
+          if (k.b.ceza > 0 || k.cezaKayitli > 0) ...[
+            const Divider(),
+            const Text('Trafik cezası', style: TextStyle(fontWeight: FontWeight.w700)),
+            satir('Bordrodan kesilen', tl(k.b.ceza)),
+            satir('Kayıtlı cezalar (bordrodan)', tl(k.cezaKayitli)),
+            satir('Fark', fark(c), renk: c.abs() < 1 ? Renk.ana : Renk.kirmizi),
+          ],
+          const SizedBox(height: 4),
+          const Text('Km tahmini, kesinti ÷ ortalama litre fiyatı ve ortalama tüketimle hesaplanır.',
+              style: TextStyle(fontSize: 11, color: Renk.soluk)),
+        ]),
+      ),
+    );
+  }
+}
+
+class _BordroDiyalog extends StatefulWidget {
+  const _BordroDiyalog({required this.ay, this.mevcut});
+  final DateTime ay;
+  final BordroKesinti? mevcut;
+
+  @override
+  State<_BordroDiyalog> createState() => _BordroDiyalogState();
+}
+
+class _BordroDiyalogState extends State<_BordroDiyalog> {
+  final _f = NumberFormat('0.##', 'tr_TR');
+  late final y = TextEditingController(text: (widget.mevcut?.yakit ?? 0) > 0 ? _f.format(widget.mevcut!.yakit) : '');
+  late final c = TextEditingController(text: (widget.mevcut?.ceza ?? 0) > 0 ? _f.format(widget.mevcut!.ceza) : '');
+
+  @override
+  Widget build(BuildContext context) {
+    final yv = _sayiOku(y.text) ?? 0, cv = _sayiOku(c.text) ?? 0;
+    return AlertDialog(
+      title: Text('Bordro kesintisi – ${_ayAdi(widget.ay)}'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Bordronun "Özel Kesintiler" bölümündeki araç kalemlerini girin. Maaş ve diğer kesintiler girilmez.',
+            style: TextStyle(color: Renk.soluk)),
+        TextField(
+            controller: y,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Araç yakıt kesintisi', suffixText: 'TL'),
+            onChanged: (_) => setState(() {})),
+        TextField(
+            controller: c,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Trafik cezası kesintisi', suffixText: 'TL'),
+            onChanged: (_) => setState(() {})),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: yv < 0 || cv < 0
+                ? null
+                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(widget.ay), yakit: yv, ceza: cv)),
             child: const Text('Kaydet')),
       ],
     );

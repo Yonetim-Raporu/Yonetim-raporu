@@ -190,12 +190,25 @@ const cezaTurleri = ['Hız', 'Park', 'Kırmızı ışık', 'Emniyet kemeri', 'Di
 /// [ozel]: ceza özel kullanım sırasında mı alındı (görevdeki ceza şirket, özeldeki kişi adına izlenir).
 class CezaKaydi {
   const CezaKaydi(
-      {required this.tarih, required this.teblig, required this.tur, required this.tutar, this.ozel = false, this.odeme});
+      {required this.tarih,
+      required this.teblig,
+      required this.tur,
+      required this.tutar,
+      this.ozel = false,
+      this.odeme,
+      this.bordro = false,
+      this.odenen});
   final DateTime tarih, teblig;
   final String tur;
   final double tutar;
   final bool ozel;
   final DateTime? odeme;
+
+  /// Ödeme şekli: maaştan (bordro özel kesintisi) kesildi mi.
+  final bool bordro;
+
+  /// Fiilen ödenen / bordrodan kesilen tutar; girilmediyse indirim kuralına göre hesaplanır.
+  final double? odenen;
 
   bool get odendi => odeme != null;
 
@@ -215,6 +228,7 @@ class CezaKaydi {
 
   /// Ödenen ya da ödenecek tutar: süresinde ödendiyse indirimli.
   double odenecek(DateTime bugun) {
+    if (odenen != null) return odenen!;
     final g = odeme ?? bugun;
     return !DateTime(g.year, g.month, g.day).isAfter(indirimSon) ? indirimli : tutar;
   }
@@ -226,6 +240,8 @@ class CezaKaydi {
         'tl': tutar,
         'o': ozel,
         if (odeme != null) 'od': odeme!.toIso8601String(),
+        if (bordro) 'b': true,
+        if (odenen != null) 'ot': odenen!,
       };
   static CezaKaydi? oku(Object? j) {
     if (j is! Map) return null;
@@ -238,8 +254,62 @@ class CezaKaydi {
         tur: cezaTurleri.contains(j['tr']) ? '${j['tr']}' : 'Diğer',
         tutar: tl.toDouble(),
         ozel: j['o'] == true || j['o'] == 'Özel',
-        odeme: DateTime.tryParse('${j['od'] ?? ''}'));
+        odeme: DateTime.tryParse('${j['od'] ?? ''}'),
+        bordro: j['b'] == true || j['b'] == 'Bordro',
+        odenen: j['ot'] is num && (j['ot'] as num) > 0 ? (j['ot'] as num).toDouble() : null);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Bordro kesintileri ve karşılaştırma
+
+/// Bir kullanım ayı için bordrodaki araç kesintileri (yalnızca bu iki kalem; maaş bilgisi tutulmaz).
+class BordroKesinti {
+  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0});
+
+  /// "yyyy-MM": kesintinin ait olduğu kullanım ayı.
+  final String ay;
+  final double yakit, ceza;
+
+  Map<String, Object> json() => {'ay': ay, 'y': yakit, 'c': ceza};
+  static BordroKesinti? oku(Object? j) {
+    if (j is! Map || !RegExp(r'^\d{4}-\d{2}$').hasMatch('${j['ay']}')) return null;
+    double n(Object? v) => v is num ? v.toDouble() : 0;
+    return BordroKesinti(ay: '${j['ay']}', yakit: n(j['y']), ceza: n(j['c']));
+  }
+}
+
+/// Tüm "depo dolu" dönemlerinden genel ortalama tüketim (L/100 km); dönem yoksa null.
+double? genelTuketim(List<KmKaydi> km, List<YakitKaydi> yakit) {
+  var l = 0.0, k = 0;
+  for (final d in yakitAraliklari(km, yakit)) {
+    l += d.litre;
+    k += d.km;
+  }
+  return k > 0 ? l / k * 100 : null;
+}
+
+/// Bordro kesintisi ile uygulamanın hesabının karşılaştırması.
+class BordroKiyas {
+  BordroKiyas(this.o, this.b, {double? tuketim100, required this.cezaKayitli}) {
+    final fiyat = o.litre > 0 && o.yakitTutar > 0 ? o.yakitTutar / o.litre : null;
+    ozelOran = o.yakitTutar > 0 ? b.yakit / o.yakitTutar : null;
+    ozelLitre = fiyat == null ? null : b.yakit / fiyat;
+    ozelKm = ozelLitre == null || tuketim100 == null || tuketim100 <= 0 ? null : ozelLitre! / tuketim100 * 100;
+    gorevKm = ozelKm == null || o.toplamKm <= 0 ? null : (o.toplamKm - ozelKm!).clamp(0, o.toplamKm).toDouble();
+  }
+  final AracAyOzeti o;
+  final BordroKesinti b;
+
+  /// Bu aya ait, bordrodan kesildi olarak işaretlenen cezaların tutarı.
+  final double cezaKayitli;
+
+  /// Şirketin kesintisinden çıkan özel kullanım: yakıt tutarına oranı, litre, km (ortalama tüketimle) ve kalan görev km'si.
+  double? ozelOran, ozelLitre, ozelKm, gorevKm;
+
+  /// Kesilen − hesaplanan (pozitif: fazla kesinti).
+  double get yakitFark => b.yakit - o.ozelYakitPayi;
+  double get cezaFark => b.ceza - cezaKayitli;
 }
 
 // ---------------------------------------------------------------------------

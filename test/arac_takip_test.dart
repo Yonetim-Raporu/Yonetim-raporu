@@ -139,5 +139,32 @@ void main() {
       expect(r.tur, 'Hız');
     });
   });
+
+  group('Bordro karşılaştırması', () {
+    test('kesintiden özel oran, litre ve km', () {
+      final o = AracAyOzeti()
+        ..mesaiKm = 800
+        ..ozelKm = 200
+        ..litre = 100
+        ..yakitTutar = 5000
+        ..ozelYakitPayi = 1000;
+      final k = BordroKiyas(o, const BordroKesinti(ay: '2026-11', yakit: 1500, ceza: 1500),
+          tuketim100: 6, cezaKayitli: 1500);
+      expect(k.ozelOran, closeTo(0.3, 1e-9));
+      expect(k.ozelLitre, closeTo(30, 1e-9));
+      expect(k.ozelKm, closeTo(500, 1e-9));
+      expect(k.gorevKm, closeTo(500, 1e-9));
+      expect(k.yakitFark, 500);
+      expect(k.cezaFark, 0);
+    });
+    test('json ve bordrodan kesilen ceza tutarı', () {
+      expect(BordroKesinti.oku(const BordroKesinti(ay: '2026-12', yakit: 10).json())!.yakit, 10);
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 11, 1), teblig: DateTime(2026, 11, 1), tur: 'Park', tutar: 2000,
+          odeme: DateTime(2026, 12, 5), bordro: true, odenen: 1500);
+      final o = CezaKaydi.oku(c.json())!;
+      expect([o.bordro, o.odenecek(DateTime(2027))], [true, 1500.0]);
+    });
+  });
 }
 
