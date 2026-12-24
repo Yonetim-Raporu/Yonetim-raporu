@@ -385,9 +385,14 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
               decoration: InputDecoration(
                   labelText: 'Kilometre sayacı',
                   suffixText: 'km',
-                  helperText: widget.sonKm == null ? 'Göstergedeki toplam km' : 'Son okuma: ${sayi(widget.sonKm!.toDouble())} km',
+                  helperText: kv == null
+                      ? 'Bilinmiyorsa boş bırakın; bu alımda tüketim hesaplanmaz'
+                      : widget.sonKm == null
+                          ? 'Göstergedeki toplam km'
+                          : 'Son okuma: ${sayi(widget.sonKm!.toDouble())} km',
                   errorText: dusuk ? 'Son okumadan düşük' : null),
               onChanged: (_) => setState(() {})),
+          const SizedBox(height: 12),
           TextField(
               controller: l,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -412,7 +417,7 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
         FilledButton(
-            onPressed: lv == null || tv == null || kv == null || lv <= 0 || tv <= 0 || kv <= 0
+            onPressed: lv == null || tv == null || lv <= 0 || tv <= 0 || (kv != null && kv <= 0)
                 ? null
                 : () => Navigator.pop(context, YakitKaydi(tarih: tarih, litre: lv, tutar: tv, km: kv, dolu: dolu)),
             child: const Text('Kaydet')),
