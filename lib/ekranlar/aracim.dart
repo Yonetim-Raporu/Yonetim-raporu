@@ -100,8 +100,17 @@ class _AracimEkranState extends State<AracimEkran> {
     final f = fisCoz(metin);
     final y = await showDialog<YakitKaydi>(
         context: context,
-        builder: (_) => _YakitDiyalog(tarih: f.tarih, litre: f.litre, tutar: f.tutar, okundu: metin.isNotEmpty));
+        builder: (_) => _YakitDiyalog(
+            tarih: f.tarih, litre: f.litre, tutar: f.tutar, km: null, dolu: true, sonKm: d.sonKm, okundu: metin.isNotEmpty));
     if (y != null) await d.yakitEkle(y);
+  }
+
+  Future<void> _yakitDuzenle(YakitKaydi e) async {
+    final y = await showDialog<YakitKaydi>(
+        context: context,
+        builder: (_) => _YakitDiyalog(
+            tarih: e.tarih, litre: e.litre, tutar: e.tutar, km: e.km, dolu: e.dolu, sonKm: null, okundu: false, duzenle: true));
+    if (y != null) await d.yakitGuncelle(e, y);
   }
 
   Future<bool> _silOnay(String ne) async =>
@@ -126,6 +135,7 @@ class _AracimEkranState extends State<AracimEkran> {
           bool buAy(DateTime t) => t.year == ay.year && t.month == ay.month;
           final kmler = d.km.where((k) => buAy(k.zaman)).toList().reversed.toList();
           final fisler = d.yakit.where((y) => buAy(y.tarih)).toList().reversed.toList();
+          final donemler = {for (final x in yakitAraliklari(d.km, d.yakit)) x.son: x};
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
               IconButton(
@@ -187,7 +197,8 @@ class _AracimEkranState extends State<AracimEkran> {
                     const BilgiKutusu(
                         yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
                             'Bir sonraki okumaya kadar gidilen yol seçilen türe yazılır. Örneğin işe varışta "Görev", '
-                            'iş çıkışında "Özel" seçmeniz yeterlidir.'),
+                            'iş çıkışında "Özel" seçmeniz yeterlidir. Akaryakıt alımında kilometre sayacını girin ve '
+                            'depoyu doldurduysanız "Depo dolu" seçili kalsın; tüketim iki dolum arasında hesaplanır.'),
                     if (kmler.isNotEmpty) const BolumBasligi('Kilometre okumaları'),
                     for (final k in kmler)
                       ListTile(
@@ -202,18 +213,26 @@ class _AracimEkranState extends State<AracimEkran> {
                               if (await _silOnay('${zamanBicim(k.zaman)} tarihli km okuması')) await d.kmSil(k);
                             }),
                       ),
-                    if (fisler.isNotEmpty) const BolumBasligi('Akaryakıt fişleri'),
+                    if (fisler.isNotEmpty) const BolumBasligi('Akaryakıt alımları'),
                     for (final y in fisler)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.local_gas_station_outlined, color: Renk.mavi),
-                        title: Text('${sayi(y.litre, ondalik: 2)} L · ${tl(y.tutar)}'),
-                        subtitle: Text('${tarihKisa(y.tarih)} · ${sayi(y.birimFiyat, ondalik: 2)} TL/L'),
+                        title: Text('${sayi(y.litre, ondalik: 2)} L · ${tl(y.tutar)} · ${sayi(y.birimFiyat, ondalik: 2)} TL/L'),
+                        subtitle: Text([
+                          '${zamanBicim(y.tarih)} · ${y.km == null ? 'km girilmedi' : '${sayi(y.km!.toDouble())} km'}'
+                              '${y.dolu ? ' · depo dolu' : ' · kısmi'}',
+                          if (donemler[y] case final x?)
+                            'Önceki dolumdan beri ${sayi(x.km.toDouble())} km · ${sayi(x.tuketim100, ondalik: 1)} L/100 km · '
+                                '${sayi(x.kmMaliyet, ondalik: 2)} TL/km · görev ${sayi(x.gorevKm)} / özel ${sayi(x.ozelKm)} km',
+                        ].join('\n'),
+                            style: TextStyle(color: y.km == null ? Renk.kirmizi : Renk.soluk)),
+                        onTap: () => _yakitDuzenle(y),
                         trailing: IconButton(
                             icon: const Icon(Icons.delete_outline, color: Renk.soluk),
                             onPressed: () async {
-                              if (await _silOnay('${tarihKisa(y.tarih)} tarihli akaryakıt fişi')) await d.yakitSil(y);
+                              if (await _silOnay('${tarihKisa(y.tarih)} tarihli akaryakıt alımı')) await d.yakitSil(y);
                             }),
                       ),
                     const SizedBox(height: 8),
@@ -308,10 +327,19 @@ class _KmDiyalogState extends State<_KmDiyalog> {
 }
 
 class _YakitDiyalog extends StatefulWidget {
-  const _YakitDiyalog({required this.tarih, required this.litre, required this.tutar, required this.okundu});
+  const _YakitDiyalog(
+      {required this.tarih,
+      required this.litre,
+      required this.tutar,
+      required this.km,
+      required this.dolu,
+      required this.sonKm,
+      required this.okundu,
+      this.duzenle = false});
   final DateTime? tarih;
   final double? litre, tutar;
-  final bool okundu;
+  final int? km, sonKm;
+  final bool dolu, okundu, duzenle;
 
   @override
   State<_YakitDiyalog> createState() => _YakitDiyalogState();
@@ -321,51 +349,72 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
   final _f = NumberFormat('0.##', 'tr_TR');
   late final l = TextEditingController(text: widget.litre == null ? '' : _f.format(widget.litre));
   late final t = TextEditingController(text: widget.tutar == null ? '' : _f.format(widget.tutar));
+  late final k = TextEditingController(text: widget.km?.toString() ?? '');
   late DateTime tarih = widget.tarih ?? DateTime.now();
+  late bool dolu = widget.dolu;
+
+  Future<void> _zamanSec() async {
+    final g = await showDatePicker(
+        context: context, initialDate: tarih, firstDate: DateTime(2025), lastDate: DateTime.now().add(const Duration(days: 1)));
+    if (g == null || !mounted) return;
+    final s = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(tarih));
+    setState(() => tarih = DateTime(g.year, g.month, g.day, s?.hour ?? tarih.hour, s?.minute ?? tarih.minute));
+  }
 
   @override
   Widget build(BuildContext context) {
     final lv = _sayiOku(l.text), tv = _sayiOku(t.text);
+    final kv = int.tryParse(k.text.replaceAll(RegExp(r'\D'), ''));
     final eksik = widget.okundu && (widget.litre == null || widget.tutar == null || widget.tarih == null);
+    final dusuk = kv != null && widget.sonKm != null && kv < widget.sonKm!;
     return AlertDialog(
-      title: const Text('Akaryakıt fişi'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(
-            widget.okundu
-                ? (eksik ? 'Fişteki bazı değerler okunamadı; eksikleri girin.' : 'Fişten okunan değerleri kontrol edin.')
-                : 'Fiş bilgilerini girin.',
-            style: const TextStyle(color: Renk.soluk)),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: () async {
-            final g = await showDatePicker(
-                context: context, initialDate: tarih, firstDate: DateTime(2025), lastDate: DateTime.now().add(const Duration(days: 1)));
-            if (g != null) setState(() => tarih = g);
-          },
-          icon: const Icon(Icons.event),
-          label: Text(tarihKisa(tarih)),
-        ),
-        TextField(
-            controller: l,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Miktar', suffixText: 'L'),
-            onChanged: (_) => setState(() {})),
-        TextField(
-            controller: t,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Toplam tutar', suffixText: 'TL'),
-            onChanged: (_) => setState(() {})),
-        if (lv != null && tv != null && lv > 0)
-          Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('Litre fiyatı: ${sayi(tv / lv, ondalik: 2)} TL', style: const TextStyle(color: Renk.soluk))),
-      ]),
+      title: Text(widget.duzenle ? 'Akaryakıt alımını düzenle' : 'Akaryakıt alımı'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (!widget.duzenle)
+            Text(
+                widget.okundu
+                    ? (eksik ? 'Fişteki bazı değerler okunamadı; eksikleri girin.' : 'Fişten okunan değerleri kontrol edin.')
+                    : 'Fiş bilgilerini girin.',
+                style: const TextStyle(color: Renk.soluk)),
+          const SizedBox(height: 8),
+          TextButton.icon(onPressed: _zamanSec, icon: const Icon(Icons.event), label: Text('Fiş tarihi: ${zamanBicim(tarih)}')),
+          TextField(
+              controller: k,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                  labelText: 'Kilometre sayacı',
+                  suffixText: 'km',
+                  helperText: widget.sonKm == null ? 'Göstergedeki toplam km' : 'Son okuma: ${sayi(widget.sonKm!.toDouble())} km',
+                  errorText: dusuk ? 'Son okumadan düşük' : null),
+              onChanged: (_) => setState(() {})),
+          TextField(
+              controller: l,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Miktar', suffixText: 'L'),
+              onChanged: (_) => setState(() {})),
+          TextField(
+              controller: t,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Toplam tutar', suffixText: 'TL'),
+              onChanged: (_) => setState(() {})),
+          SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Depo dolu'),
+              subtitle: const Text('Tüketim iki "depo dolu" alım arasında hesaplanır'),
+              value: dolu,
+              onChanged: (v) => setState(() => dolu = v)),
+          if (lv != null && tv != null && lv > 0)
+            Text('Litre fiyatı: ${sayi(tv / lv, ondalik: 2)} TL', style: const TextStyle(color: Renk.soluk)),
+        ]),
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
         FilledButton(
-            onPressed: lv == null || tv == null || lv <= 0 || tv <= 0
+            onPressed: lv == null || tv == null || kv == null || lv <= 0 || tv <= 0 || kv <= 0
                 ? null
-                : () => Navigator.pop(context, YakitKaydi(tarih: tarih, litre: lv, tutar: tv)),
+                : () => Navigator.pop(context, YakitKaydi(tarih: tarih, litre: lv, tutar: tv, km: kv, dolu: dolu)),
             child: const Text('Kaydet')),
       ],
     );

@@ -98,6 +98,13 @@ class AracDeposu extends ChangeNotifier {
     await _kaydet();
   }
 
+  Future<void> yakitGuncelle(YakitKaydi eski, YakitKaydi yeni) async {
+    final i = yakit.indexOf(eski);
+    if (i < 0) return;
+    yakit[i] = yeni;
+    await _kaydet();
+  }
+
   Future<void> yakitSil(YakitKaydi y) async {
     yakit.remove(y);
     await _kaydet();
