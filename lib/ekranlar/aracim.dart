@@ -389,8 +389,16 @@ class _AracimEkranState extends State<AracimEkran> {
                           renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Özel kullanıma düşen akaryakıt',
-                          deger: _tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
-                          alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
+                          deger: bordro != null && bordro.yakit > 0
+                              ? _tl(bordro.yakit)
+                              : tOzel != null && d.kmFiyat != null
+                                  ? '≈ ${_tl(tOzel * d.kmFiyat!)}'
+                                  : _tl(ozet.ozelYakitPayi),
+                          alt: bordro != null && bordro.yakit > 0
+                              ? 'Bordro kesintisi'
+                              : tOzel != null && d.kmFiyat != null
+                                  ? 'Tahmini kesinti (≈ ${sayi(tOzel)} km × ${sayi(d.kmFiyat, ondalik: 2)} TL); bordro gelince kesinleşir'
+                                  : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(
