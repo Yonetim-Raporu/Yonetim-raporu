@@ -392,6 +392,7 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
                           : 'Son okuma: ${sayi(widget.sonKm!.toDouble())} km',
                   errorText: dusuk ? 'Son okumadan düşük' : null),
               onChanged: (_) => setState(() {})),
+          const SizedBox(height: 12),
           TextField(
               controller: l,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
