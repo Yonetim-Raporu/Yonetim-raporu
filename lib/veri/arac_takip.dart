@@ -1,4 +1,4 @@
-// Aracım: şirket aracının km ve yakıt kaydı, mesai / özel kullanım ayrımı.
+// Aracım: şirket aracının km ve yakıt kaydı, görev / özel kullanım ayrımı ve yakıt tüketimi.
 // Kayıtlar yalnızca telefonda tutulur; şirkete yalnızca aylık özet iletilir.
 
 /// Gösterge fotoğrafından alınan kilometre okuması. [ozel]: bu okumadan sonraki kullanımın türü
@@ -18,67 +18,165 @@ class KmKaydi {
   }
 }
 
-/// Akaryakıt fişi.
+/// Akaryakıt alımı (yakıt takip uygulamalarındaki gibi): tarih-saat, kilometre sayacı, litre, tutar
+/// ve deponun doldurulup doldurulmadığı. Tüketim, iki "depo dolu" alım arasında hesaplanır.
 class YakitKaydi {
-  const YakitKaydi({required this.tarih, required this.litre, required this.tutar});
+  const YakitKaydi({required this.tarih, required this.litre, required this.tutar, this.km, this.dolu = true});
   final DateTime tarih;
   final double litre;
   final double tutar;
+  final int? km;
+  final bool dolu;
 
   double get birimFiyat => litre > 0 ? tutar / litre : 0;
 
-  Map<String, Object> json() => {'t': tarih.toIso8601String(), 'l': litre, 'tl': tutar};
+  Map<String, Object> json() =>
+      {'t': tarih.toIso8601String(), 'l': litre, 'tl': tutar, if (km != null) 'km': km!, 'd': dolu};
   static YakitKaydi? oku(Object? j) {
     if (j is! Map) return null;
     final t = DateTime.tryParse('${j['t']}');
-    final l = j['l'], tl = j['tl'];
-    return t == null || l is! num || tl is! num ? null : YakitKaydi(tarih: t, litre: l.toDouble(), tutar: tl.toDouble());
+    final l = j['l'], tl = j['tl'], k = j['km'];
+    if (t == null || l is! num || tl is! num) return null;
+    return YakitKaydi(
+        tarih: t, litre: l.toDouble(), tutar: tl.toDouble(), km: k is num && k > 0 ? k.toInt() : null, dolu: j['d'] != false);
   }
+}
+
+/// Kilometre çizelgesinin bir parçası: [bas]–[son] km arası, tek bir kullanım türünde gidilen yol.
+class KmParcasi {
+  const KmParcasi(this.bas, this.son, this.basZaman, this.sonZaman, this.ozel);
+  final int bas, son;
+  final DateTime basZaman, sonZaman;
+  final bool ozel;
+}
+
+/// Km okumaları ve yakıt alımlarındaki sayaç değerlerinden çizelge. Yakıt alımı türü değiştirmez;
+/// yol, son km okumasında seçilen türe yazılır.
+List<KmParcasi> kmParcalari(List<KmKaydi> km, List<YakitKaydi> yakit) {
+  final n = <(DateTime, int, bool?)>[
+    for (final k in km) (k.zaman, k.km, k.ozel),
+    for (final y in yakit)
+      if (y.km != null) (y.tarih, y.km!, null),
+  ]..sort((a, b) {
+      final c = a.$1.compareTo(b.$1);
+      return c != 0 ? c : a.$2.compareTo(b.$2);
+    });
+  final l = <KmParcasi>[];
+  var ozel = false;
+  for (var i = 0; i < n.length; i++) {
+    if (n[i].$3 != null) ozel = n[i].$3!;
+    if (i + 1 < n.length && n[i + 1].$2 > n[i].$2) l.add(KmParcasi(n[i].$2, n[i + 1].$2, n[i].$1, n[i + 1].$1, ozel));
+  }
+  return l;
+}
+
+/// İki "depo dolu" alım arasındaki dönem: gidilen yol, yakılan yakıt, tüketim ve görev / özel ayrımı.
+class YakitAraligi {
+  const YakitAraligi(
+      {required this.son, required this.basKm, required this.litre, required this.tutar, required this.gorevKm, required this.ozelKm});
+  final YakitKaydi son;
+  final int basKm;
+  final double litre, tutar, gorevKm, ozelKm;
+  int get km => son.km! - basKm;
+  double get tuketim100 => km > 0 ? litre / km * 100 : 0;
+  double get ozelOran => gorevKm + ozelKm > 0 ? ozelKm / (gorevKm + ozelKm) : 0;
+  double get kmMaliyet => km > 0 ? tutar / km : 0;
+}
+
+List<YakitAraligi> yakitAraliklari(List<KmKaydi> km, List<YakitKaydi> yakit) {
+  final s = yakit.where((y) => y.km != null).toList()
+    ..sort((a, b) {
+      final c = a.km!.compareTo(b.km!);
+      return c != 0 ? c : a.tarih.compareTo(b.tarih);
+    });
+  final p = kmParcalari(km, yakit);
+  final l = <YakitAraligi>[];
+  int? onceki; // son "depo dolu" alımın sırası
+  for (var i = 0; i < s.length; i++) {
+    if (!s[i].dolu) continue;
+    if (onceki != null && s[i].km! > s[onceki].km!) {
+      final bas = s[onceki].km!, son = s[i].km!;
+      var litre = 0.0, tutar = 0.0;
+      for (var j = onceki + 1; j <= i; j++) {
+        litre += s[j].litre;
+        tutar += s[j].tutar;
+      }
+      var g = 0.0, o = 0.0;
+      for (final x in p) {
+        final ust = x.son < son ? x.son : son, alt = x.bas > bas ? x.bas : bas;
+        if (ust > alt) x.ozel ? o += ust - alt : g += ust - alt;
+      }
+      l.add(YakitAraligi(son: s[i], basKm: bas, litre: litre, tutar: tutar, gorevKm: g, ozelKm: o));
+    }
+    onceki = i;
+  }
+  return l;
 }
 
 /// Bir ayın kullanım özeti.
 class AracAyOzeti {
   /// mesaiKm: görev kullanımı.
   double mesaiKm = 0, ozelKm = 0, litre = 0, yakitTutar = 0;
+
+  /// Ay içinde kapanan "depo dolu" dönemlerinin toplam yakıtı ve yolu (tüketim için).
+  double donemLitre = 0, donemKm = 0;
+
+  /// Özel kullanıma düşen akaryakıt tutarı (her alım kendi döneminin özel oranıyla).
+  double ozelYakitPayi = 0;
   double get toplamKm => mesaiKm + ozelKm;
   double get ozelOran => toplamKm > 0 ? ozelKm / toplamKm : 0;
 
-  /// 100 km'de ortalama tüketim (litre); km veya yakıt yoksa null.
-  double? get tuketim100 => toplamKm > 0 && litre > 0 ? litre / toplamKm * 100 : null;
-  double get ozelYakitPayi => yakitTutar * ozelOran;
+  /// 100 km'de ortalama tüketim (depo dolu – depo dolu yöntemi); dönem yoksa null.
+  double? get tuketim100 => donemKm > 0 ? donemLitre / donemKm * 100 : null;
 }
 
 /// "yyyy-MM" ay anahtarı.
 String ayAnahtari(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
 
-/// Ardışık iki km okuması arasındaki yol, ilk okumada seçilen kullanım türüne (görev / özel) yazılır;
-/// iki okuma farklı aylara düşerse yol, süre oranında aylara paylaştırılır.
+/// Aylık özet: yol, çizelgedeki türüne göre görev / özel olarak aylara (süre oranında) dağıtılır;
+/// yakıt alım tarihine göre yazılır; özel payı alımın ait olduğu dönemin özel oranıyla hesaplanır.
 Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
-  final s = [...km]..sort((a, b) => a.zaman.compareTo(b.zaman));
   final o = <String, AracAyOzeti>{};
   AracAyOzeti ay(DateTime d) => o.putIfAbsent(ayAnahtari(d), AracAyOzeti.new);
-  void ekle(KmKaydi a, DateTime d, double v) => a.ozel ? ay(d).ozelKm += v : ay(d).mesaiKm += v;
-  for (var i = 1; i < s.length; i++) {
-    final a = s[i - 1], b = s[i];
-    final fark = b.km - a.km;
-    if (fark <= 0) continue;
-    final sure = b.zaman.difference(a.zaman).inSeconds;
+  void ekle(bool ozel, DateTime d, double v) => ozel ? ay(d).ozelKm += v : ay(d).mesaiKm += v;
+  for (final x in kmParcalari(km, yakit)) {
+    final fark = (x.son - x.bas).toDouble();
+    final sure = x.sonZaman.difference(x.basZaman).inSeconds;
     if (sure <= 0) {
-      ekle(a, a.zaman, fark.toDouble());
+      ekle(x.ozel, x.basZaman, fark);
       continue;
     }
-    var bas = a.zaman;
-    while (bas.isBefore(b.zaman)) {
+    var bas = x.basZaman;
+    while (bas.isBefore(x.sonZaman)) {
       final ayBasi = DateTime(bas.year, bas.month + 1);
-      final son = b.zaman.isBefore(ayBasi) ? b.zaman : ayBasi;
-      ekle(a, bas, fark * son.difference(bas).inSeconds / sure);
+      final son = x.sonZaman.isBefore(ayBasi) ? x.sonZaman : ayBasi;
+      ekle(x.ozel, bas, fark * son.difference(bas).inSeconds / sure);
       bas = son;
     }
+  }
+  final donemler = yakitAraliklari(km, yakit);
+  for (final d in donemler) {
+    ay(d.son.tarih)
+      ..donemLitre += d.litre
+      ..donemKm += d.km;
   }
   for (final y in yakit) {
     ay(y.tarih)
       ..litre += y.litre
       ..yakitTutar += y.tutar;
+  }
+  for (final y in yakit) {
+    // Alımın dönemi: sayaç değeri dönemin içinde (başlangıç hariç, bitiş dahil) olan ilk dönem.
+    YakitAraligi? d;
+    if (y.km != null) {
+      for (final x in donemler) {
+        if (y.km! > x.basKm && y.km! <= x.son.km!) {
+          d = x;
+          break;
+        }
+      }
+    }
+    ay(y.tarih).ozelYakitPayi += y.tutar * (d?.ozelOran ?? ay(y.tarih).ozelOran);
   }
   return o;
 }
@@ -122,12 +220,18 @@ double? _tutar(String s) {
 
 /// Akaryakıt fişi metninden tarih, litre ve toplam tutar. Bulunamayan alan null döner.
 ({DateTime? tarih, double? litre, double? tutar}) fisCoz(String metin) {
+  // tarih, fişte saat varsa saatiyle birlikte döner.
   final m = metin.toUpperCase().replaceAll('İ', 'I');
   DateTime? tarih;
   final t = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})').firstMatch(m);
   if (t != null) {
     final g = int.parse(t.group(1)!), a = int.parse(t.group(2)!), y = int.parse(t.group(3)!);
-    if (a >= 1 && a <= 12 && g >= 1 && g <= 31) tarih = DateTime(y, a, g);
+    if (a >= 1 && a <= 12 && g >= 1 && g <= 31) {
+      final sa = RegExp(r'(?:SAAT|SA)\s*:?\s*(\d{1,2}):(\d{2})').firstMatch(m) ??
+          RegExp(r'\b(\d{1,2}):(\d{2})(?::\d{2})?\b').firstMatch(m.substring(t.end));
+      final h = sa == null ? null : int.parse(sa.group(1)!), dk = sa == null ? null : int.parse(sa.group(2)!);
+      tarih = h != null && h < 24 && dk! < 60 ? DateTime(y, a, g, h, dk) : DateTime(y, a, g);
+    }
   }
   double? litre;
   final l = RegExp(r'(\d{1,3}[.,]\d{1,3})\s*(LT|L\b|LITRE)').firstMatch(m) ??

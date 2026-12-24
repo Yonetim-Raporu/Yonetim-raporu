@@ -113,8 +113,8 @@ function pjOzet_(ss, ay, tz) {
  * (tam gün izin değilse) EBA kaydı silinir; izin türü varken Durum boşsa "Çalıştı" olur.
  */
 function puantajYaz_(g) {
-  var kilit = LockService.getScriptLock();
-  kilit.waitLock(10000);
+  var kilit = LockService.getUserLock(); // saatlik hazır veri işinin kilidini beklemez
+  kilit.waitLock(30000);
   try {
     var ss = puantajDosyasi_();
     var sh = ss.getSheetByName('PUANTAJ');
@@ -165,7 +165,7 @@ function aracDosyasi_() {
 function aracSayfalari_(ss) {
   var tanim = [
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
-    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)']]
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']]
   ];
   tanim.forEach(function (t) {
     var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
@@ -188,15 +188,19 @@ function aracOku_() {
   function iso(v) { return v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss") : String(v); }
   var km = satirlar('KİLOMETRE', 3).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
     .map(function (r) { return { z: iso(r[0]), km: Number(r[1]), o: r[2] === 'Özel' }; });
-  var yakit = satirlar('AKARYAKIT', 3).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
-    .map(function (r) { return { t: iso(r[0]), l: Number(r[1]), tl: Number(r[2]) }; });
+  var yakit = satirlar('AKARYAKIT', 6).filter(function (r) { return r[0] !== '' && r[1] !== ''; })
+    .map(function (r) {
+      var y = { t: iso(r[0]), l: Number(r[1]), tl: Number(r[2]), d: r[5] !== 'Kısmi' };
+      if (r[4] !== '' && Number(r[4]) > 0) y.km = Number(r[4]);
+      return y;
+    });
   return { ok: true, km: km, yakit: yakit };
 }
 
 /** Telefondaki kayıtların tamamı dosyaya yazılır (dosya, telefonun yedeğidir). */
 function aracKaydet_(g) {
-  var kilit = LockService.getScriptLock();
-  kilit.waitLock(10000);
+  var kilit = LockService.getUserLock(); // saatlik hazır veri işinin kilidini beklemez
+  kilit.waitLock(30000);
   try {
     var v = JSON.parse(String(g.veri || '{}'));
     var ss = aracDosyasi_();
@@ -212,8 +216,8 @@ function aracKaydet_(g) {
     }
     yaz('KİLOMETRE', (v.km || []).map(function (k) { return [zaman(k.z), k.km, k.o ? 'Özel' : 'Görev']; }), 3, 'dd.MM.yyyy HH:mm');
     yaz('AKARYAKIT', (v.yakit || []).map(function (y) {
-      return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : ''];
-    }), 4, 'dd.MM.yyyy');
+      return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : '', y.km || '', y.d === false ? 'Kısmi' : 'Dolu'];
+    }), 6, 'dd.MM.yyyy HH:mm');
     return { ok: true };
   } finally {
     kilit.releaseLock();

@@ -24,8 +24,9 @@ void main() {
       final o = aylikOzet(km, yakit);
       expect(o['2026-12']!.ozelKm, closeTo(60, 1e-6));
       expect(o['2027-01']!.ozelKm, closeTo(60, 1e-6));
+      // km'si girilmemiş alım: ayın özel oranıyla (Aralık'ta yol tamamen özel)
       expect(o['2026-12']!.ozelYakitPayi, closeTo(2000, 1e-6));
-      expect(o['2026-12']!.tuketim100, closeTo(40 / 60 * 100, 1e-6));
+      expect(o['2026-12']!.tuketim100, isNull);
     });
 
     test('düşen km okuması hesaba katılmaz', () {
@@ -34,6 +35,45 @@ void main() {
         KmKaydi(zaman: DateTime(2026, 12, 21, 18, 0), km: 900),
       ];
       expect(aylikOzet(km, const [])['2026-12'], isNull);
+    });
+  });
+
+  group('yakit dönemleri (depo dolu – depo dolu)', () {
+    final km = [
+      KmKaydi(zaman: DateTime(2026, 12, 1, 8, 0), km: 10000), // görev
+      KmKaydi(zaman: DateTime(2026, 12, 5, 18, 0), km: 10300, ozel: true), // 300 km görev
+      KmKaydi(zaman: DateTime(2026, 12, 8, 8, 0), km: 10400), // 100 km özel
+    ];
+    final yakit = [
+      YakitKaydi(tarih: DateTime(2026, 12, 1, 7, 50), litre: 45, tutar: 3900, km: 10000), // ilk dolum: dönem başlangıcı
+      YakitKaydi(tarih: DateTime(2026, 12, 6, 12, 0), litre: 10, tutar: 870, km: 10350, dolu: false), // kısmi
+      YakitKaydi(tarih: DateTime(2026, 12, 10, 9, 0), litre: 22, tutar: 1914, km: 10500), // dolu: dönemi kapatır
+    ];
+
+    test('tüketim ve görev / özel ayrımı', () {
+      final d = yakitAraliklari(km, yakit);
+      expect(d.length, 1);
+      final x = d.single;
+      expect(x.km, 500);
+      expect(x.litre, 32); // kısmi + kapanış
+      expect(x.tuketim100, closeTo(6.4, 1e-9));
+      expect(x.gorevKm, closeTo(300 + 100, 1e-9)); // 10400 sonrası tekrar görev
+      expect(x.ozelKm, closeTo(100, 1e-9));
+      expect(x.kmMaliyet, closeTo(2784 / 500, 1e-9));
+    });
+
+    test('aylık özet: dönem tüketimi ve dönemin özel oranıyla özel payı', () {
+      final o = aylikOzet(km, yakit)['2026-12']!;
+      expect(o.tuketim100, closeTo(6.4, 1e-9));
+      expect(o.yakitTutar, closeTo(3900 + 870 + 1914, 1e-9));
+      // dönem içindeki iki alım %20 özel; ilk dolum hiçbir dönemde değil → ayın özel oranı (100/500)
+      expect(o.ozelYakitPayi, closeTo((870 + 1914) * 0.2 + 3900 * 0.2, 1e-6));
+    });
+
+    test('json: km ve depo bilgisi', () {
+      final y = YakitKaydi.oku(yakit[1].json())!;
+      expect((y.km, y.dolu), (10350, false));
+      expect(YakitKaydi.oku({'t': '2026-12-24T09:00:00', 'l': 39.63, 'tl': 3436})!.km, isNull);
     });
   });
 
@@ -49,7 +89,7 @@ void main() {
       const fis = 'PETROL OFISI\nTARIH: 22.12.2026 SAAT: 17:45\nMOTORIN 32,45 LT X 61,90\n'
           'KDV *334,82\nTOPLAM *2.008,66\nKREDI KARTI';
       final f = fisCoz(fis);
-      expect(f.tarih, DateTime(2026, 12, 22));
+      expect(f.tarih, DateTime(2026, 12, 22, 17, 45));
       expect(f.litre, closeTo(32.45, 1e-9));
       expect(f.tutar, closeTo(2008.66, 1e-9));
     });
