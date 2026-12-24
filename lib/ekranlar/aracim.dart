@@ -129,9 +129,12 @@ class _AracimEkranState extends State<AracimEkran> {
   }
 
   Future<void> _bordroGir() async {
-    final b = await showDialog<BordroKesinti>(
-        context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy(ayAnahtari(ay))));
-    if (b != null) await d.bordroYaz(b);
+    final b = await showDialog<BordroKesinti>(context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy));
+    if (b == null) return;
+    await d.bordroYaz(b);
+    // Karşılaştırma kartı görünsün diye ekran, kesintinin girildiği aya geçer.
+    final p = b.ay.split('-');
+    if (mounted) setState(() => ay = DateTime(int.parse(p[0]), int.parse(p[1])));
   }
 
   Future<bool> _silOnay(String ne) async =>
@@ -696,9 +699,9 @@ class _BordroKarti extends StatelessWidget {
 }
 
 class _BordroDiyalog extends StatefulWidget {
-  const _BordroDiyalog({required this.ay, this.mevcut});
+  const _BordroDiyalog({required this.ay, required this.mevcut});
   final DateTime ay;
-  final BordroKesinti? mevcut;
+  final BordroKesinti? Function(String ay) mevcut;
 
   @override
   State<_BordroDiyalog> createState() => _BordroDiyalogState();
@@ -706,15 +709,40 @@ class _BordroDiyalog extends StatefulWidget {
 
 class _BordroDiyalogState extends State<_BordroDiyalog> {
   final _f = NumberFormat('0.##', 'tr_TR');
-  late final y = TextEditingController(text: (widget.mevcut?.yakit ?? 0) > 0 ? _f.format(widget.mevcut!.yakit) : '');
-  late final c = TextEditingController(text: (widget.mevcut?.ceza ?? 0) > 0 ? _f.format(widget.mevcut!.ceza) : '');
+  late DateTime ay = widget.ay;
+  final y = TextEditingController(), c = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _doldur();
+  }
+
+  /// Seçilen ayın kayıtlı kesintisini alanlara getirir.
+  void _doldur() {
+    final m = widget.mevcut(ayAnahtari(ay));
+    y.text = (m?.yakit ?? 0) > 0 ? _f.format(m!.yakit) : '';
+    c.text = (m?.ceza ?? 0) > 0 ? _f.format(m!.ceza) : '';
+  }
+
+  void _ay(int fark) => setState(() {
+        ay = DateTime(ay.year, ay.month + fark);
+        _doldur();
+      });
 
   @override
   Widget build(BuildContext context) {
     final yv = _sayiOku(y.text) ?? 0, cv = _sayiOku(c.text) ?? 0;
     return AlertDialog(
-      title: Text('Bordro kesintisi – ${_ayAdi(widget.ay)}'),
+      title: const Text('Bordro kesintisi'),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          IconButton(onPressed: () => _ay(-1), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+              child: Text('Bordro ayı: ${_ayAdi(ay)}',
+                  textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700))),
+          IconButton(onPressed: () => _ay(1), icon: const Icon(Icons.chevron_right)),
+        ]),
         const Text('Bordronun "Özel Kesintiler" bölümündeki araç kalemlerini girin. Maaş ve diğer kesintiler girilmez.',
             style: TextStyle(color: Renk.soluk)),
         TextField(
@@ -733,7 +761,7 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
         FilledButton(
             onPressed: yv < 0 || cv < 0
                 ? null
-                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(widget.ay), yakit: yv, ceza: cv)),
+                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(ay), yakit: yv, ceza: cv)),
             child: const Text('Kaydet')),
       ],
     );
