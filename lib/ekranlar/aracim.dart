@@ -17,41 +17,56 @@ String _ayAdi(DateTime a) => '${_aylar[a.month - 1]} ${a.year}';
 /// Tutarlar bordro ve fişle aynı görünsün diye kuruşuyla yazılır (yuvarlanmaz).
 String _tl(double? v) => v == null ? '—' : '${sayi(v, ondalik: 2)} TL';
 
-/// Aylık kullanım bildirimi metni (şirkete iletilecek özet; saatlik döküm içermez).
-String aylikBildirim(DateTime ay, AracAyOzeti o) {
-  final y = (o.ozelOran * 100).toStringAsFixed(1).replaceAll('.', ',');
-  return 'Şirket Aracı Kullanım Bildirimi – ${_ayAdi(ay)}\n'
-      'Toplam kullanım: ${sayi(o.toplamKm)} km\n'
-      'Görev kullanımı: ${sayi(o.mesaiKm)} km\n'
-      'Özel kullanım: ${sayi(o.ozelKm)} km (%$y)\n'
-      'Alınan akaryakıt: ${sayi(o.litre, ondalik: 2)} L, ${_tl(o.yakitTutar)}\n'
-      'Özel kullanıma düşen akaryakıt tutarı: ${_tl(o.ozelYakitPayi)}';
-}
-
 String _saat(DateTime bas, DateTime son) =>
     bas.year == son.year && bas.month == son.month && bas.day == son.day
         ? DateFormat('HH:mm').format(son)
         : zamanBicim(son);
 
-/// Şirkete gönderilecek mesai dışı görev kullanımı bildirimi (kişisel ve araç kimlik bilgisi içermez).
-String gorevBildirimi(DateTime ay, List<KmParcasi> l) {
-  String satir(KmParcasi p) =>
-      '${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km';
-  final g = l.where((p) => !p.ozel).toList(), o = l.where((p) => p.ozel).toList();
-  int top(List<KmParcasi> x) => x.fold<int>(0, (a, p) => a + p.son - p.bas);
-  return [
-    'Şirket Aracı Kullanım Bildirimi – ${_ayAdi(ay)}',
-    if (g.isNotEmpty) ...[
-      'Mesai dışı görev kullanımları (özel kullanım kesintisinden düşülmesi rica olunur):',
-      for (final p in g) satir(p),
-      'Toplam: ${sayi(top(g).toDouble())} km',
-    ],
-    if (o.isNotEmpty) ...[
-      'Mesai içi acil durum özel kullanımları (bilgilerinize):',
-      for (final p in o) satir(p),
-      'Toplam: ${sayi(top(o).toDouble())} km',
-    ],
-  ].join('\n');
+const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+
+/// Şirkete e-posta ile gönderilecek kullanım bildirimi: seçilen tarih aralığındaki görev zamanları
+/// (puantajdan) ve km kayıtlarındaki mesai dışı görev / mesai içi acil özel kullanımlar. Ad ve plaka içermez.
+({String konu, String metin}) kullanimBildirimi(
+    DateTime bas, DateTime son, List<GorevZamani> calismalar, List<KmParcasi> parcalar) {
+  final aralik = '${tarihKisa(bas)}–${tarihKisa(son)}';
+  String gun(DateTime t) => '${tarihKisa(t)} ${_gunler[t.weekday - 1]}';
+  String surus(KmParcasi p) =>
+      '- ${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km';
+  final g = parcalar.where((p) => !p.ozel).toList(), o = parcalar.where((p) => p.ozel).toList();
+  final bos = calismalar.isEmpty && g.isEmpty;
+  return (
+    konu: 'Şirket Aracı Kullanım Bildirimi – $aralik',
+    metin: [
+      'Merhaba,',
+      '',
+      '$aralik dönemine ait şirket aracı kullanımıma ilişkin bilgiler aşağıdadır.',
+      if (bos) ...[
+        '',
+        'Bu dönemde mesai saatleri dışında görev kapsamında kullanım bulunmamaktadır.',
+      ],
+      if (calismalar.isNotEmpty) ...[
+        '',
+        'Görev kapsamındaki çalışma zamanları (mesai saatleri dışı):',
+        for (final c in calismalar) '- ${gun(c.tarih)}, ${c.aciklama}: ${c.bas}–${c.bit}',
+      ],
+      if (g.isNotEmpty) ...[
+        '',
+        'Mesai saatleri dışındaki görev sürüşleri:',
+        for (final p in g) surus(p),
+      ],
+      if (o.isNotEmpty) ...[
+        '',
+        'Mesai saatleri içindeki acil durum özel kullanımları:',
+        for (final p in o) surus(p),
+      ],
+      '',
+      if (!bos)
+        'Yukarıda belirtilen görev zamanlarındaki kullanımın özel kullanım kesintisinden düşülmesini rica ederim. '
+            'Bu zamanlar dışındaki mesai saatleri dışı kullanımlar özel kullanımımdır.',
+      '',
+      'Saygılarımla,',
+    ].join('\n'),
+  );
 }
 
 /// Aracım: şirket aracının km ve akaryakıt kaydı; görev / özel kullanım ayrımı her km okumasında seçilir.
@@ -208,6 +223,47 @@ class _AracimEkranState extends State<AracimEkran> {
     if (kaydet == true) await d.ayarYaz(fiyat: _sayiOku(c.text), teslim: _sayiOku(t.text), depo: _sayiOku(h.text));
   }
 
+  /// Tarih aralığı seçilir (şirketin gönderdiği kullanım dönemi); puantaj ve km kayıtlarından bildirim hazırlanır.
+  Future<void> _bildirimHazirla() async {
+    final aralik = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2025),
+      lastDate: DateTime.now().add(const Duration(days: 31)),
+      initialDateRange: DateTimeRange(start: DateTime(ay.year, ay.month), end: DateTime(ay.year, ay.month + 1, 0)),
+      helpText: 'Bildirim dönemi',
+      saveText: 'Hazırla',
+    );
+    if (aralik == null || !mounted) return;
+    final bas = aralik.start, son = aralik.end;
+    for (var a = DateTime(bas.year, bas.month); !a.isAfter(son); a = DateTime(a.year, a.month + 1)) {
+      await d.puantajYukle(a);
+    }
+    bool icinde(DateTime t) => !t.isBefore(bas) && t.isBefore(DateTime(son.year, son.month, son.day + 1));
+    final gunler = [
+      for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) d.puantajGunu(g)
+    ].whereType<PuantajGunu>();
+    final b = kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler),
+        bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)).toList());
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(b.konu, style: const TextStyle(fontSize: 16)),
+        content: SingleChildScrollView(child: SelectableText(b.metin)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+          FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(c);
+                Share.share(b.metin, subject: b.konu);
+              },
+              icon: const Icon(Icons.send_outlined),
+              label: const Text('E-postayla gönder')),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _silOnay(String ne) async =>
       await showDialog<bool>(
         context: context,
@@ -251,8 +307,9 @@ class _AracimEkranState extends State<AracimEkran> {
             for (var g = DateTime(ay.year, ay.month); g.month == ay.month; g = DateTime(g.year, g.month, g.day + 1))
               d.puantajGunu(g)
           ].whereType<PuantajGunu>().toList();
-          final calisma = gunler.where((g) => g.durum == 'Çalıştı').length;
-          final disi = gunler.where((g) => g.durum.isNotEmpty && g.durum != 'Çalıştı').length;
+          final calisma = gunler.where((g) => calismaDurumlari.contains(g.durum)).length;
+          final disi = gunler.where((g) => g.durum.isNotEmpty && !calismaDurumlari.contains(g.durum)).length;
+          final ayCalisma = bildirilecekCalismalar(gunler);
           final kiyas = bordro == null
               ? null
               : BordroKiyas(ozet, bordro,
@@ -266,11 +323,9 @@ class _AracimEkranState extends State<AracimEkran> {
             appBar: AppBar(title: const Text('Aracım'), actions: [
               IconButton(tooltip: 'Araç ayarları', onPressed: _ayarlar, icon: const Icon(Icons.tune)),
               IconButton(
-                tooltip: 'Aylık bildirimi paylaş',
-                onPressed: ozet.toplamKm <= 0 && ozet.yakitTutar <= 0
-                    ? null
-                    : () => Share.share(aylikBildirim(ay, ozet), subject: 'Şirket Aracı Kullanım Bildirimi – ${_ayAdi(ay)}'),
-                icon: const Icon(Icons.ios_share),
+                tooltip: 'Kullanım bildirimi hazırla',
+                onPressed: _bildirimHazirla,
+                icon: const Icon(Icons.forward_to_inbox_outlined),
               ),
             ]),
             body: !d.yuklendi
@@ -354,19 +409,26 @@ class _AracimEkranState extends State<AracimEkran> {
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
                         child: Text(
-                            'Puantaj: $calisma çalışma günü · $disi izin / tatil günü. Mesai içi okumalar görev, '
-                            'izin ve tatil günleri özel kullanım olarak değerlendirilir.',
+                            'Puantaj: $calisma çalışma günü · $disi izin / tatil günü. Çalışma saatleri (mesai ve '
+                            'puantajdaki giriş–çıkış) görev, izin ve tatil günleri özel kullanım olarak değerlendirilir.',
                             style: const TextStyle(fontSize: 12, color: Renk.soluk)),
                       ),
-                    if (bildir.isNotEmpty) ...[
+                    if (bildir.isNotEmpty || ayCalisma.isNotEmpty) ...[
                       Row(children: [
                         const Expanded(child: BolumBasligi('Şirkete bildirilecek kullanımlar')),
                         IconButton(
-                            tooltip: 'Bildirim metnini paylaş',
-                            icon: const Icon(Icons.ios_share),
-                            onPressed: () => Share.share(gorevBildirimi(ay, bildir),
-                                subject: 'Mesai Dışı Görev Kullanımı – ${_ayAdi(ay)}')),
+                            tooltip: 'Kullanım bildirimi hazırla',
+                            icon: const Icon(Icons.forward_to_inbox_outlined),
+                            onPressed: _bildirimHazirla),
                       ]),
+                      for (final c in ayCalisma)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.event_available_outlined, color: Renk.ana),
+                          title: Text('${tarihKisa(c.tarih)} · ${c.bas}–${c.bit}'),
+                          subtitle: Text('${c.aciklama} (puantaj)'),
+                        ),
                       for (final p in bildir)
                         ListTile(
                           dense: true,
@@ -378,7 +440,7 @@ class _AracimEkranState extends State<AracimEkran> {
                           trailing: Text('${sayi((p.son - p.bas).toDouble())} km',
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
-                      const Text('Mesai dışında (06:00–17:30 dışı, hafta sonu, izin ve tatil) yapılan görev kullanımları '
+                      const Text('Mesai dışında (06:00–19:30 dışı, hafta sonu, izin ve tatil) yapılan görev kullanımları '
                           'bildirilmezse özel sayılır; mesai içindeki özel kullanım yalnızca acil durumda yapılır ve bildirilir.',
                           style: TextStyle(fontSize: 12, color: Renk.soluk)),
                     ],
@@ -484,12 +546,12 @@ class _KmDiyalogState extends State<_KmDiyalog> {
   late final c = TextEditingController(text: widget.km?.toString() ?? '');
   final d = AracDeposu.ben;
   DateTime zaman = DateTime.now();
-  // Varsayılan şirket kuralından: hafta içi 06:00–17:30 görev; diğer saatler, hafta sonu, puantajdaki izin ve
+  // Varsayılan: kendi çalışma zamanın (şirket mesaisi 06:00–19:30 ve puantajdaki Giriş–Çıkış) görev; diğer saatler, hafta sonu, puantajdaki izin ve
   // resmî tatil özel. Kullanıcı değiştirirse zaman değişse de seçimi korunur.
   late bool ozel = _kural();
   bool elle = false;
 
-  bool _kural() => mesaiDisi(zaman, gun: d.puantajGunu(zaman));
+  bool _kural() => !calismaZamani(zaman, gun: d.puantajGunu(zaman));
 
   /// Mesai saatlerinde özel kullanım yalnızca acil durumda yapılır ve şirkete bildirilir.
   bool get _mesaiIci => !_kural();

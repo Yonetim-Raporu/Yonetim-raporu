@@ -190,10 +190,10 @@ void main() {
   });
 
   group('Şirket kullanım kuralı', () {
-    test('hafta içi 06:00–17:30 görev, diğerleri özel', () {
+    test('hafta içi 06:00–19:30 görev, diğerleri özel', () {
       expect(mesaiDisi(DateTime(2026, 12, 24, 6, 0)), isFalse); // Perşembe
-      expect(mesaiDisi(DateTime(2026, 12, 24, 17, 29)), isFalse);
-      expect(mesaiDisi(DateTime(2026, 12, 24, 17, 30)), isTrue);
+      expect(mesaiDisi(DateTime(2026, 12, 24, 19, 29)), isFalse);
+      expect(mesaiDisi(DateTime(2026, 12, 24, 19, 30)), isTrue);
       expect(mesaiDisi(DateTime(2026, 12, 24, 5, 59)), isTrue);
       expect(mesaiDisi(DateTime(2026, 12, 26, 10, 0)), isTrue); // Cumartesi
     });
@@ -209,7 +209,7 @@ void main() {
         KmKaydi(zaman: DateTime(2026, 12, 24, 8), km: 1000),
         KmKaydi(zaman: DateTime(2026, 12, 24, 12), km: 1050, ozel: false),
         KmKaydi(zaman: DateTime(2026, 12, 24, 16), km: 1100),
-        KmKaydi(zaman: DateTime(2026, 12, 24, 20), km: 1180, ozel: true),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 21), km: 1180, ozel: true),
       ];
       final l = bildirilecekGorevler(km, const []);
       expect([for (final p in l) p.son - p.bas], [80]);
@@ -230,6 +230,30 @@ void main() {
     final g = genelOrtalama(y, teslimKm: 0, guncelKm: 5000, depo: 50)!;
     expect([g.ortalama, g.sapma], [6.0, 1.0]);
     expect(genelOrtalama(y, teslimKm: 0, guncelKm: 0), isNull);
+  });
+
+  group('Puantaj ile çalışma zamanı', () {
+    test('hafta sonu çalışma ve nöbet görev sayılır, şirkete bildirilir', () {
+      final cmt = DateTime(2026, 11, 7); // Cumartesi
+      final g = PuantajGunu(satir: 1, tarih: cmt, durum: 'Çalıştı', giris: '08:30', cikis: '18:00');
+      expect(calismaZamani(DateTime(2026, 11, 7, 10), gun: g), isTrue);
+      expect(calismaZamani(DateTime(2026, 11, 7, 19), gun: g), isFalse);
+      expect(mesaiDisi(DateTime(2026, 11, 7, 10), gun: g), isTrue);
+      final n = PuantajGunu(satir: 2, tarih: DateTime(2026, 11, 10), durum: 'Nöbet');
+      final h = PuantajGunu(satir: 3, tarih: DateTime(2026, 11, 11), durum: 'Çalıştı', giris: '08:30', cikis: '21:00');
+      final l = bildirilecekCalismalar([g, n, h, PuantajGunu(satir: 4, tarih: DateTime(2026, 11, 12), durum: 'Çalıştı')]);
+      expect([for (final c in l) '${c.aciklama} ${c.bas}-${c.bit}'],
+          ['Hafta sonu çalışma 08:30-18:00', 'Nöbet 06:00-19:30', 'Mesai sonrası çalışma 19:30-21:00']);
+    });
+    test('izin günü ve saatlik izin çalışma zamanı değildir', () {
+      final t = DateTime(2026, 11, 11, 10);
+      expect(calismaZamani(t, gun: PuantajGunu(satir: 1, tarih: t, durum: 'İzin')), isFalse);
+      expect(
+          calismaZamani(t,
+              gun: PuantajGunu(satir: 1, tarih: t, durum: 'Çalıştı', tur: 'Saatlik izin (0110)', bas: '09:30', bit: '11:00')),
+          isFalse);
+      expect(calismaZamani(t), isTrue);
+    });
   });
 }
 
