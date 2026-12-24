@@ -167,7 +167,7 @@ function aracSayfalari_(ss) {
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
     ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
-    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)']],
+    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)']],
     ['AYARLAR', ['AYAR', 'DEĞER']]
   ];
   tanim.forEach(function (t) {
@@ -205,8 +205,8 @@ function aracOku_() {
       if (r[7] !== '' && Number(r[7]) > 0) c.ot = Number(r[7]);
       return c;
     });
-  var bordro = satirlar('BORDRO KESİNTİLERİ', 3).filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0 }; });
+  var bordro = satirlar('BORDRO KESİNTİLERİ', 4).filter(function (r) { return r[0] !== ''; })
+    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: Number(r[3]) || undefined }; });
   var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
@@ -239,7 +239,7 @@ function aracKaydet_(g) {
       return [zaman(c.t), zaman(c.tb || c.t), c.tr || 'Diğer', c.tl, c.o ? 'Özel' : 'Görev', c.od ? zaman(c.od) : '',
         c.od ? (c.b ? 'Bordrodan kesildi' : 'Ödendi') : 'Bekliyor', c.ot || ''];
     }), 8, 'dd.MM.yyyy');
-    yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) { return ["'" + b.ay, b.y || 0, b.c || 0]; }), 3);
+    yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) { return ["'" + b.ay, b.y || 0, b.c || 0, b.f || '']; }), 4);
     var cs = ss.getSheetByName('TRAFİK CEZALARI');
     if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');

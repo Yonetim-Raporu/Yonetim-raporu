@@ -1,3 +1,5 @@
+import 'puantaj.dart';
+
 // Aracım: şirket aracının km ve yakıt kaydı, görev / özel kullanım ayrımı ve yakıt tüketimi.
 // Kayıtlar yalnızca telefonda tutulur; şirkete yalnızca aylık özet iletilir.
 
@@ -182,6 +184,46 @@ Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
 }
 
 // ---------------------------------------------------------------------------
+// Şirketin kullanım kuralı: hafta içi 06:00–17:30 görev; diğer saatler, hafta sonu, resmî tatil,
+// izin ve rapor günleri, görev olarak bildirilmedikçe özel kullanım sayılır.
+
+const mesaiBasDk = 6 * 60, mesaiBitDk = 17 * 60 + 30;
+
+/// Puantajda tüm günü kapsayan izin / tatil durumları.
+const _tamGunDisi = ['İzin', 'Resmî tatil', 'Rapor', 'H.T'];
+
+int? _dk(String s) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(s.trim());
+  return m == null ? null : int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
+}
+
+/// [z] anı şirket kuralına göre özel kullanım zamanı mı. [gun] verilirse puantajdaki izin / tatil de dikkate alınır.
+bool mesaiDisi(DateTime z, {PuantajGunu? gun}) {
+  final dk = z.hour * 60 + z.minute;
+  if (gun != null) {
+    if (_tamGunDisi.contains(gun.durum)) return true;
+    for (final i in gun.izinler) {
+      final b = _dk(i.bas), e = _dk(i.bit);
+      if (b != null && e != null && dk >= b && dk < e) return true;
+    }
+  }
+  if (z.weekday >= DateTime.saturday) return true;
+  return dk < mesaiBasDk || dk >= mesaiBitDk;
+}
+
+/// Mesai dışına taşan görev kullanımları (şirkete bildirilmezse özel sayılır).
+List<KmParcasi> bildirilecekGorevler(List<KmKaydi> km, List<YakitKaydi> yakit,
+        {PuantajGunu? Function(DateTime gun)? puantaj}) =>
+    [
+      for (final p in kmParcalari(km, yakit))
+        if (!p.ozel &&
+            (mesaiDisi(p.basZaman, gun: puantaj?.call(p.basZaman)) ||
+                mesaiDisi(p.sonZaman.subtract(const Duration(minutes: 1)), gun: puantaj?.call(p.sonZaman)) ||
+                p.sonZaman.difference(p.basZaman).inHours >= 24))
+          p
+    ];
+
+// ---------------------------------------------------------------------------
 // Trafik cezaları
 
 const cezaTurleri = ['Hız', 'Park', 'Kırmızı ışık', 'Emniyet kemeri', 'Diğer'];
@@ -265,17 +307,20 @@ class CezaKaydi {
 
 /// Bir kullanım ayı için bordrodaki araç kesintileri (yalnızca bu iki kalem; maaş bilgisi tutulmaz).
 class BordroKesinti {
-  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0});
+  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0, this.kmFiyat});
 
   /// "yyyy-MM": kesintinin ait olduğu kullanım ayı.
   final String ay;
   final double yakit, ceza;
 
-  Map<String, Object> json() => {'ay': ay, 'y': yakit, 'c': ceza};
+  /// O ayın km başı birim fiyatı (akaryakıt fiyatına göre aydan aya değişir); boşsa genel ayar kullanılır.
+  final double? kmFiyat;
+
+  Map<String, Object> json() => {'ay': ay, 'y': yakit, 'c': ceza, if (kmFiyat != null) 'f': kmFiyat!};
   static BordroKesinti? oku(Object? j) {
     if (j is! Map || !RegExp(r'^\d{4}-\d{2}$').hasMatch('${j['ay']}')) return null;
     double n(Object? v) => v is num ? v.toDouble() : 0;
-    return BordroKesinti(ay: '${j['ay']}', yakit: n(j['y']), ceza: n(j['c']));
+    return BordroKesinti(ay: '${j['ay']}', yakit: n(j['y']), ceza: n(j['c']), kmFiyat: n(j['f']) > 0 ? n(j['f']) : null);
   }
 }
 

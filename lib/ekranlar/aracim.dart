@@ -27,6 +27,20 @@ String aylikBildirim(DateTime ay, AracAyOzeti o) {
       'Özel kullanıma düşen akaryakıt tutarı: ${_tl(o.ozelYakitPayi)}';
 }
 
+String _saat(DateTime bas, DateTime son) =>
+    bas.year == son.year && bas.month == son.month && bas.day == son.day
+        ? DateFormat('HH:mm').format(son)
+        : zamanBicim(son);
+
+/// Şirkete gönderilecek mesai dışı görev kullanımı bildirimi (kişisel ve araç kimlik bilgisi içermez).
+String gorevBildirimi(DateTime ay, List<KmParcasi> l) {
+  final t = l.fold<int>(0, (a, p) => a + p.son - p.bas);
+  return 'Mesai Dışı Görev Kullanımı Bildirimi – ${_ayAdi(ay)}\n'
+      '${[for (final p in l) '${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km'].join('\n')}\n'
+      'Toplam: ${sayi(t.toDouble())} km\n'
+      'Yukarıdaki kullanımlar görev kapsamındadır; özel kullanım kesintisinden düşülmesini rica ederim.';
+}
+
 /// Aracım: şirket aracının km ve akaryakıt kaydı; görev / özel kullanım ayrımı her km okumasında seçilir.
 class AracimEkran extends StatefulWidget {
   const AracimEkran({super.key});
@@ -43,6 +57,12 @@ class _AracimEkranState extends State<AracimEkran> {
   void initState() {
     super.initState();
     d.yukle();
+    d.puantajYukle(ay);
+  }
+
+  void _ayDegis(int fark) {
+    setState(() => ay = DateTime(ay.year, ay.month + fark));
+    d.puantajYukle(ay);
   }
 
   Future<String?> _fotograf() async {
@@ -92,7 +112,7 @@ class _AracimEkranState extends State<AracimEkran> {
     final aday = kmCoz(metin, onceki: d.sonKm);
     final k = await showDialog<KmKaydi>(
         context: context,
-        builder: (_) => _KmDiyalog(km: aday, sonKm: d.sonKm, sonOzel: d.sonOzel, okundu: metin.isNotEmpty));
+        builder: (_) => _KmDiyalog(km: aday, sonKm: d.sonKm, okundu: metin.isNotEmpty));
     if (k != null) await d.kmEkle(k);
   }
 
@@ -195,13 +215,16 @@ class _AracimEkranState extends State<AracimEkran> {
               .where((c) => c.odendi && buAy(c.odeme!))
               .fold<double>(0, (t, c) => t + c.odenecek(bugun));
           final bekleyen = d.ceza.where((c) => !c.odendi).toList();
+          final bildir = bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu)
+              .where((p) => buAy(p.basZaman))
+              .toList();
           final bordro = d.bordroAy(ayAnahtari(ay));
           final kiyas = bordro == null
               ? null
               : BordroKiyas(ozet, bordro,
                   tuketim100: ozet.tuketim100 ?? genelTuketim(d.km, d.yakit),
                   litreFiyati: ortalamaLitreFiyati(d.yakit),
-                  kmFiyat: d.kmFiyat,
+                  kmFiyat: bordro.kmFiyat ?? d.kmFiyat,
                   cezaKayitli: d.ceza
                       .where((c) => c.bordro && c.odeme != null && buAy(c.odeme!))
                       .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
@@ -221,13 +244,13 @@ class _AracimEkranState extends State<AracimEkran> {
                 : ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
                     Row(children: [
                       IconButton(
-                          onPressed: () => setState(() => ay = DateTime(ay.year, ay.month - 1)),
+                          onPressed: () => _ayDegis(-1),
                           icon: const Icon(Icons.chevron_left)),
                       Expanded(
                           child: Text(_ayAdi(ay),
                               textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
                       IconButton(
-                          onPressed: () => setState(() => ay = DateTime(ay.year, ay.month + 1)),
+                          onPressed: () => _ayDegis(1),
                           icon: const Icon(Icons.chevron_right)),
                     ]),
                     GostergeIzgarasi(kartlar: [
@@ -284,6 +307,28 @@ class _AracimEkranState extends State<AracimEkran> {
                               icon: const Icon(Icons.request_quote_outlined),
                               label: const Text('Bordro Kesintisi'))),
                     ]),
+                    if (bildir.isNotEmpty) ...[
+                      Row(children: [
+                        const Expanded(child: BolumBasligi('Şirkete bildirilecek görev kullanımları')),
+                        IconButton(
+                            tooltip: 'Bildirim metnini paylaş',
+                            icon: const Icon(Icons.ios_share),
+                            onPressed: () => Share.share(gorevBildirimi(ay, bildir),
+                                subject: 'Mesai Dışı Görev Kullanımı – ${_ayAdi(ay)}')),
+                      ]),
+                      for (final p in bildir)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.work_history_outlined, color: Renk.turuncu),
+                          title: Text('${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}'),
+                          trailing: Text('${sayi((p.son - p.bas).toDouble())} km',
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                        ),
+                      const Text('Mesai dışında (06:00–17:30 dışı, hafta sonu, izin ve tatil) yapılan görev kullanımları '
+                          'şirkete e-posta ile bildirilmezse özel kullanım sayılır.',
+                          style: TextStyle(fontSize: 12, color: Renk.soluk)),
+                    ],
                     if (kiyas != null) ...[
                       const BolumBasligi('Bordro karşılaştırması'),
                       _BordroKarti(k: kiyas),
@@ -374,9 +419,8 @@ double? _sayiOku(String s) {
 }
 
 class _KmDiyalog extends StatefulWidget {
-  const _KmDiyalog({required this.km, required this.sonKm, required this.sonOzel, required this.okundu});
+  const _KmDiyalog({required this.km, required this.sonKm, required this.okundu});
   final int? km, sonKm;
-  final bool? sonOzel;
   final bool okundu;
 
   @override
@@ -385,11 +429,22 @@ class _KmDiyalog extends StatefulWidget {
 
 class _KmDiyalogState extends State<_KmDiyalog> {
   late final c = TextEditingController(text: widget.km?.toString() ?? '');
+  final d = AracDeposu.ben;
   DateTime zaman = DateTime.now();
-  // Varsayılan: önceki okumanın tersi (işe varış → görev, iş çıkışı → özel); ilk okumada hafta içi görev.
-  late bool ozel = widget.sonOzel == null
-      ? DateTime.now().weekday >= DateTime.saturday
-      : !widget.sonOzel!;
+  // Varsayılan şirket kuralından: hafta içi 06:00–17:30 görev; diğer saatler, hafta sonu, puantajdaki izin ve
+  // resmî tatil özel. Kullanıcı değiştirirse zaman değişse de seçimi korunur.
+  late bool ozel = _kural();
+  bool elle = false;
+
+  bool _kural() => mesaiDisi(zaman, gun: d.puantajGunu(zaman));
+
+  @override
+  void initState() {
+    super.initState();
+    d.puantajYukle(zaman).then((_) {
+      if (mounted && !elle) setState(() => ozel = _kural());
+    });
+  }
 
   Future<void> _zamanSec() async {
     final g = await showDatePicker(
@@ -398,6 +453,8 @@ class _KmDiyalogState extends State<_KmDiyalog> {
     final s = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(zaman));
     if (s == null) return;
     setState(() => zaman = DateTime(g.year, g.month, g.day, s.hour, s.minute));
+    await d.puantajYukle(zaman);
+    if (mounted && !elle) setState(() => ozel = _kural());
   }
 
   @override
@@ -434,8 +491,17 @@ class _KmDiyalogState extends State<_KmDiyalog> {
             ButtonSegment(value: true, label: Text('Özel'), icon: Icon(Icons.person_outline)),
           ],
           selected: {ozel},
-          onSelectionChanged: (s) => setState(() => ozel = s.first),
+          onSelectionChanged: (s) => setState(() {
+            ozel = s.first;
+            elle = true;
+          }),
         ),
+        if (!ozel && mesaiDisi(zaman, gun: d.puantajGunu(zaman)))
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('Mesai dışı görev kullanımı: şirkete bildirilmezse özel kullanım sayılır.',
+                style: TextStyle(fontSize: 12, color: Renk.turuncu)),
+          ),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
@@ -753,7 +819,7 @@ class _BordroDiyalog extends StatefulWidget {
 class _BordroDiyalogState extends State<_BordroDiyalog> {
   final _f = NumberFormat('0.##', 'tr_TR');
   late DateTime ay = widget.ay;
-  final y = TextEditingController(), c = TextEditingController();
+  final y = TextEditingController(), c = TextEditingController(), f = TextEditingController();
 
   @override
   void initState() {
@@ -766,6 +832,7 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
     final m = widget.mevcut(ayAnahtari(ay));
     y.text = (m?.yakit ?? 0) > 0 ? _f.format(m!.yakit) : '';
     c.text = (m?.ceza ?? 0) > 0 ? _f.format(m!.ceza) : '';
+    f.text = m?.kmFiyat == null ? '' : _f.format(m!.kmFiyat);
   }
 
   void _ay(int fark) => setState(() {
@@ -798,13 +865,22 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Trafik cezası kesintisi', suffixText: 'TL'),
             onChanged: (_) => setState(() {})),
+        TextField(
+            controller: f,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+                labelText: 'Bu ayın birim fiyatı',
+                suffixText: 'TL/km',
+                helperText: 'Boş bırakılırsa genel ayardaki fiyat kullanılır'),
+            onChanged: (_) => setState(() {})),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
         FilledButton(
             onPressed: yv < 0 || cv < 0
                 ? null
-                : () => Navigator.pop(context, BordroKesinti(ay: ayAnahtari(ay), yakit: yv, ceza: cv)),
+                : () => Navigator.pop(context, BordroKesinti(
+                    ay: ayAnahtari(ay), yakit: yv, ceza: cv, kmFiyat: (_sayiOku(f.text) ?? 0) > 0 ? _sayiOku(f.text) : null)),
             child: const Text('Kaydet')),
       ],
     );

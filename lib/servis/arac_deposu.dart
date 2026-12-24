@@ -5,6 +5,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../veri/arac_takip.dart';
+import '../veri/puantaj.dart';
 import 'veri_servisi.dart';
 
 /// Aracım kayıtları: telefonda tutulur ve sahibin Drive'ındaki "Aracım – Km ve Akaryakıt" dosyasına yedeklenir.
@@ -165,11 +166,31 @@ class AracDeposu extends ChangeNotifier {
     await _kaydet();
   }
 
+  // Puantaj (izin / resmî tatil) günleri: şirket kuralına göre varsayılan kullanım türü için.
+  final Map<String, PuantajGunu> _pj = {};
+  final Set<String> _pjAylar = {};
+
+  PuantajGunu? puantajGunu(DateTime t) =>
+      _pj['${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}'];
+
+  /// Ayın puantajını bir kez okur; okunamazsa (sunucu yok vb.) yalnızca saat / hafta sonu kuralı uygulanır.
+  Future<void> puantajYukle(DateTime ay) async {
+    final a = ayAnahtari(ay);
+    if (!_sunucuVar || !_pjAylar.add(a)) return;
+    try {
+      final j = await VeriDeposu.ben.puantajOku(a);
+      for (final x in (j['satirlar'] as List? ?? const []).map(PuantajGunu.json).whereType<PuantajGunu>()) {
+        final t = x.tarih;
+        _pj['${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}'] = x;
+      }
+      notifyListeners();
+    } catch (_) {
+      _pjAylar.remove(a);
+    }
+  }
+
   /// Son km okuması (yeni okumada makul aralık için).
   int? get sonKm => km.isEmpty ? null : km.last.km;
-
-  /// Son okumada seçilen kullanım türü (yeni okumada varsayılan tersi önerilir).
-  bool? get sonOzel => km.isEmpty ? null : km.last.ozel;
 }
 
 /// Fotoğraftaki metni telefonun içinde okur (Google ML Kit); fotoğraf hiçbir yere gönderilmez.
