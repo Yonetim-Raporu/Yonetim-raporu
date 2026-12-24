@@ -165,7 +165,7 @@ function aracDosyasi_() {
 function aracSayfalari_(ss) {
   var tanim = [
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
-    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']],
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO', 'TAHMİNİ SAYAÇ (KM)']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
     ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
       'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)']],
@@ -235,7 +235,8 @@ function aracKaydet_(g) {
       if (bicim) sh.getRange(2, 1, satirlar.length, 1).setNumberFormat(bicim);
     }
     yaz('KİLOMETRE', (v.km || []).map(function (k) { return [zaman(k.z), k.km, k.o ? 'Özel' : 'Görev']; }), 3, 'dd.MM.yyyy HH:mm');
-    yaz('AKARYAKIT', (v.yakit || []).map(function (y) {
+    v.yakit = (v.yakit || []).slice().sort(function (a, b) { return zaman(a.t) - zaman(b.t); });
+    yaz('AKARYAKIT', v.yakit.map(function (y) {
       return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : '', y.km || '', y.d === false ? 'Kısmi' : 'Dolu'];
     }), 6, 'dd.MM.yyyy HH:mm');
     yaz('TRAFİK CEZALARI', (v.ceza || []).map(function (c) {
@@ -266,6 +267,7 @@ function aracKaydet_(g) {
     if (v.teslimKm !== undefined && v.teslimKm !== null) ayar.push(['TESLİM KİLOMETRESİ', v.teslimKm]);
     if (v.depo) ayar.push(['DEPO HACMİ (L)', v.depo]);
     yaz('AYARLAR', ayar, 2);
+    try { aracTahminiSayac_(ss, v); } catch (e) { /* tahmin yazılamazsa kayıt yine geçerli */ }
     try { aracPuantaj_(ss); } catch (e) { /* puantaj dosyası yoksa araç kaydı yine yazılır */ }
     return { ok: true };
   } finally {
@@ -333,4 +335,29 @@ function aracPuantaj_(ss) {
   hedef.getRange(2, 1, satirlar.length, baslik.length).setValues(satirlar);
   hedef.getRange(2, 1, satirlar.length, 1).setNumberFormat('dd.MM.yyyy');
   hedef.getRange(2, 4, satirlar.length, 2).setNumberFormat('@');
+}
+
+
+/**
+ * AKARYAKIT sayfasına, sayacı girilmemiş alımlar için tahmini gösterge değeri (G sütunu).
+ * İlk alım teslim deposudur; sonraki her dolum, önceki dolumdan beri yakılan yakıt kabul edilir. Son km okumasına
+ * kadar yakılan yakıt, son dolumdan sonra geçen süre oranında tahmin edilir; sayaç değerleri bu yakıta orantılıdır.
+ */
+function aracTahminiSayac_(ss, v) {
+  var sh = ss.getSheetByName('AKARYAKIT');
+  var y = v.yakit || [], km = v.km || [];
+  if (sh.getLastRow() > 1) sh.getRange(2, 7, sh.getLastRow() - 1, 1).clearContent();
+  if (y.length < 2 || !km.length) return;
+  function zaman(x) { return new Date(String(x).replace(' ', 'T')).getTime(); }
+  var son = km.reduce(function (a, k) { return zaman(k.z) > zaman(a.z) ? k : a; });
+  var teslim = Number(v.teslimKm) || 0, toplamKm = Number(son.km) - teslim;
+  var C = [0];
+  for (var i = 1; i < y.length; i++) C.push(C[i - 1] + (Number(y[i].l) || 0));
+  var CL = C[C.length - 1];
+  var t0 = zaman(y[0].t), tL = zaman(y[y.length - 1].t), tK = zaman(son.z);
+  if (CL <= 0 || toplamKm <= 0 || tL <= t0 || tK < tL) return;
+  var sonraki = CL * (tK - tL) / (tL - t0);
+  var sonDolumKm = toplamKm * CL / (CL + sonraki);
+  var deger = y.map(function (x, i) { return [x.km ? Number(x.km) : Math.round(teslim + C[i] / CL * sonDolumKm)]; });
+  sh.getRange(2, 7, deger.length, 1).setValues(deger).setNumberFormat('#,##0').setFontStyle('italic');
 }
