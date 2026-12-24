@@ -110,4 +110,34 @@ void main() {
     final y = YakitKaydi(tarih: DateTime(2026, 12, 23), litre: 30.5, tutar: 1900);
     expect(YakitKaydi.oku(y.json())!.tutar, 1900);
   });
+
+  group('Trafik cezası', () {
+    test('indirim süresi tebliğden itibaren bir ay, ay sonu taşmaz', () {
+      final c = CezaKaydi(tarih: DateTime(2026, 1, 31), teblig: DateTime(2026, 1, 31), tur: 'Park', tutar: 1000);
+      expect(c.indirimSon, DateTime(2026, 2, 28));
+      expect(c.indirimli, 750);
+      expect(c.kalanGun(DateTime(2026, 2, 27)), 1);
+      expect(c.odenecek(DateTime(2026, 2, 28)), 750);
+      expect(c.odenecek(DateTime(2026, 3, 1)), 1000);
+    });
+    test('süresinde ödenen ceza indirimli sayılır', () {
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 12, 1), teblig: DateTime(2026, 12, 5), tur: 'Hız', tutar: 4000, odeme: DateTime(2026, 12, 20));
+      expect(c.odenecek(DateTime(2027, 6, 1)), 3000);
+    });
+    test('json gidiş-dönüş', () {
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 12, 1), teblig: DateTime(2026, 12, 3), tur: 'Kırmızı ışık', tutar: 5000, ozel: true);
+      final o = CezaKaydi.oku(c.json())!;
+      expect([o.tur, o.tutar, o.ozel, o.odendi, o.teblig], ['Kırmızı ışık', 5000.0, true, false, DateTime(2026, 12, 3)]);
+    });
+    test('tutanak metninden tarih, tutar ve tür', () {
+      final r = cezaCoz('TRAFİK İDARİ PARA CEZASI KARAR TUTANAĞI\nTARİH: 14.11.2026 SAAT 09:42\n'
+          'KTK 51/2-A HIZ SINIRI\nCEZA TUTARI: 2.169,00 TL\nİNDİRİMLİ TUTAR: 1.626,75 TL');
+      expect(r.tarih, DateTime(2026, 11, 14));
+      expect(r.tutar, 2169);
+      expect(r.tur, 'Hız');
+    });
+  });
 }
+

@@ -182,6 +182,67 @@ Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
 }
 
 // ---------------------------------------------------------------------------
+// Trafik cezaları
+
+const cezaTurleri = ['Hız', 'Park', 'Kırmızı ışık', 'Emniyet kemeri', 'Diğer'];
+
+/// Trafik idari para cezası. Tutanak no, plaka ve sürücü bilgisi tutulmaz.
+/// [ozel]: ceza özel kullanım sırasında mı alındı (görevdeki ceza şirket, özeldeki kişi adına izlenir).
+class CezaKaydi {
+  const CezaKaydi(
+      {required this.tarih, required this.teblig, required this.tur, required this.tutar, this.ozel = false, this.odeme});
+  final DateTime tarih, teblig;
+  final String tur;
+  final double tutar;
+  final bool ozel;
+  final DateTime? odeme;
+
+  bool get odendi => odeme != null;
+
+  /// İndirimli ödeme süresinin son günü: tebliğden itibaren bir ay.
+  DateTime get indirimSon {
+    final ayBasi = DateTime(teblig.year, teblig.month + 1);
+    final sonGun = DateTime(ayBasi.year, ayBasi.month + 1, 0).day;
+    return DateTime(ayBasi.year, ayBasi.month, teblig.day > sonGun ? sonGun : teblig.day);
+  }
+
+  /// İndirimli tutar (%25 indirim).
+  double get indirimli => tutar * 0.75;
+
+  /// İndirim süresinde kalan gün (bugün dahil); süre geçtiyse negatif.
+  int kalanGun(DateTime bugun) =>
+      indirimSon.difference(DateTime(bugun.year, bugun.month, bugun.day)).inDays;
+
+  /// Ödenen ya da ödenecek tutar: süresinde ödendiyse indirimli.
+  double odenecek(DateTime bugun) {
+    final g = odeme ?? bugun;
+    return !DateTime(g.year, g.month, g.day).isAfter(indirimSon) ? indirimli : tutar;
+  }
+
+  Map<String, Object> json() => {
+        't': tarih.toIso8601String(),
+        'tb': teblig.toIso8601String(),
+        'tr': tur,
+        'tl': tutar,
+        'o': ozel,
+        if (odeme != null) 'od': odeme!.toIso8601String(),
+      };
+  static CezaKaydi? oku(Object? j) {
+    if (j is! Map) return null;
+    final t = DateTime.tryParse('${j['t']}');
+    final tl = j['tl'];
+    if (t == null || tl is! num) return null;
+    return CezaKaydi(
+        tarih: t,
+        teblig: DateTime.tryParse('${j['tb']}') ?? t,
+        tur: cezaTurleri.contains(j['tr']) ? '${j['tr']}' : 'Diğer',
+        tutar: tl.toDouble(),
+        ozel: j['o'] == true || j['o'] == 'Özel',
+        odeme: DateTime.tryParse('${j['od'] ?? ''}'));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Fotoğraftan okunan metnin çözümlenmesi
 
 /// Gösterge metninden kilometre: "km" yanındaki ya da en büyük 3–7 haneli tam sayı.
@@ -252,4 +313,45 @@ double? _tutar(String s) {
     if (e.isNotEmpty) tutar = _tutar(e.last.group(1)!);
   }
   return (tarih: tarih, litre: litre, tutar: tutar);
+}
+
+
+/// Ceza tutanağı metninden tarih, tutar ve ihlal türü. Tutanak no ve plaka alınmaz.
+({DateTime? tarih, double? tutar, String? tur}) cezaCoz(String metin) {
+  final m = metin.toUpperCase().replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ç', 'C').replaceAll('Ğ', 'G')
+      .replaceAll('Ü', 'U').replaceAll('Ö', 'O').replaceAll('ı', 'I');
+  DateTime? tarih;
+  final t = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})').firstMatch(m);
+  if (t != null) {
+    final g = int.parse(t.group(1)!), a = int.parse(t.group(2)!), y = int.parse(t.group(3)!);
+    if (a >= 1 && a <= 12 && g >= 1 && g <= 31) tarih = DateTime(y, a, g);
+  }
+  final para = RegExp(r'(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2}|\d{3,6}(?=\s*(?:TL|₺)))\s*(TL|₺)?');
+  double? tutar;
+  for (final s in m.split('\n')) {
+    if (!RegExp(r'CEZA|TUTAR').hasMatch(s) || s.contains('INDIRIM')) continue;
+    final e = para.allMatches(s).toList();
+    if (e.isNotEmpty) {
+      tutar = _tutar(e.last.group(1)!);
+      break;
+    }
+  }
+  tutar ??= () {
+    final l = [
+      for (final e in para.allMatches(m))
+        if (e.group(2) != null) _tutar(e.group(1)!)
+    ].whereType<double>().toList();
+    return l.isEmpty ? null : l.reduce((a, b) => a > b ? a : b);
+  }();
+  String? tur;
+  if (RegExp(r'HIZ|51/').hasMatch(m)) {
+    tur = 'Hız';
+  } else if (RegExp(r'KIRMIZI').hasMatch(m)) {
+    tur = 'Kırmızı ışık';
+  } else if (RegExp(r'KEMER').hasMatch(m)) {
+    tur = 'Emniyet kemeri';
+  } else if (RegExp(r'PARK').hasMatch(m)) {
+    tur = 'Park';
+  }
+  return (tarih: tarih, tutar: tutar, tur: tur);
 }

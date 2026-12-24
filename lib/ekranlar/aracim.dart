@@ -113,6 +113,21 @@ class _AracimEkranState extends State<AracimEkran> {
     if (y != null) await d.yakitGuncelle(e, y);
   }
 
+  Future<void> _cezaEkle() async {
+    final metin = await _fotograf();
+    if (metin == null || !mounted) return;
+    final f = cezaCoz(metin);
+    final c = await showDialog<CezaKaydi>(
+        context: context,
+        builder: (_) => _CezaDiyalog(tarih: f.tarih, tutar: f.tutar, tur: f.tur, okundu: metin.isNotEmpty));
+    if (c != null) await d.cezaEkle(c);
+  }
+
+  Future<void> _cezaDuzenle(CezaKaydi e) async {
+    final c = await showDialog<CezaKaydi>(context: context, builder: (_) => _CezaDiyalog(mevcut: e, okundu: false));
+    if (c != null) await d.cezaGuncelle(e, c);
+  }
+
   Future<bool> _silOnay(String ne) async =>
       await showDialog<bool>(
         context: context,
@@ -136,6 +151,11 @@ class _AracimEkranState extends State<AracimEkran> {
           final kmler = d.km.where((k) => buAy(k.zaman)).toList().reversed.toList();
           final fisler = d.yakit.where((y) => buAy(y.tarih)).toList().reversed.toList();
           final donemler = {for (final x in yakitAraliklari(d.km, d.yakit)) x.son: x};
+          final bugun = DateTime.now();
+          // Bu ayın cezaları ve önceki aylardan ödenmemiş olanlar.
+          final cezalar = d.ceza.where((c) => buAy(c.tarih) || !c.odendi).toList().reversed.toList();
+          final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold(0.0, (t, c) => t + c.tutar);
+          final bekleyen = d.ceza.where((c) => !c.odendi).toList();
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
               IconButton(
@@ -180,6 +200,14 @@ class _AracimEkranState extends State<AracimEkran> {
                           deger: tl(ozet.ozelYakitPayi),
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
+                      GostergeKarti(
+                          baslik: 'Trafik cezaları',
+                          deger: tl(ayCeza),
+                          alt: bekleyen.isEmpty
+                              ? 'Bekleyen ödeme yok'
+                              : 'Bekleyen: ${bekleyen.length} adet · ${tl(bekleyen.fold(0.0, (t, c) => t + c.odenecek(bugun)))}',
+                          ikon: Icons.gavel_outlined,
+                          renk: Renk.kirmizi),
                     ]),
                     const SizedBox(height: 12),
                     Row(children: [
@@ -193,6 +221,9 @@ class _AracimEkranState extends State<AracimEkran> {
                               icon: const Icon(Icons.local_gas_station_outlined),
                               label: const Text('Akaryakıt Fişi'))),
                     ]),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                        onPressed: _cezaEkle, icon: const Icon(Icons.gavel_outlined), label: const Text('Trafik Cezası')),
                     const SizedBox(height: 12),
                     const BilgiKutusu(
                         yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
@@ -235,16 +266,42 @@ class _AracimEkranState extends State<AracimEkran> {
                               if (await _silOnay('${tarihKisa(y.tarih)} tarihli akaryakıt alımı')) await d.yakitSil(y);
                             }),
                       ),
+                    if (cezalar.isNotEmpty) const BolumBasligi('Trafik cezaları'),
+                    for (final c in cezalar)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.gavel_outlined, color: c.odendi ? Renk.soluk : Renk.kirmizi),
+                        title: Text('${c.tur} · ${tl(c.tutar)} · ${c.ozel ? 'Özel' : 'Görev'}'),
+                        subtitle: Text(
+                            '${tarihKisa(c.tarih)} · ${c.odendi ? 'Ödendi ${tarihKisa(c.odeme!)} · ${tl(c.odenecek(bugun))}' : _cezaDurum(c, bugun)}',
+                            style: TextStyle(
+                                color: c.odendi ? Renk.soluk : c.kalanGun(bugun) <= 5 ? Renk.kirmizi : Renk.turuncu)),
+                        onTap: () => _cezaDuzenle(c),
+                        trailing: IconButton(
+                            icon: const Icon(Icons.delete_outline, color: Renk.soluk),
+                            onPressed: () async {
+                              if (await _silOnay('${tarihKisa(c.tarih)} tarihli trafik cezası')) await d.cezaSil(c);
+                            }),
+                      ),
                     const SizedBox(height: 8),
                     Text(
                         'Kayıtlar telefonda tutulur ve Drive\'ınızdaki "Aracım – Km ve Akaryakıt" dosyasına yedeklenir '
                         '(${d.drive == null ? 'eşitleniyor' : d.drive == 'tamam' ? 'güncel' : 'eşitlenemedi: ${d.drive}'}). '
-                        'Fotoğraflar saklanmaz; plaka ve kart bilgisi kaydedilmez. Şirkete yalnızca aylık özet paylaşılır.',
+                        'Fotoğraflar saklanmaz; plaka, kart, tutanak no ve sürücü bilgisi kaydedilmez. Şirkete yalnızca aylık özet '
+                        'paylaşılır; trafik cezaları bu özete eklenmez.',
                         style: const TextStyle(fontSize: 12, color: Renk.soluk)),
                   ]),
           );
         },
       );
+}
+
+String _cezaDurum(CezaKaydi c, DateTime bugun) {
+  final k = c.kalanGun(bugun);
+  return k >= 0
+      ? 'Bekliyor · indirimli ${tl(c.indirimli)} için son gün ${tarihKisa(c.indirimSon)} ($k gün)'
+      : 'Bekliyor · indirim süresi geçti';
 }
 
 double? _sayiOku(String s) {
@@ -420,6 +477,114 @@ class _YakitDiyalogState extends State<_YakitDiyalog> {
             onPressed: lv == null || tv == null || lv <= 0 || tv <= 0 || (kv != null && kv <= 0)
                 ? null
                 : () => Navigator.pop(context, YakitKaydi(tarih: tarih, litre: lv, tutar: tv, km: kv, dolu: dolu)),
+            child: const Text('Kaydet')),
+      ],
+    );
+  }
+}
+
+class _CezaDiyalog extends StatefulWidget {
+  const _CezaDiyalog({this.tarih, this.tutar, this.tur, this.mevcut, required this.okundu});
+  final DateTime? tarih;
+  final double? tutar;
+  final String? tur;
+  final CezaKaydi? mevcut;
+  final bool okundu;
+
+  @override
+  State<_CezaDiyalog> createState() => _CezaDiyalogState();
+}
+
+class _CezaDiyalogState extends State<_CezaDiyalog> {
+  final _f = NumberFormat('0.##', 'tr_TR');
+  late final m = widget.mevcut;
+  late final t = TextEditingController(text: (m?.tutar ?? widget.tutar) == null ? '' : _f.format(m?.tutar ?? widget.tutar));
+  late DateTime tarih = m?.tarih ?? widget.tarih ?? DateTime.now();
+  late DateTime teblig = m?.teblig ?? widget.tarih ?? DateTime.now();
+  late String tur = m?.tur ?? widget.tur ?? 'Diğer';
+  late bool ozel = m?.ozel ?? false;
+  late DateTime? odeme = m?.odeme;
+
+  Future<DateTime?> _gun(DateTime ilk) => showDatePicker(
+      context: context, initialDate: ilk, firstDate: DateTime(2025), lastDate: DateTime.now().add(const Duration(days: 1)));
+
+  @override
+  Widget build(BuildContext context) {
+    final tv = _sayiOku(t.text);
+    final gecici = CezaKaydi(tarih: tarih, teblig: teblig, tur: tur, tutar: tv ?? 0);
+    final eksik = widget.okundu && (widget.tarih == null || widget.tutar == null);
+    return AlertDialog(
+      title: Text(m == null ? 'Trafik cezası' : 'Trafik cezasını düzenle'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (m == null)
+            Text(
+                widget.okundu
+                    ? (eksik ? 'Tutanaktaki bazı değerler okunamadı; eksikleri girin.' : 'Tutanaktan okunan değerleri kontrol edin.')
+                    : 'Ceza bilgilerini girin.',
+                style: const TextStyle(color: Renk.soluk)),
+          TextButton.icon(
+              onPressed: () async {
+                final g = await _gun(tarih);
+                if (g != null) setState(() => tarih = g);
+              },
+              icon: const Icon(Icons.event),
+              label: Text('Ceza tarihi: ${tarihKisa(tarih)}')),
+          TextButton.icon(
+              onPressed: () async {
+                final g = await _gun(teblig);
+                if (g != null) setState(() => teblig = g);
+              },
+              icon: const Icon(Icons.mark_email_read_outlined),
+              label: Text('Tebliğ tarihi: ${tarihKisa(teblig)}')),
+          DropdownButtonFormField<String>(
+              value: tur,
+              decoration: const InputDecoration(labelText: 'İhlal türü'),
+              items: [for (final x in cezaTurleri) DropdownMenuItem(value: x, child: Text(x))],
+              onChanged: (v) => setState(() => tur = v ?? tur)),
+          TextField(
+              controller: t,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                  labelText: 'Ceza tutarı',
+                  suffixText: 'TL',
+                  helperText: tv == null || tv <= 0
+                      ? null
+                      : 'İndirimli: ${tl(gecici.indirimli)} · son gün ${tarihKisa(gecici.indirimSon)}'),
+              onChanged: (_) => setState(() {})),
+          const SizedBox(height: 12),
+          const Text('Ceza alındığında kullanım', style: TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Görev'), icon: Icon(Icons.work_outline)),
+              ButtonSegment(value: true, label: Text('Özel'), icon: Icon(Icons.person_outline)),
+            ],
+            selected: {ozel},
+            onSelectionChanged: (s) => setState(() => ozel = s.first),
+          ),
+          SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Ödendi'),
+              subtitle: odeme == null ? null : Text('Ödeme tarihi: ${tarihKisa(odeme!)}'),
+              value: odeme != null,
+              onChanged: (v) async {
+                if (!v) return setState(() => odeme = null);
+                final g = await _gun(DateTime.now());
+                if (g != null) setState(() => odeme = g);
+              }),
+          const Text('İndirim: tebliğden itibaren bir ay içinde ödenirse %25.',
+              style: TextStyle(fontSize: 12, color: Renk.soluk)),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
+        FilledButton(
+            onPressed: tv == null || tv <= 0
+                ? null
+                : () => Navigator.pop(
+                    context, CezaKaydi(tarih: tarih, teblig: teblig, tur: tur, tutar: tv, ozel: ozel, odeme: odeme)),
             child: const Text('Kaydet')),
       ],
     );
