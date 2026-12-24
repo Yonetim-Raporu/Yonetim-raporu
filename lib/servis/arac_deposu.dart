@@ -66,23 +66,43 @@ class AracDeposu extends ChangeNotifier {
 
   bool get _sunucuVar => VeriDeposu.ben.link != null && !VeriDeposu.ben.paylasimLinki;
 
-  /// Açılışta: telefonda kayıt yoksa Drive dosyasından geri yükler; varsa dosyayı günceller.
+  /// Açılışta Drive dosyası ile telefondaki kayıtlar birleştirilir: dosyaya eklenmiş (ör. başka cihazdan ya da
+  /// dosyaya doğrudan girilmiş) kayıtlar telefona alınır, sonra birleşik durum dosyaya yazılır.
   Future<void> _driveEsitle() async {
     if (!_sunucuVar) return;
     try {
-      if (km.isEmpty && yakit.isEmpty && ceza.isEmpty && bordro.isEmpty) {
-        final j = await VeriDeposu.ben.aracOku();
-        km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
-        yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
-        ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
-        bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
-        kmFiyat = _fiyat(j['kmFiyat']);
-        teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
-        depoHacmi = _fiyat(j['depo']);
-        await _yerelYaz();
-      } else {
-        await VeriDeposu.ben.aracKaydet(_durumJson());
+      final j = await VeriDeposu.ben.aracOku();
+      String dk(DateTime t) => '${t.year}-${t.month}-${t.day}-${t.hour}-${t.minute}';
+      var degisti = false;
+      List<T> birlestir<T>(List<T> yerel, List<T> uzak, String Function(T) anahtar) {
+        final var_ = {for (final x in yerel) anahtar(x)};
+        final yeni = [for (final x in uzak) if (!var_.contains(anahtar(x))) x];
+        if (yeni.isNotEmpty) degisti = true;
+        return [...yerel, ...yeni];
       }
+
+      km = birlestir(km, (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList(),
+          (k) => '${dk(k.zaman)}|${k.km}');
+      yakit = birlestir(yakit, (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList(),
+          (y) => '${dk(y.tarih)}|${y.litre.toStringAsFixed(2)}|${y.tutar.toStringAsFixed(2)}');
+      ceza = birlestir(ceza, (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList(),
+          (c) => '${dk(c.tarih)}|${c.tur}|${c.tutar.toStringAsFixed(2)}');
+      bordro = birlestir(bordro,
+          (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList(), (b) => b.ay);
+      if (kmFiyat == null && _fiyat(j['kmFiyat']) != null) {
+        kmFiyat = _fiyat(j['kmFiyat']);
+        degisti = true;
+      }
+      if (teslimKm == null && j['teslimKm'] is num) {
+        teslimKm = (j['teslimKm'] as num).toDouble();
+        degisti = true;
+      }
+      if (depoHacmi == null && _fiyat(j['depo']) != null) {
+        depoHacmi = _fiyat(j['depo']);
+        degisti = true;
+      }
+      if (degisti) await _yerelYaz();
+      await VeriDeposu.ben.aracKaydet(_durumJson());
       drive = 'tamam';
     } catch (e) {
       drive = '$e';
