@@ -297,15 +297,18 @@ import android.os.Build
 
 /** Seçilen şirket aracına bağlanma (B) ve kopma (K) anlarını kaydeder; konum ya da başka veri tutmaz. */
 class AracBaglantiAlici : BroadcastReceiver() {{
+    @Suppress("DEPRECATION")
+    private fun cihazAl(i: Intent): BluetoothDevice? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        else i.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+
     override fun onReceive(c: Context, i: Intent) {{
         val tur = when (i.action) {{
             BluetoothDevice.ACTION_ACL_CONNECTED -> "B"
             BluetoothDevice.ACTION_ACL_DISCONNECTED -> "K"
             else -> return
         }}
-        val cihaz: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33)
-            i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-        else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        val cihaz = cihazAl(i)
         val p = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
         val hedef = p.getString("flutter.arac_bt_adres", null) ?: return
         if (cihaz?.address != hedef) return
