@@ -182,6 +182,137 @@ Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
 }
 
 // ---------------------------------------------------------------------------
+// Trafik cezaları
+
+const cezaTurleri = ['Hız', 'Park', 'Kırmızı ışık', 'Emniyet kemeri', 'Diğer'];
+
+/// Trafik idari para cezası. Tutanak no, plaka ve sürücü bilgisi tutulmaz.
+/// [ozel]: ceza özel kullanım sırasında mı alındı (görevdeki ceza şirket, özeldeki kişi adına izlenir).
+class CezaKaydi {
+  const CezaKaydi(
+      {required this.tarih,
+      required this.teblig,
+      required this.tur,
+      required this.tutar,
+      this.ozel = false,
+      this.odeme,
+      this.bordro = false,
+      this.odenen});
+  final DateTime tarih, teblig;
+  final String tur;
+  final double tutar;
+  final bool ozel;
+  final DateTime? odeme;
+
+  /// Ödeme şekli: maaştan (bordro özel kesintisi) kesildi mi.
+  final bool bordro;
+
+  /// Fiilen ödenen / bordrodan kesilen tutar; girilmediyse indirim kuralına göre hesaplanır.
+  final double? odenen;
+
+  bool get odendi => odeme != null;
+
+  /// İndirimli ödeme süresinin son günü: tebliğden itibaren bir ay.
+  DateTime get indirimSon {
+    final ayBasi = DateTime(teblig.year, teblig.month + 1);
+    final sonGun = DateTime(ayBasi.year, ayBasi.month + 1, 0).day;
+    return DateTime(ayBasi.year, ayBasi.month, teblig.day > sonGun ? sonGun : teblig.day);
+  }
+
+  /// İndirimli tutar (%25 indirim).
+  double get indirimli => tutar * 0.75;
+
+  /// İndirim süresinde kalan gün (bugün dahil); süre geçtiyse negatif.
+  int kalanGun(DateTime bugun) =>
+      indirimSon.difference(DateTime(bugun.year, bugun.month, bugun.day)).inDays;
+
+  /// Ödenen ya da ödenecek tutar: süresinde ödendiyse indirimli.
+  double odenecek(DateTime bugun) {
+    if (odenen != null) return odenen!;
+    final g = odeme ?? bugun;
+    return !DateTime(g.year, g.month, g.day).isAfter(indirimSon) ? indirimli : tutar;
+  }
+
+  Map<String, Object> json() => {
+        't': tarih.toIso8601String(),
+        'tb': teblig.toIso8601String(),
+        'tr': tur,
+        'tl': tutar,
+        'o': ozel,
+        if (odeme != null) 'od': odeme!.toIso8601String(),
+        if (bordro) 'b': true,
+        if (odenen != null) 'ot': odenen!,
+      };
+  static CezaKaydi? oku(Object? j) {
+    if (j is! Map) return null;
+    final t = DateTime.tryParse('${j['t']}');
+    final tl = j['tl'];
+    if (t == null || tl is! num) return null;
+    return CezaKaydi(
+        tarih: t,
+        teblig: DateTime.tryParse('${j['tb']}') ?? t,
+        tur: cezaTurleri.contains(j['tr']) ? '${j['tr']}' : 'Diğer',
+        tutar: tl.toDouble(),
+        ozel: j['o'] == true || j['o'] == 'Özel',
+        odeme: DateTime.tryParse('${j['od'] ?? ''}'),
+        bordro: j['b'] == true || j['b'] == 'Bordro',
+        odenen: j['ot'] is num && (j['ot'] as num) > 0 ? (j['ot'] as num).toDouble() : null);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bordro kesintileri ve karşılaştırma
+
+/// Bir kullanım ayı için bordrodaki araç kesintileri (yalnızca bu iki kalem; maaş bilgisi tutulmaz).
+class BordroKesinti {
+  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0});
+
+  /// "yyyy-MM": kesintinin ait olduğu kullanım ayı.
+  final String ay;
+  final double yakit, ceza;
+
+  Map<String, Object> json() => {'ay': ay, 'y': yakit, 'c': ceza};
+  static BordroKesinti? oku(Object? j) {
+    if (j is! Map || !RegExp(r'^\d{4}-\d{2}$').hasMatch('${j['ay']}')) return null;
+    double n(Object? v) => v is num ? v.toDouble() : 0;
+    return BordroKesinti(ay: '${j['ay']}', yakit: n(j['y']), ceza: n(j['c']));
+  }
+}
+
+/// Tüm "depo dolu" dönemlerinden genel ortalama tüketim (L/100 km); dönem yoksa null.
+double? genelTuketim(List<KmKaydi> km, List<YakitKaydi> yakit) {
+  var l = 0.0, k = 0;
+  for (final d in yakitAraliklari(km, yakit)) {
+    l += d.litre;
+    k += d.km;
+  }
+  return k > 0 ? l / k * 100 : null;
+}
+
+/// Bordro kesintisi ile uygulamanın hesabının karşılaştırması.
+class BordroKiyas {
+  BordroKiyas(this.o, this.b, {double? tuketim100, required this.cezaKayitli}) {
+    final fiyat = o.litre > 0 && o.yakitTutar > 0 ? o.yakitTutar / o.litre : null;
+    ozelOran = o.yakitTutar > 0 ? b.yakit / o.yakitTutar : null;
+    ozelLitre = fiyat == null ? null : b.yakit / fiyat;
+    ozelKm = ozelLitre == null || tuketim100 == null || tuketim100 <= 0 ? null : ozelLitre! / tuketim100 * 100;
+    gorevKm = ozelKm == null || o.toplamKm <= 0 ? null : (o.toplamKm - ozelKm!).clamp(0, o.toplamKm).toDouble();
+  }
+  final AracAyOzeti o;
+  final BordroKesinti b;
+
+  /// Bu aya ait, bordrodan kesildi olarak işaretlenen cezaların tutarı.
+  final double cezaKayitli;
+
+  /// Şirketin kesintisinden çıkan özel kullanım: yakıt tutarına oranı, litre, km (ortalama tüketimle) ve kalan görev km'si.
+  double? ozelOran, ozelLitre, ozelKm, gorevKm;
+
+  /// Kesilen − hesaplanan (pozitif: fazla kesinti).
+  double get yakitFark => b.yakit - o.ozelYakitPayi;
+  double get cezaFark => b.ceza - cezaKayitli;
+}
+
+// ---------------------------------------------------------------------------
 // Fotoğraftan okunan metnin çözümlenmesi
 
 /// Gösterge metninden kilometre: "km" yanındaki ya da en büyük 3–7 haneli tam sayı.
@@ -252,4 +383,56 @@ double? _tutar(String s) {
     if (e.isNotEmpty) tutar = _tutar(e.last.group(1)!);
   }
   return (tarih: tarih, litre: litre, tutar: tutar);
+}
+
+
+/// Ceza tutanağı metninden tarih, tutar ve ihlal türü. Tutanak no ve plaka alınmaz.
+({DateTime? tarih, double? tutar, String? tur}) cezaCoz(String metin) {
+  final m = metin.toUpperCase().replaceAll('İ', 'I').replaceAll('Ş', 'S').replaceAll('Ç', 'C').replaceAll('Ğ', 'G')
+      .replaceAll('Ü', 'U').replaceAll('Ö', 'O').replaceAll('ı', 'I');
+  DateTime? tarih;
+  final t = RegExp(r'(\d{2})[./-](\d{2})[./-](\d{4})').firstMatch(m);
+  if (t != null) {
+    final g = int.parse(t.group(1)!), a = int.parse(t.group(2)!), y = int.parse(t.group(3)!);
+    if (a >= 1 && a <= 12 && g >= 1 && g <= 31) tarih = DateTime(y, a, g);
+  }
+  // Tutar: "TOPLAM CEZA TUTARI" (yoksa "CEZA TUTARI") ifadesinden sonraki ilk 100–999.999 arası sayı.
+  // Tarih, saat, kanun maddesi ve tutanak sıra no gibi sayılar dışarıda kalır.
+  final sayi = RegExp(r'(?<![\d\-./:])(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+(?:,\d{2})?)(?![\d\-./:])');
+  double? tutar;
+  for (final anahtar in ['TOPLAM CEZA', 'CEZA TUTARI', 'TUTAR']) {
+    final i = m.indexOf(anahtar);
+    if (i < 0) continue;
+    for (final e in sayi.allMatches(m.substring(i + anahtar.length))) {
+      final v = _tutar(e.group(1)!);
+      if (v != null && v >= 100 && v < 1000000) {
+        tutar = v;
+        break;
+      }
+    }
+    if (tutar != null) break;
+  }
+  // İhlal türü: önce kanun maddesi (51 hız, 47 kırmızı ışık, 60/61 park, 78 emniyet kemeri), sonra açıklama.
+  String? tur;
+  final madde = RegExp(r'(?<!\d)(\d{2,3})/\d').firstMatch(m);
+  tur = switch (madde?.group(1)) {
+    '51' => 'Hız',
+    '47' => 'Kırmızı ışık',
+    '60' || '61' => 'Park',
+    '78' => 'Emniyet kemeri',
+    null => null,
+    _ => 'Diğer',
+  };
+  if (tur == null) {
+    if (m.contains('HIZ SINIR')) {
+      tur = 'Hız';
+    } else if (m.contains('KIRMIZI')) {
+      tur = 'Kırmızı ışık';
+    } else if (m.contains('KEMER')) {
+      tur = 'Emniyet kemeri';
+    } else if (m.contains('PARK')) {
+      tur = 'Park';
+    }
+  }
+  return (tarih: tarih, tutar: tutar, tur: tur);
 }

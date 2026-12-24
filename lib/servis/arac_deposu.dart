@@ -16,6 +16,8 @@ class AracDeposu extends ChangeNotifier {
   static const _anahtar = 'aracim_v1';
   List<KmKaydi> km = [];
   List<YakitKaydi> yakit = [];
+  List<CezaKaydi> ceza = [];
+  List<BordroKesinti> bordro = [];
   bool yuklendi = false;
 
   /// Drive dosyasıyla eşitleme durumu: null (henüz yok), 'tamam' ya da hata metni.
@@ -29,7 +31,10 @@ class AracDeposu extends ChangeNotifier {
       final j = jsonDecode(s) as Map<String, dynamic>;
       km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
       yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
+      ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
+      bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
     }
+    ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
     yuklendi = true;
@@ -40,6 +45,8 @@ class AracDeposu extends ChangeNotifier {
   String _durumJson() => jsonEncode({
         'km': [for (final k in km) k.json()],
         'yakit': [for (final y in yakit) y.json()],
+        'ceza': [for (final c in ceza) c.json()],
+        'bordro': [for (final b in bordro) b.json()],
       });
 
   bool get _sunucuVar => VeriDeposu.ben.link != null && !VeriDeposu.ben.paylasimLinki;
@@ -48,10 +55,12 @@ class AracDeposu extends ChangeNotifier {
   Future<void> _driveEsitle() async {
     if (!_sunucuVar) return;
     try {
-      if (km.isEmpty && yakit.isEmpty) {
+      if (km.isEmpty && yakit.isEmpty && ceza.isEmpty && bordro.isEmpty) {
         final j = await VeriDeposu.ben.aracOku();
         km = (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList();
         yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
+        ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
+        bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
         await _yerelYaz();
       } else {
         await VeriDeposu.ben.aracKaydet(_durumJson());
@@ -66,6 +75,7 @@ class AracDeposu extends ChangeNotifier {
   Future<void> _yerelYaz() async {
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
+    ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     final p = await SharedPreferences.getInstance();
     await p.setString(_anahtar, _durumJson());
   }
@@ -107,6 +117,38 @@ class AracDeposu extends ChangeNotifier {
 
   Future<void> yakitSil(YakitKaydi y) async {
     yakit.remove(y);
+    await _kaydet();
+  }
+
+  Future<void> cezaEkle(CezaKaydi c) async {
+    ceza.add(c);
+    await _kaydet();
+  }
+
+  Future<void> cezaGuncelle(CezaKaydi eski, CezaKaydi yeni) async {
+    final i = ceza.indexOf(eski);
+    if (i < 0) return;
+    ceza[i] = yeni;
+    await _kaydet();
+  }
+
+  Future<void> cezaSil(CezaKaydi c) async {
+    ceza.remove(c);
+    await _kaydet();
+  }
+
+  BordroKesinti? bordroAy(String ay) {
+    for (final b in bordro) {
+      if (b.ay == ay) return b;
+    }
+    return null;
+  }
+
+  /// Ayın bordro kesintisini yazar; iki kalem de sıfırsa kaydı kaldırır.
+  Future<void> bordroYaz(BordroKesinti b) async {
+    bordro.removeWhere((x) => x.ay == b.ay);
+    if (b.yakit > 0 || b.ceza > 0) bordro.add(b);
+    bordro.sort((a, c) => a.ay.compareTo(c.ay));
     await _kaydet();
   }
 

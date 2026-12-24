@@ -165,7 +165,9 @@ function aracDosyasi_() {
 function aracSayfalari_(ss) {
   var tanim = [
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
-    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']]
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']],
+    ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
+    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)']]
   ];
   tanim.forEach(function (t) {
     var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
@@ -194,7 +196,17 @@ function aracOku_() {
       if (r[4] !== '' && Number(r[4]) > 0) y.km = Number(r[4]);
       return y;
     });
-  return { ok: true, km: km, yakit: yakit };
+  var ceza = satirlar('TRAFİK CEZALARI', 8).filter(function (r) { return r[0] !== '' && r[3] !== ''; })
+    .map(function (r) {
+      var c = { t: iso(r[0]), tb: iso(r[1] || r[0]), tr: String(r[2] || 'Diğer'), tl: Number(r[3]), o: r[4] === 'Özel' };
+      if (r[5] !== '') c.od = iso(r[5]);
+      if (r[6] === 'Bordrodan kesildi') c.b = true;
+      if (r[7] !== '' && Number(r[7]) > 0) c.ot = Number(r[7]);
+      return c;
+    });
+  var bordro = satirlar('BORDRO KESİNTİLERİ', 3).filter(function (r) { return r[0] !== ''; })
+    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0 }; });
+  return { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
 }
 
 /** Telefondaki kayıtların tamamı dosyaya yazılır (dosya, telefonun yedeğidir). */
@@ -218,6 +230,14 @@ function aracKaydet_(g) {
     yaz('AKARYAKIT', (v.yakit || []).map(function (y) {
       return [zaman(y.t), y.l, y.tl, y.l > 0 ? Math.round(y.tl / y.l * 100) / 100 : '', y.km || '', y.d === false ? 'Kısmi' : 'Dolu'];
     }), 6, 'dd.MM.yyyy HH:mm');
+    yaz('TRAFİK CEZALARI', (v.ceza || []).map(function (c) {
+      return [zaman(c.t), zaman(c.tb || c.t), c.tr || 'Diğer', c.tl, c.o ? 'Özel' : 'Görev', c.od ? zaman(c.od) : '',
+        c.od ? (c.b ? 'Bordrodan kesildi' : 'Ödendi') : 'Bekliyor', c.ot || ''];
+    }), 8, 'dd.MM.yyyy');
+    yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) { return ["'" + b.ay, b.y || 0, b.c || 0]; }), 3);
+    var cs = ss.getSheetByName('TRAFİK CEZALARI');
+    if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
+    if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     return { ok: true };
   } finally {
     kilit.releaseLock();

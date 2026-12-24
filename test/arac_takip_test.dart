@@ -110,4 +110,70 @@ void main() {
     final y = YakitKaydi(tarih: DateTime(2026, 12, 23), litre: 30.5, tutar: 1900);
     expect(YakitKaydi.oku(y.json())!.tutar, 1900);
   });
+
+  group('Trafik cezası', () {
+    test('indirim süresi tebliğden itibaren bir ay, ay sonu taşmaz', () {
+      final c = CezaKaydi(tarih: DateTime(2026, 1, 31), teblig: DateTime(2026, 1, 31), tur: 'Park', tutar: 1000);
+      expect(c.indirimSon, DateTime(2026, 2, 28));
+      expect(c.indirimli, 750);
+      expect(c.kalanGun(DateTime(2026, 2, 27)), 1);
+      expect(c.odenecek(DateTime(2026, 2, 28)), 750);
+      expect(c.odenecek(DateTime(2026, 3, 1)), 1000);
+    });
+    test('süresinde ödenen ceza indirimli sayılır', () {
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 12, 1), teblig: DateTime(2026, 12, 5), tur: 'Hız', tutar: 4000, odeme: DateTime(2026, 12, 20));
+      expect(c.odenecek(DateTime(2027, 6, 1)), 3000);
+    });
+    test('json gidiş-dönüş', () {
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 12, 1), teblig: DateTime(2026, 12, 3), tur: 'Kırmızı ışık', tutar: 5000, ozel: true);
+      final o = CezaKaydi.oku(c.json())!;
+      expect([o.tur, o.tutar, o.ozel, o.odendi, o.teblig], ['Kırmızı ışık', 5000.0, true, false, DateTime(2026, 12, 3)]);
+    });
+    test('karar tutanağı biçimi: tire ile tarih, ayraçsız tutar, madde', () {
+      final r = cezaCoz('TRAFİK İDARİ PARA CEZASI KARAR TUTANAĞI\nSıra No\n11686341\nTarihi (Date) Saati (Time)\n'
+          'Karayolları Trf.Kan. Maddesi 51/2-A-1\n20-11-2026 08:17 Ceza Tutarı(TL)(Amount of fine) 2000 0 0\n'
+          'Toplam Ceza Tutarı (Total sum of fine)\n2000\nTespit Edilen Hız (Detected speed)\n76km');
+      expect([r.tarih, r.tutar, r.tur], [DateTime(2026, 11, 20), 2000.0, 'Hız']);
+      final d = cezaCoz('Karayolları Trf.Kan. Maddesi 53/1-B\n28-11-2026 08:50 Ceza Tutarı(TL) 1246 0 0\n'
+          'Toplam Ceza Tutarı\n1246\nTespit Edilen Hız (Detected speed)');
+      expect([d.tarih, d.tutar, d.tur], [DateTime(2026, 11, 28), 1246.0, 'Diğer']);
+    });
+    test('tutanak metninden tarih, tutar ve tür', () {
+      final r = cezaCoz('TRAFİK İDARİ PARA CEZASI KARAR TUTANAĞI\nTARİH: 14.11.2026 SAAT 09:42\n'
+          'KTK 51/2-A HIZ SINIRI\nCEZA TUTARI: 2.169,00 TL\nİNDİRİMLİ TUTAR: 1.626,75 TL');
+      expect(r.tarih, DateTime(2026, 11, 14));
+      expect(r.tutar, 2169);
+      expect(r.tur, 'Hız');
+    });
+  });
+
+  group('Bordro karşılaştırması', () {
+    test('kesintiden özel oran, litre ve km', () {
+      final o = AracAyOzeti()
+        ..mesaiKm = 800
+        ..ozelKm = 200
+        ..litre = 100
+        ..yakitTutar = 5000
+        ..ozelYakitPayi = 1000;
+      final k = BordroKiyas(o, const BordroKesinti(ay: '2026-11', yakit: 1500, ceza: 1500),
+          tuketim100: 6, cezaKayitli: 1500);
+      expect(k.ozelOran, closeTo(0.3, 1e-9));
+      expect(k.ozelLitre, closeTo(30, 1e-9));
+      expect(k.ozelKm, closeTo(500, 1e-9));
+      expect(k.gorevKm, closeTo(500, 1e-9));
+      expect(k.yakitFark, 500);
+      expect(k.cezaFark, 0);
+    });
+    test('json ve bordrodan kesilen ceza tutarı', () {
+      expect(BordroKesinti.oku(const BordroKesinti(ay: '2026-12', yakit: 10).json())!.yakit, 10);
+      final c = CezaKaydi(
+          tarih: DateTime(2026, 11, 1), teblig: DateTime(2026, 11, 1), tur: 'Park', tutar: 2000,
+          odeme: DateTime(2026, 12, 5), bordro: true, odenen: 1500);
+      final o = CezaKaydi.oku(c.json())!;
+      expect([o.bordro, o.odenecek(DateTime(2027))], [true, 1500.0]);
+    });
+  });
 }
+
