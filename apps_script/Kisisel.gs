@@ -250,8 +250,71 @@ function aracKaydet_(g) {
     if (v.teslimKm !== undefined && v.teslimKm !== null) ayar.push(['TESLİM KİLOMETRESİ', v.teslimKm]);
     if (v.depo) ayar.push(['DEPO HACMİ (L)', v.depo]);
     yaz('AYARLAR', ayar, 2);
+    try { aracPuantaj_(ss); } catch (e) { /* puantaj dosyası yoksa araç kaydı yine yazılır */ }
     return { ok: true };
   } finally {
     kilit.releaseLock();
   }
+}
+
+
+/**
+ * Aracım dosyasına PUANTAJ sayfası: teslimden bugüne her günün puantaj durumu ve şirket kuralına göre
+ * değerlendirmesi (hafta içi 06:00–19:30 mesai; hafta sonu, izin ve tatil özel; hafta sonu çalışma, nöbet ve
+ * 19:30 sonrası çalışma şirkete bildirilecek görev).
+ */
+function aracPuantaj_(ss) {
+  var pj = puantajDosyasi_();
+  var sh = pj.getSheetByName('PUANTAJ');
+  var tz = pj.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var s = pjSutunlar_(sh);
+  var son = sh.getLastRow();
+  if (son < 3) return;
+  var w = sh.getLastColumn();
+  var v = sh.getRange(3, 1, son - 2, w).getValues(), d = sh.getRange(3, 1, son - 2, w).getDisplayValues();
+  var bas = new Date(2026, 8, 29), bugun = new Date();
+  var gunAd = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  function dk(x) { var m = String(x).match(/^(\d{1,2}):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+  function saat(x) { return ('0' + Math.floor(x / 60)).slice(-2) + ':' + ('0' + (x % 60)).slice(-2); }
+  var MB = 6 * 60, MS = 19 * 60 + 30;
+  var satirlar = [];
+  for (var i = 0; i < v.length; i++) {
+    var t = v[i][s['TARİH'] - 1];
+    if (!(t instanceof Date) || t < bas || t > bugun) continue;
+    var al = function (ad) { return String(d[i][s[ad] - 1] || '').trim(); };
+    var durum = al('DURUM'), gi = al('GİRİŞ'), ci = al('ÇIKIŞ');
+    var tur = al('İZİN TÜRÜ'), ib = al('BAŞLANGIÇ'), ie = al('BİTİŞ');
+    var hs = t.getDay() === 0 || t.getDay() === 6;
+    var izin = tur ? tur + (ib ? ' ' + ib.split(',').map(function (x, k) { return x.trim() + '–' + (ie.split(',')[k] || '').trim(); }).join(', ') : '') : '';
+    var deg = '', bildir = '';
+    if (['İzin', 'Rapor', 'Resmî tatil', 'H.T'].indexOf(durum) >= 0) {
+      deg = 'Özel kullanım (' + durum + ')';
+    } else if (durum === 'Çalıştı' || durum === 'Nöbet') {
+      var g = dk(gi), c = dk(ci);
+      var a = g === null ? MB : g, b = c === null ? MS : c;
+      if (hs || durum === 'Nöbet') {
+        deg = 'Görev (' + (durum === 'Nöbet' ? 'nöbet' : 'hafta sonu çalışma') + ')';
+        bildir = (durum === 'Nöbet' ? 'Nöbet ' : 'Hafta sonu çalışma ') + saat(a) + '–' + saat(b);
+      } else {
+        deg = 'Mesai günü (06:00–19:30 görev)';
+        var l = [];
+        if (a < MB) l.push('Mesai öncesi çalışma ' + saat(a) + '–06:00');
+        if (b > MS) l.push('Mesai sonrası çalışma 19:30–' + saat(b));
+        bildir = l.join(', ');
+      }
+      if (izin) deg += '; saatlik izin özel';
+    } else {
+      deg = hs ? 'Özel kullanım (hafta sonu)' : 'Mesai günü (puantaj girilmemiş)';
+    }
+    satirlar.push([t, gunAd[t.getDay()], durum, gi, ci, izin, deg, bildir]);
+  }
+  var hedef = ss.getSheetByName('PUANTAJ') || ss.insertSheet('PUANTAJ');
+  var baslik = ['TARİH', 'GÜN', 'DURUM', 'GİRİŞ', 'ÇIKIŞ', 'İZİN', 'DEĞERLENDİRME', 'ŞİRKETE BİLDİRİLECEK ÇALIŞMA'];
+  hedef.clearContents();
+  hedef.getRange(1, 1, 1, baslik.length).setValues([baslik]).setFontWeight('bold').setBackground('#1F7A4D').setFontColor('#FFFFFF');
+  hedef.setFrozenRows(1);
+  if (!satirlar.length) return;
+  hedef.getRange(2, 1, satirlar.length, baslik.length).setValues(satirlar);
+  hedef.getRange(2, 1, satirlar.length, 1).setNumberFormat('dd.MM.yyyy');
+  hedef.getRange(2, 4, satirlar.length, 2).setNumberFormat('@');
 }

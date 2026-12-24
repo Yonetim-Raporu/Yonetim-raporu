@@ -184,10 +184,10 @@ Map<String, AracAyOzeti> aylikOzet(List<KmKaydi> km, List<YakitKaydi> yakit) {
 }
 
 // ---------------------------------------------------------------------------
-// Şirketin kullanım kuralı: hafta içi 06:00–17:30 görev; diğer saatler, hafta sonu, resmî tatil,
+// Şirketin kullanım kuralı: hafta içi 06:00–19:30 görev; diğer saatler, hafta sonu, resmî tatil,
 // izin ve rapor günleri, görev olarak bildirilmedikçe özel kullanım sayılır.
 
-const mesaiBasDk = 6 * 60, mesaiBitDk = 17 * 60 + 30;
+const mesaiBasDk = 6 * 60, mesaiBitDk = 19 * 60 + 30;
 
 /// Puantajda tüm günü kapsayan izin / tatil durumları.
 const _tamGunDisi = ['İzin', 'Resmî tatil', 'Rapor', 'H.T'];
@@ -209,6 +209,61 @@ bool mesaiDisi(DateTime z, {PuantajGunu? gun}) {
   }
   if (z.weekday >= DateTime.saturday) return true;
   return dk < mesaiBasDk || dk >= mesaiBitDk;
+}
+
+/// Puantajda çalışılan gün durumları (hafta sonu ve tatilde de işe girer).
+const calismaDurumlari = ['Çalıştı', 'Nöbet'];
+
+bool _haftaSonu(DateTime t) => t.weekday >= DateTime.saturday;
+
+/// Kendi çalışma zamanı: şirket mesaisi (hafta içi 06:00–19:30) ile puantajda "Çalıştı" / "Nöbet" olan günlerin
+/// Giriş–Çıkış saatleri (saat yoksa 06:00–19:30). İzin, rapor, tatil ve saatlik izin aralıkları dışarıda kalır.
+bool calismaZamani(DateTime z, {PuantajGunu? gun}) {
+  final dk = z.hour * 60 + z.minute;
+  if (gun != null) {
+    if (_tamGunDisi.contains(gun.durum)) return false;
+    for (final i in gun.izinler) {
+      final b = _dk(i.bas), e = _dk(i.bit);
+      if (b != null && e != null && dk >= b && dk < e) return false;
+    }
+    if (calismaDurumlari.contains(gun.durum)) {
+      final g = _dk(gun.giris), c = _dk(gun.cikis);
+      if (g != null && c != null) {
+        if (dk >= g && dk < c) return true;
+      } else if (dk >= mesaiBasDk && dk < mesaiBitDk) {
+        return true;
+      }
+    }
+  }
+  return !mesaiDisi(z, gun: gun);
+}
+
+/// Şirket kuralına göre özel sayılan zamanda yapılan çalışma (bildirilmezse özel kullanım kesintisine girer).
+class GorevZamani {
+  const GorevZamani(this.tarih, this.aciklama, this.bas, this.bit);
+  final DateTime tarih;
+  final String aciklama, bas, bit;
+}
+
+String _saatYaz(int dk) => '${(dk ~/ 60).toString().padLeft(2, '0')}:${(dk % 60).toString().padLeft(2, '0')}';
+
+/// Puantajdan, şirketin özel saydığı zamanlara denk gelen çalışmalar: hafta sonu çalışma, nöbet ve
+/// hafta içi 06:00 öncesi / 19:30 sonrası çalışma saatleri.
+List<GorevZamani> bildirilecekCalismalar(Iterable<PuantajGunu> gunler) {
+  final l = <GorevZamani>[];
+  for (final g in gunler) {
+    if (!calismaDurumlari.contains(g.durum)) continue;
+    final gi = _dk(g.giris), ci = _dk(g.cikis);
+    final bas = gi ?? mesaiBasDk, bit = ci ?? mesaiBitDk;
+    if (_haftaSonu(g.tarih) || g.durum == 'Nöbet') {
+      l.add(GorevZamani(g.tarih, g.durum == 'Nöbet' ? 'Nöbet' : 'Hafta sonu çalışma', _saatYaz(bas), _saatYaz(bit)));
+      continue;
+    }
+    if (bas < mesaiBasDk) l.add(GorevZamani(g.tarih, 'Mesai öncesi çalışma', _saatYaz(bas), _saatYaz(mesaiBasDk)));
+    if (bit > mesaiBitDk) l.add(GorevZamani(g.tarih, 'Mesai sonrası çalışma', _saatYaz(mesaiBitDk), _saatYaz(bit)));
+  }
+  l.sort((a, b) => a.tarih.compareTo(b.tarih));
+  return l;
 }
 
 /// Şirkete bildirilecek kullanımlar: mesai dışına taşan görev kullanımları (bildirilmezse özel sayılır)
