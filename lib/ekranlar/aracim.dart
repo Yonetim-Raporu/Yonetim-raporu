@@ -261,10 +261,10 @@ class _AracimEkranState extends State<AracimEkran> {
                     ],
                     const SizedBox(height: 12),
                     const BilgiKutusu(
-                        yazi: 'Her km fotoğrafında, bu okumadan sonraki kullanımın Görev mi Özel mi olduğunu seçin. '
-                            'Bir sonraki okumaya kadar gidilen yol seçilen türe yazılır. Örneğin işe varışta "Görev", '
-                            'iş çıkışında "Özel" seçmeniz yeterlidir. Akaryakıt alımında kilometre sayacını girin ve '
-                            'depoyu doldurduysanız "Depo dolu" seçili kalsın; tüketim iki dolum arasında hesaplanır.'),
+                        yazi: 'Kilometreyi sıfırlamanız gerekmez; göstergedeki toplam km kullanılır. Her akaryakıt alımında fişi ve '
+                            'toplam km\'yi girin; her ay bordrodaki yakıt ve trafik cezası kesintisini girin. Mesai dışında '
+                            'görev için kullandığınızda çıkışta ve dönüşte göstergeyi "Görev" olarak kaydedin. Şirketin '
+                            'kesintisini denetlemek istediğiniz ayda mesai başı ve sonu okumaları yeterlidir.'),
                     if (kmler.isNotEmpty) const BolumBasligi('Kilometre okumaları'),
                     for (final k in kmler)
                       ListTile(
