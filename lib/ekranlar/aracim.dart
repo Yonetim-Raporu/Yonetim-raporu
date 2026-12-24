@@ -154,7 +154,7 @@ class _AracimEkranState extends State<AracimEkran> {
           final bugun = DateTime.now();
           // Bu ayın cezaları ve önceki aylardan ödenmemiş olanlar.
           final cezalar = d.ceza.where((c) => buAy(c.tarih) || !c.odendi).toList().reversed.toList();
-          final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold(0.0, (t, c) => t + c.tutar);
+          final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold<double>(0, (t, c) => t + c.tutar);
           final bekleyen = d.ceza.where((c) => !c.odendi).toList();
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
@@ -205,7 +205,7 @@ class _AracimEkranState extends State<AracimEkran> {
                           deger: tl(ayCeza),
                           alt: bekleyen.isEmpty
                               ? 'Bekleyen ödeme yok'
-                              : 'Bekleyen: ${bekleyen.length} adet · ${tl(bekleyen.fold(0.0, (t, c) => t + c.odenecek(bugun)))}',
+                              : 'Bekleyen: ${bekleyen.length} adet · ${tl(bekleyen.fold<double>(0, (t, c) => t + c.odenecek(bugun)))}',
                           ikon: Icons.gavel_outlined,
                           renk: Renk.kirmizi),
                     ]),
@@ -538,7 +538,7 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
               icon: const Icon(Icons.mark_email_read_outlined),
               label: Text('Tebliğ tarihi: ${tarihKisa(teblig)}')),
           DropdownButtonFormField<String>(
-              value: tur,
+              initialValue: tur,
               decoration: const InputDecoration(labelText: 'İhlal türü'),
               items: [for (final x in cezaTurleri) DropdownMenuItem(value: x, child: Text(x))],
               onChanged: (v) => setState(() => tur = v ?? tur)),
