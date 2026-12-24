@@ -111,15 +111,13 @@ class AracDeposu extends ChangeNotifier {
 }
 
 /// Fotoğraftaki metni telefonun içinde okur (Google ML Kit); fotoğraf hiçbir yere gönderilmez.
-/// Web'de ve okuma başarısızsa boş metin döner; değer elle girilir.
+/// Web'de boş metin döner (değer elle girilir). Okuma hatası, nedeni görülsün diye yukarı iletilir.
 Future<String> fotograftanMetin(String yol) async {
   if (kIsWeb) return '';
   final okuyucu = TextRecognizer(script: TextRecognitionScript.latin);
   try {
     final r = await okuyucu.processImage(InputImage.fromFilePath(yol));
     return r.text;
-  } catch (_) {
-    return '';
   } finally {
     await okuyucu.close();
   }
