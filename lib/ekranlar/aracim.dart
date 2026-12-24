@@ -302,6 +302,30 @@ class _AracimEkranState extends State<AracimEkran> {
           final genel = d.teslimKm == null || d.guncelKm == null
               ? null
               : genelOrtalama(d.yakit, teslimKm: d.teslimKm!, guncelKm: d.guncelKm!, depo: d.depoHacmi);
+          // Km okuması olmayan aylarda: toplam kullanım akaryakıttan (genel ortalama ile) tahmin edilir; özel kullanım
+          // şirketin bordro kesintisinden (kesinti ÷ birim fiyat), yoksa kesintili ayların özel kullanım oranından.
+          final ozetler = aylikOzet(d.km, d.yakit);
+          double? tahminiToplam(String a) {
+            final l = ozetler[a]?.litre ?? 0;
+            return genel == null || l <= 0 ? null : l / genel.ortalama * 100;
+          }
+
+          double? sirketOzel(String a) {
+            final b = d.bordroAy(a), f = b?.kmFiyat ?? d.kmFiyat;
+            return b == null || f == null || f <= 0 || b.yakit <= 0 ? null : b.yakit / f;
+          }
+
+          final oranlar = [
+            for (final b in d.bordro)
+              if (sirketOzel(b.ay) != null && (tahminiToplam(b.ay) ?? 0) > 0) sirketOzel(b.ay)! / tahminiToplam(b.ay)!
+          ];
+          final ortOran = oranlar.isEmpty ? null : oranlar.reduce((a, b) => a + b) / oranlar.length;
+          final kayitsiz = ozet.toplamKm <= 0 ? tahminiToplam(ayAnahtari(ay)) : null;
+          final tOzel = kayitsiz == null
+              ? null
+              : sirketOzel(ayAnahtari(ay)) ?? (ortOran == null ? null : kayitsiz * ortOran);
+          final tGorev = tOzel == null ? null : (kayitsiz! - tOzel).clamp(0, kayitsiz).toDouble();
+          final sirketKaydi = kayitsiz != null && sirketOzel(ayAnahtari(ay)) != null;
           // Puantaj karşılaştırması: ayın çalışma ve izin / tatil günleri.
           final gunler = [
             for (var g = DateTime(ay.year, ay.month); g.month == ay.month; g = DateTime(g.year, g.month, g.day + 1))
@@ -344,11 +368,17 @@ class _AracimEkranState extends State<AracimEkran> {
                     ]),
                     GostergeIzgarasi(kartlar: [
                       GostergeKarti(
-                          baslik: 'Görev kullanımı', deger: '${sayi(ozet.mesaiKm)} km', ikon: Icons.work_outline),
+                          baslik: 'Görev kullanımı',
+                          deger: '${tGorev == null ? '' : '≈ '}${sayi(tGorev ?? ozet.mesaiKm)} km',
+                          alt: tGorev == null ? null : 'Tahmini (akaryakıt ve ortalama tüketimden)',
+                          ikon: Icons.work_outline),
                       GostergeKarti(
                           baslik: 'Özel kullanım',
-                          deger: '${sayi(ozet.ozelKm)} km',
-                          alt: '%${(ozet.ozelOran * 100).toStringAsFixed(1).replaceAll('.', ',')}',
+                          deger: '${tOzel == null || sirketKaydi ? '' : '≈ '}${sayi(tOzel ?? ozet.ozelKm)} km',
+                          alt: tOzel == null
+                              ? '%${(ozet.ozelOran * 100).toStringAsFixed(1).replaceAll('.', ',')}'
+                              : '${sirketKaydi ? 'Şirket kaydı (bordro)' : 'Tahmini'} · '
+                                  '%${(tOzel / kayitsiz! * 100).toStringAsFixed(1).replaceAll('.', ',')}',
                           ikon: Icons.person_outline,
                           renk: Renk.turuncu),
                       GostergeKarti(
@@ -359,8 +389,16 @@ class _AracimEkranState extends State<AracimEkran> {
                           renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Özel kullanıma düşen akaryakıt',
-                          deger: _tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
-                          alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
+                          deger: bordro != null && bordro.yakit > 0
+                              ? _tl(bordro.yakit)
+                              : tOzel != null && d.kmFiyat != null
+                                  ? '≈ ${_tl(tOzel * d.kmFiyat!)}'
+                                  : _tl(ozet.ozelYakitPayi),
+                          alt: bordro != null && bordro.yakit > 0
+                              ? 'Bordro kesintisi'
+                              : tOzel != null && d.kmFiyat != null
+                                  ? 'Tahmini kesinti (≈ ${sayi(tOzel)} km × ${sayi(d.kmFiyat, ondalik: 2)} TL); bordro gelince kesinleşir'
+                                  : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(

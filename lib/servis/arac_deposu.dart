@@ -83,8 +83,18 @@ class AracDeposu extends ChangeNotifier {
 
       km = birlestir(km, (j['km'] as List? ?? const []).map(KmKaydi.oku).whereType<KmKaydi>().toList(),
           (k) => '${dk(k.zaman)}|${k.km}');
-      yakit = birlestir(yakit, (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList(),
-          (y) => '${dk(y.tarih)}|${y.litre.toStringAsFixed(2)}|${y.tutar.toStringAsFixed(2)}');
+      // Akaryakıt alımı gün + litre + tutar ile tanınır (aynı gün aynı tutarda ikinci alım olmaz); saat farkı olan
+      // kopyalar tek kayda indirilir, saati girilmiş olan tutulur.
+      String yk(YakitKaydi y) =>
+          '${y.tarih.year}-${y.tarih.month}-${y.tarih.day}|${y.litre.toStringAsFixed(2)}|${y.tutar.toStringAsFixed(2)}';
+      bool saatli(YakitKaydi y) => y.tarih.hour != 0 || y.tarih.minute != 0;
+      final tekil = <String, YakitKaydi>{};
+      for (final y in [...yakit, ...(j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>()]) {
+        final o = tekil[yk(y)];
+        if (o == null || (!saatli(o) && saatli(y)) || (o.km == null && y.km != null)) tekil[yk(y)] = y;
+      }
+      if (tekil.length != yakit.length || !tekil.values.every(yakit.contains)) degisti = true;
+      yakit = tekil.values.toList();
       final uzakCeza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
       String ck(CezaKaydi c) => '${dk(c.tarih)}|${c.tur}|${c.tutar.toStringAsFixed(2)}';
       // Ödeme bilgisi Drive dosyasında girilmiş, telefonda boş olan ceza güncellenir.
