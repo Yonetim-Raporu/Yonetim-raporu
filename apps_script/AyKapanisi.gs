@@ -8,10 +8,11 @@
 //   • ESK_Bilgi: kira bedeli, sap balyası satış fiyatı ve maliyeti (Fiyat / Alım satırları)
 // Kurallar:
 //   • Yalnızca kapanmış aylar (önceki iki ay); günlük satırları ayın son gününe ulaşmamış ay yazılmaz.
-//   • Satır yoksa eklenir; 'Gerçek' satırlara dokunulmaz. 'Tahmini' satırda farklı çıkan değerler güncellenir,
+//   • 'Gerçek' satırların yalnızca işletme gideri ve kâr/zararı, Esk çalışma dosyasındaki ay eksiksizse dosyadan güncellenir (akEskDosya_).
+//   • Satır yoksa eklenir; 'Gerçek' satırlara ay kapanışı dokunmaz. 'Tahmini' satırda farklı çıkan değerler güncellenir,
 //     eski değer Not sütununa eklenir.
 //   • Gelen hayvan: ahırda kalan sayısındaki günlük artış + o gün çıkanlar (kesim, ölüm).
-//   • İşletme gideri: Esk çalışma SMM + faaliyet gideri; yoksa son üç 'Gerçek' ayın ortalaması (Tahmini).
+//   • İşletme gideri: Esk çalışma SMM + faaliyet gideri (faaliyet gideri boşsa son üç 'Gerçek' ayın ortalaması); SMM yoksa son üç 'Gerçek' ayın ortalaması (Tahmini).
 //   • Kâr/Zarar = bakım geliri + kira − işletme gideri (sap balyası marjı eklenmez).
 // KVKK: kartela, araç, kantar fişi, küpe ve açıklama sütunları okunmaz; yalnızca sayılar yazılır.
 
@@ -41,7 +42,46 @@ function akEskKapanis_() {
     if (ay < 1) { ay += 12; yil--; }
     try { sonuc.push(akEskAy_(yil, ay)); } catch (e) { sonuc.push(AK_AYLAR_[ay - 1] + ' ' + yil + ': hata – ' + e); }
   }
+  try { sonuc.push(akEskDosya_()); } catch (e) { sonuc.push('Esk çalışma karşılaştırması: hata – ' + e); }
   return sonuc.join(' ');
+}
+
+/** 'Gerçek' ayların işletme gideri ve kâr/zararını Esk çalışma › Gelir Tablosuna Göre. ile eşler. Faaliyet ya da finansman
+ *  gideri boş olan veya bakım geliri faturadan %2'den fazla sapan ay aktarılmaz, nedeni bildirilir. */
+function akEskDosya_() {
+  var sh = anaTablo_().getSheetByName(SAYFALAR.eskAylik);
+  if (!sh) return '';
+  var tablo = sh.getDataRange().getValues(), guncel = [], bekleyen = [];
+  (eskEk_().gelir || []).forEach(function (g) {
+    var ad = AK_AYLAR_[g.ay - 1] + ' ' + g.yil, i = -1;
+    for (var j = 1; j < tablo.length; j++) if (akAyAdi_(tablo[j][0]) === ad) { i = j; break; }
+    if (i < 0 || String(tablo[i][13]).trim() !== 'Gerçek' || !g.smm) return;
+    var bos = [];
+    if (!g.faaliyet) bos.push('faaliyet gideri');
+    if (g.finansman === undefined) bos.push('finansman gideri');
+    if (bos.length) { bekleyen.push(ad + ' (' + bos.join(' ve ') + ' boş)'); return; }
+    var bakim = eskTrSayi_(tablo[i][7]);
+    if (bakim && g.bakim && Math.abs(g.bakim - bakim) > bakim * 0.02) { bekleyen.push(ad + ' (bakım geliri faturadan farklı)'); return; }
+    var gider = Math.round(g.smm + g.faaliyet + g.finansman), kz = Math.round(g.satis - (g.digerMaliyet || 0) - gider);
+    var eskiG = eskTrSayi_(tablo[i][11]), eskiK = eskTrSayi_(tablo[i][12]);
+    if (Math.abs(gider - eskiG) < 2 && Math.abs(kz - eskiK) < 2) return;
+    sh.getRange(i + 1, 12).setValue(gider);
+    sh.getRange(i + 1, 13).setValue(kz);
+    sh.getRange(i + 1, 15).setValue(String(tablo[i][14] || '') + ' | Sunucu ' + Utilities.formatDate(new Date(), TZ_, 'dd.MM.yyyy') +
+      ': Esk çalışma dosyasından – işletme gideri ' + eskiG + ' → ' + gider + ', kâr/zarar ' + eskiK + ' → ' + kz + '.');
+    guncel.push(ad);
+  });
+  return 'Esk çalışma: ' + (guncel.length ? guncel.join(', ') + ' güncellendi' : 'güncellenen ay yok') +
+    (bekleyen.length ? '; aktarılmayan: ' + bekleyen.join(', ') : '') + '.';
+}
+
+/** Son üç 'Gerçek' ayın faaliyet gideri ortalaması: resmi işletme gideri − dosyadaki SMM. Üç ay yoksa null. */
+function akFaaliyetOrt_(tablo, yil, ay) {
+  var l = (eskEk_().gelir || []).filter(function (g) { return g.smm && g.yil * 12 + g.ay < yil * 12 + ay; }).map(function (g) {
+    var r = tablo.filter(function (x) { return akAyAdi_(x[0]) === AK_AYLAR_[g.ay - 1] + ' ' + g.yil && String(x[13]).trim() === 'Gerçek'; })[0];
+    return r ? { s: g.yil * 12 + g.ay, f: eskTrSayi_(r[11]) - g.smm, ad: AK_AYLAR_[g.ay - 1].slice(0, 3) } : null;
+  }).filter(function (x) { return x && x.f > 0; }).sort(function (a, b) { return b.s - a.s; }).slice(0, 3);
+  return l.length < 3 ? null : { deger: Math.round((l[0].f + l[1].f + l[2].f) / 3), aylar: l[2].ad + '–' + l[0].ad };
 }
 
 /** Bir ayın ESK_Aylık satırını hesaplar ve yazar; yapılanı tek cümleyle döner. */
@@ -115,7 +155,11 @@ function akEskHesap_(yil, ay, tablo) {
   }
 
   var gider = '', g = (eskEk_().gelir || []).filter(function (x) { return x.yil === yil && x.ay === ay && x.smm; })[0];
-  if (g) { gider = Math.round(g.smm + (g.faaliyet || 0)); notlar.push('gider Esk çalışma SMM + faaliyet gideri'); }
+  if (g) {
+    var fo = g.faaliyet ? null : akFaaliyetOrt_(tablo, yil, ay);
+    gider = Math.round(g.smm + (g.faaliyet || (fo ? fo.deger : 0)));
+    notlar.push('gider Esk çalışma SMM + ' + (g.faaliyet ? 'faaliyet gideri' : fo ? fo.aylar + ' ortalama faaliyet gideri ' + fo.deger + ' (tahmini; dosyada boş)' : 'faaliyet gideri dosyada boş'));
+  }
   else {
     var ort = akGercekGiderOrt_(tablo, yil, ay);
     if (ort) { gider = ort.deger; notlar.push('gider ' + ort.aylar + ' gerçekleşen ortalaması (tahmini)'); }
