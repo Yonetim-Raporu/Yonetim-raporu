@@ -396,32 +396,43 @@ double? _tutar(String s) {
     final g = int.parse(t.group(1)!), a = int.parse(t.group(2)!), y = int.parse(t.group(3)!);
     if (a >= 1 && a <= 12 && g >= 1 && g <= 31) tarih = DateTime(y, a, g);
   }
-  final para = RegExp(r'(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2}|\d{3,6}(?=\s*(?:TL|₺)))\s*(TL|₺)?');
+  // Tutar: "TOPLAM CEZA TUTARI" (yoksa "CEZA TUTARI") ifadesinden sonraki ilk 100–999.999 arası sayı.
+  // Tarih, saat, kanun maddesi ve tutanak sıra no gibi sayılar dışarıda kalır.
+  final sayi = RegExp(r'(?<![\d\-./:])(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+(?:,\d{2})?)(?![\d\-./:])');
   double? tutar;
-  for (final s in m.split('\n')) {
-    if (!RegExp(r'CEZA|TUTAR').hasMatch(s) || s.contains('INDIRIM')) continue;
-    final e = para.allMatches(s).toList();
-    if (e.isNotEmpty) {
-      tutar = _tutar(e.last.group(1)!);
-      break;
+  for (final anahtar in ['TOPLAM CEZA', 'CEZA TUTARI', 'TUTAR']) {
+    final i = m.indexOf(anahtar);
+    if (i < 0) continue;
+    for (final e in sayi.allMatches(m.substring(i + anahtar.length))) {
+      final v = _tutar(e.group(1)!);
+      if (v != null && v >= 100 && v < 1000000) {
+        tutar = v;
+        break;
+      }
     }
+    if (tutar != null) break;
   }
-  tutar ??= () {
-    final l = [
-      for (final e in para.allMatches(m))
-        if (e.group(2) != null) _tutar(e.group(1)!)
-    ].whereType<double>().toList();
-    return l.isEmpty ? null : l.reduce((a, b) => a > b ? a : b);
-  }();
+  // İhlal türü: önce kanun maddesi (51 hız, 47 kırmızı ışık, 60/61 park, 78 emniyet kemeri), sonra açıklama.
   String? tur;
-  if (RegExp(r'HIZ|51/').hasMatch(m)) {
-    tur = 'Hız';
-  } else if (RegExp(r'KIRMIZI').hasMatch(m)) {
-    tur = 'Kırmızı ışık';
-  } else if (RegExp(r'KEMER').hasMatch(m)) {
-    tur = 'Emniyet kemeri';
-  } else if (RegExp(r'PARK').hasMatch(m)) {
-    tur = 'Park';
+  final madde = RegExp(r'(?<!\d)(\d{2,3})/\d').firstMatch(m);
+  tur = switch (madde?.group(1)) {
+    '51' => 'Hız',
+    '47' => 'Kırmızı ışık',
+    '60' || '61' => 'Park',
+    '78' => 'Emniyet kemeri',
+    null => null,
+    _ => 'Diğer',
+  };
+  if (tur == null) {
+    if (m.contains('HIZ SINIR')) {
+      tur = 'Hız';
+    } else if (m.contains('KIRMIZI')) {
+      tur = 'Kırmızı ışık';
+    } else if (m.contains('KEMER')) {
+      tur = 'Emniyet kemeri';
+    } else if (m.contains('PARK')) {
+      tur = 'Park';
+    }
   }
   return (tarih: tarih, tutar: tutar, tur: tur);
 }

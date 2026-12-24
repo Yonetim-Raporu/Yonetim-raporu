@@ -131,6 +131,15 @@ void main() {
       final o = CezaKaydi.oku(c.json())!;
       expect([o.tur, o.tutar, o.ozel, o.odendi, o.teblig], ['Kırmızı ışık', 5000.0, true, false, DateTime(2026, 12, 3)]);
     });
+    test('karar tutanağı biçimi: tire ile tarih, ayraçsız tutar, madde', () {
+      final r = cezaCoz('TRAFİK İDARİ PARA CEZASI KARAR TUTANAĞI\nSıra No\n11686341\nTarihi (Date) Saati (Time)\n'
+          'Karayolları Trf.Kan. Maddesi 51/2-A-1\n20-11-2026 08:17 Ceza Tutarı(TL)(Amount of fine) 2000 0 0\n'
+          'Toplam Ceza Tutarı (Total sum of fine)\n2000\nTespit Edilen Hız (Detected speed)\n76km');
+      expect([r.tarih, r.tutar, r.tur], [DateTime(2026, 11, 20), 2000.0, 'Hız']);
+      final d = cezaCoz('Karayolları Trf.Kan. Maddesi 53/1-B\n28-11-2026 08:50 Ceza Tutarı(TL) 1246 0 0\n'
+          'Toplam Ceza Tutarı\n1246\nTespit Edilen Hız (Detected speed)');
+      expect([d.tarih, d.tutar, d.tur], [DateTime(2026, 11, 28), 1246.0, 'Diğer']);
+    });
     test('tutanak metninden tarih, tutar ve tür', () {
       final r = cezaCoz('TRAFİK İDARİ PARA CEZASI KARAR TUTANAĞI\nTARİH: 14.11.2026 SAAT 09:42\n'
           'KTK 51/2-A HIZ SINIRI\nCEZA TUTARI: 2.169,00 TL\nİNDİRİMLİ TUTAR: 1.626,75 TL');
