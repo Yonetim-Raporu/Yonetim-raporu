@@ -162,8 +162,11 @@ class _AracimEkranState extends State<AracimEkran> {
           final donemler = {for (final x in yakitAraliklari(d.km, d.yakit)) x.son: x};
           final bugun = DateTime.now();
           // Bu ayın cezaları ve önceki aylardan ödenmemiş olanlar.
-          final cezalar = d.ceza.where((c) => buAy(c.tarih) || !c.odendi).toList().reversed.toList();
-          final ayCeza = d.ceza.where((c) => buAy(c.tarih)).fold<double>(0, (t, c) => t + c.tutar);
+          // Cezalar ödendiği / bordrodan kesildiği aya yazılır; ödenmemişler her ay listede kalır.
+          final cezalar = d.ceza.where((c) => !c.odendi || buAy(c.odeme!)).toList().reversed.toList();
+          final ayCeza = d.ceza
+              .where((c) => c.odendi && buAy(c.odeme!))
+              .fold<double>(0, (t, c) => t + c.odenecek(bugun));
           final bekleyen = d.ceza.where((c) => !c.odendi).toList();
           final bordro = d.bordroAy(ayAnahtari(ay));
           final kiyas = bordro == null
@@ -218,7 +221,7 @@ class _AracimEkranState extends State<AracimEkran> {
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(
-                          baslik: 'Trafik cezaları',
+                          baslik: 'Bu ay ödenen trafik cezası',
                           deger: tl(ayCeza),
                           alt: bekleyen.isEmpty
                               ? 'Bekleyen ödeme yok'
@@ -599,7 +602,9 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
               dense: true,
               contentPadding: EdgeInsets.zero,
               title: const Text('Ödendi'),
-              subtitle: odeme == null ? null : Text('Ödeme tarihi: ${tarihKisa(odeme!)}'),
+              subtitle: odeme == null
+                  ? null
+                  : Text('${bordro ? 'Kesildiği bordro tarihi' : 'Ödeme tarihi'}: ${tarihKisa(odeme!)} · ${_ayAdi(odeme!)}'),
               value: odeme != null,
               onChanged: (v) async {
                 if (!v) return setState(() => odeme = null);
@@ -674,7 +679,10 @@ class _BordroKarti extends StatelessWidget {
           const Text('Akaryakıt', style: TextStyle(fontWeight: FontWeight.w700)),
           satir('Bordrodan kesilen', tl(k.b.yakit)),
           satir('Uygulamanın hesabı (özel kullanım)', tl(k.o.ozelYakitPayi)),
-          satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
+          if (k.o.yakitTutar <= 0)
+            satir('Fark', 'ayın akaryakıt alımları girilmedi', renk: Renk.turuncu)
+          else
+            satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
           const Divider(),
           const Text('Kesintiye göre kullanım', style: TextStyle(fontWeight: FontWeight.w700)),
           satir('Özel kullanım oranı',
