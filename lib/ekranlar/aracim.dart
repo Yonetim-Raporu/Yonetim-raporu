@@ -173,6 +173,7 @@ class _AracimEkranState extends State<AracimEkran> {
               ? null
               : BordroKiyas(ozet, bordro,
                   tuketim100: ozet.tuketim100 ?? genelTuketim(d.km, d.yakit),
+                  litreFiyati: ortalamaLitreFiyati(d.yakit),
                   cezaKayitli: d.ceza
                       .where((c) => c.bordro && c.odeme != null && buAy(c.odeme!))
                       .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
@@ -217,7 +218,8 @@ class _AracimEkranState extends State<AracimEkran> {
                           renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Özel kullanıma düşen akaryakıt',
-                          deger: tl(ozet.ozelYakitPayi),
+                          deger: tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
+                          alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(
@@ -676,20 +678,17 @@ class _BordroKarti extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Akaryakıt', style: TextStyle(fontWeight: FontWeight.w700)),
-          satir('Bordrodan kesilen', tl(k.b.yakit)),
-          satir('Uygulamanın hesabı (özel kullanım)', tl(k.o.ozelYakitPayi)),
-          if (k.o.yakitTutar <= 0)
-            satir('Fark', 'ayın akaryakıt alımları girilmedi', renk: Renk.turuncu)
-          else
-            satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
-          const Divider(),
-          const Text('Kesintiye göre kullanım', style: TextStyle(fontWeight: FontWeight.w700)),
-          satir('Özel kullanım oranı',
-              k.ozelOran == null ? 'ayın akaryakıt alımı yok' : '%${sayi(k.ozelOran! * 100, ondalik: 1)}'),
-          if (k.ozelLitre != null) satir('Özel kullanım yakıtı', '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
+          const Text('Özel kullanım (şirketin takip cihazı kaydı)', style: TextStyle(fontWeight: FontWeight.w700)),
+          satir('Bordrodan kesilen akaryakıt', tl(k.b.yakit)),
+          satir('Karşılığı yakıt', k.ozelLitre == null ? 'litre fiyatı yok' : '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
           satir('Özel kullanım', k.ozelKm == null ? 'tüketim verisi yok' : '≈ ${sayi(k.ozelKm)} km'),
-          satir('Görev kullanımı', k.gorevKm == null ? 'ayın km kaydı yok' : '≈ ${sayi(k.gorevKm)} km'),
+          if (k.gorevKm != null) satir('Görev kullanımı (kalan)', '≈ ${sayi(k.gorevKm)} km'),
+          if (k.kayitVar) ...[
+            const Divider(),
+            const Text('Kendi kaydınızla kontrol', style: TextStyle(fontWeight: FontWeight.w700)),
+            satir('Uygulamaya göre özel kullanım', tl(k.o.ozelYakitPayi)),
+            satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
+          ],
           if (k.b.ceza > 0 || k.cezaKayitli > 0) ...[
             const Divider(),
             const Text('Trafik cezası', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -698,7 +697,9 @@ class _BordroKarti extends StatelessWidget {
             satir('Fark', fark(c), renk: c.abs() < 1 ? Renk.ana : Renk.kirmizi),
           ],
           const SizedBox(height: 4),
-          const Text('Km tahmini, kesinti ÷ ortalama litre fiyatı ve ortalama tüketimle hesaplanır.',
+          const Text(
+              'Mesai dışı kullanım, görev olarak bildirilmedikçe özel sayılır. Km tahmini: kesinti ÷ ortalama litre fiyatı '
+              've ortalama tüketim.',
               style: TextStyle(fontSize: 11, color: Renk.soluk)),
         ]),
       ),
