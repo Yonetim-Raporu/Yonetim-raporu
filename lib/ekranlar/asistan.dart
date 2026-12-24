@@ -90,6 +90,7 @@ class AsistanEkran extends StatelessWidget {
               rozet: () => maliUyari > 0 ? '$maliUyari' : null),
           MenuIkonu('Soru Sor', Icons.question_answer_outlined, const Color(0xFF3C4C6E), () => ac(GenelSoruEkran(veri: veri))),
           if (sahip) MenuIkonu('Puantajım', Icons.event_available_outlined, const Color(0xFF1F7A4D), () => ac(const PuantajimEkran())),
+          if (sahip) MenuIkonu('Aracım', Icons.directions_car_outlined, const Color(0xFF1D4ED8), () => ac(const AracimEkran())),
           if (sahip) MenuIkonu('Paylaşım', Icons.share_outlined, const Color(0xFF2C7469), () => ac(const PaylasimEkrani())),
           if (sahip) MenuIkonu('Sistem Yönetimi', Icons.tune_outlined, const Color(0xFF185FA5), () => ac(const _SistemYonetimi())),
         ]),
@@ -376,7 +377,7 @@ class _YemRasyon extends StatelessWidget {
       );
 }
 
-/// Makine ve Bakım: Bakım Onarım, Araç Masrafları ve Aracım.
+/// Makine ve Bakım: Bakım Onarım ve Araç Masrafları.
 class _MakineBakim extends StatelessWidget {
   const _MakineBakim({required this.veri});
   final RaporVerisi veri;
@@ -394,8 +395,6 @@ class _MakineBakim extends StatelessWidget {
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MakineParkiEkran()))),
           MenuIkonu('Araç Masrafları', Icons.local_gas_station_outlined, const Color(0xFF5F5E5A),
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AracMasrafEkran(veri: veri)))),
-          MenuIkonu('Aracım', Icons.directions_car_outlined, const Color(0xFF1D4ED8),
-              () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AracimEkran()))),
         ]),
       ]),
     );
