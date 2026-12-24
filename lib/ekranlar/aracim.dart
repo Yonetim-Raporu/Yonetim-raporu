@@ -8,6 +8,7 @@ import '../bicim.dart';
 import '../servis/arac_deposu.dart';
 import '../tema.dart';
 import '../veri/arac_takip.dart';
+import '../veri/puantaj.dart';
 import 'bilesenler.dart';
 
 const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -219,6 +220,13 @@ class _AracimEkranState extends State<AracimEkran> {
               .where((p) => buAy(p.basZaman))
               .toList();
           final bordro = d.bordroAy(ayAnahtari(ay));
+          // Puantaj karşılaştırması: ayın çalışma ve izin / tatil günleri.
+          final gunler = [
+            for (var g = DateTime(ay.year, ay.month); g.month == ay.month; g = DateTime(g.year, g.month, g.day + 1))
+              d.puantajGunu(g)
+          ].whereType<PuantajGunu>().toList();
+          final calisma = gunler.where((g) => g.durum == 'Çalıştı').length;
+          final disi = gunler.where((g) => g.durum.isNotEmpty && g.durum != 'Çalıştı').length;
           final kiyas = bordro == null
               ? null
               : BordroKiyas(ozet, bordro,
@@ -307,6 +315,14 @@ class _AracimEkranState extends State<AracimEkran> {
                               icon: const Icon(Icons.request_quote_outlined),
                               label: const Text('Bordro Kesintisi'))),
                     ]),
+                    if (gunler.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                            'Puantaj: $calisma çalışma günü · $disi izin / tatil günü. Mesai içi okumalar görev, '
+                            'izin ve tatil günleri özel kullanım olarak değerlendirilir.',
+                            style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+                      ),
                     if (bildir.isNotEmpty) ...[
                       Row(children: [
                         const Expanded(child: BolumBasligi('Şirkete bildirilecek görev kullanımları')),
@@ -438,11 +454,14 @@ class _KmDiyalogState extends State<_KmDiyalog> {
 
   bool _kural() => mesaiDisi(zaman, gun: d.puantajGunu(zaman));
 
+  /// Mesai saatlerinde özel kullanım yapılamaz; bu saatlerdeki okuma görevdir.
+  bool get _mesaiIci => !_kural();
+
   @override
   void initState() {
     super.initState();
     d.puantajYukle(zaman).then((_) {
-      if (mounted && !elle) setState(() => ozel = _kural());
+      if (mounted && (!elle || _mesaiIci)) setState(() => ozel = _kural());
     });
   }
 
@@ -454,7 +473,7 @@ class _KmDiyalogState extends State<_KmDiyalog> {
     if (s == null) return;
     setState(() => zaman = DateTime(g.year, g.month, g.day, s.hour, s.minute));
     await d.puantajYukle(zaman);
-    if (mounted && !elle) setState(() => ozel = _kural());
+    if (mounted && (!elle || _mesaiIci)) setState(() => ozel = _kural());
   }
 
   @override
@@ -486,16 +505,22 @@ class _KmDiyalogState extends State<_KmDiyalog> {
         const Text('Bu okumadan sonraki kullanım', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Görev'), icon: Icon(Icons.work_outline)),
-            ButtonSegment(value: true, label: Text('Özel'), icon: Icon(Icons.person_outline)),
+          segments: [
+            const ButtonSegment(value: false, label: Text('Görev'), icon: Icon(Icons.work_outline)),
+            ButtonSegment(value: true, label: const Text('Özel'), icon: const Icon(Icons.person_outline), enabled: !_mesaiIci),
           ],
-          selected: {ozel},
+          selected: {ozel && !_mesaiIci},
           onSelectionChanged: (s) => setState(() {
             ozel = s.first;
             elle = true;
           }),
         ),
+        if (_mesaiIci)
+          const Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text('Mesai saatlerinde (hafta içi 06:00–17:30) özel kullanım yapılamaz; okuma görev olarak kaydedilir.',
+                style: TextStyle(fontSize: 12, color: Renk.soluk)),
+          ),
         if (!ozel && mesaiDisi(zaman, gun: d.puantajGunu(zaman)))
           const Padding(
             padding: EdgeInsets.only(top: 6),
@@ -506,7 +531,9 @@ class _KmDiyalogState extends State<_KmDiyalog> {
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
         FilledButton(
-            onPressed: v == null || v <= 0 ? null : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v, ozel: ozel)),
+            onPressed: v == null || v <= 0
+                ? null
+                : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v, ozel: ozel && !_mesaiIci)),
             child: const Text('Kaydet')),
       ],
     );
