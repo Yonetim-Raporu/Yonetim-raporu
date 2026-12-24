@@ -18,6 +18,9 @@ class AracDeposu extends ChangeNotifier {
   List<YakitKaydi> yakit = [];
   List<CezaKaydi> ceza = [];
   List<BordroKesinti> bordro = [];
+
+  /// Şirketin özel kullanım km başı birim fiyatı (TL/km); girilmediyse null.
+  double? kmFiyat;
   bool yuklendi = false;
 
   /// Drive dosyasıyla eşitleme durumu: null (henüz yok), 'tamam' ya da hata metni.
@@ -33,6 +36,7 @@ class AracDeposu extends ChangeNotifier {
       yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
       ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
       bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
+      kmFiyat = _fiyat(j['kmFiyat']);
     }
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
@@ -47,7 +51,10 @@ class AracDeposu extends ChangeNotifier {
         'yakit': [for (final y in yakit) y.json()],
         'ceza': [for (final c in ceza) c.json()],
         'bordro': [for (final b in bordro) b.json()],
+        if (kmFiyat != null) 'kmFiyat': kmFiyat!,
       });
+
+  static double? _fiyat(Object? v) => v is num && v > 0 ? v.toDouble() : null;
 
   bool get _sunucuVar => VeriDeposu.ben.link != null && !VeriDeposu.ben.paylasimLinki;
 
@@ -61,6 +68,7 @@ class AracDeposu extends ChangeNotifier {
         yakit = (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList();
         ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
         bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
+        kmFiyat = _fiyat(j['kmFiyat']);
         await _yerelYaz();
       } else {
         await VeriDeposu.ben.aracKaydet(_durumJson());
@@ -149,6 +157,11 @@ class AracDeposu extends ChangeNotifier {
     bordro.removeWhere((x) => x.ay == b.ay);
     if (b.yakit > 0 || b.ceza > 0) bordro.add(b);
     bordro.sort((a, c) => a.ay.compareTo(c.ay));
+    await _kaydet();
+  }
+
+  Future<void> kmFiyatYaz(double? v) async {
+    kmFiyat = v != null && v > 0 ? v : null;
     await _kaydet();
   }
 

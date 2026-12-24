@@ -167,7 +167,8 @@ function aracSayfalari_(ss) {
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
     ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
-    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)']]
+    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)']],
+    ['AYARLAR', ['AYAR', 'DEĞER']]
   ];
   tanim.forEach(function (t) {
     var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
@@ -206,7 +207,11 @@ function aracOku_() {
     });
   var bordro = satirlar('BORDRO KESİNTİLERİ', 3).filter(function (r) { return r[0] !== ''; })
     .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0 }; });
-  return { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
+  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
+  satirlar('AYARLAR', 2).forEach(function (r) {
+    if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
+  });
+  return sonuc;
 }
 
 /** Telefondaki kayıtların tamamı dosyaya yazılır (dosya, telefonun yedeğidir). */
@@ -238,6 +243,7 @@ function aracKaydet_(g) {
     var cs = ss.getSheetByName('TRAFİK CEZALARI');
     if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
+    yaz('AYARLAR', v.kmFiyat ? [['ÖZEL KULLANIM BİRİM FİYATI (TL/KM)', v.kmFiyat]] : [], 2);
     return { ok: true };
   } finally {
     kilit.releaseLock();

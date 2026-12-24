@@ -166,6 +166,13 @@ void main() {
       expect(k.yakitFark, 500);
       expect(k.cezaFark, 0);
     });
+    test('birim fiyat girilince özel km kesintiden, beklenen kesinti kayıttan', () {
+      final o = AracAyOzeti()
+        ..mesaiKm = 900
+        ..ozelKm = 300;
+      final k = BordroKiyas(o, const BordroKesinti(ay: '2026-11', yakit: 1500), kmFiyat: 4, cezaKayitli: 0);
+      expect([k.ozelKm, k.beklenen, k.yakitFark, k.kayitVar], [375.0, 1200.0, 300.0, true]);
+    });
     test('ayın alımı yoksa genel litre fiyatı kullanılır', () {
       final k = BordroKiyas(AracAyOzeti(), const BordroKesinti(ay: '2026-11', yakit: 1000),
           litreFiyati: 50, cezaKayitli: 0);

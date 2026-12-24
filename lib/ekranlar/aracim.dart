@@ -137,6 +137,31 @@ class _AracimEkranState extends State<AracimEkran> {
     if (mounted) setState(() => ay = DateTime(int.parse(p[0]), int.parse(p[1])));
   }
 
+  Future<void> _kmFiyatGir() async {
+    final c = TextEditingController(text: d.kmFiyat == null ? '' : NumberFormat('0.####', 'tr_TR').format(d.kmFiyat));
+    final v = await showDialog<double?>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Özel kullanım birim fiyatı'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Şirketin özel kullanım kesintisinde uyguladığı km başı tutar. Bordro kesintisi bu tutara bölünerek '
+              'şirketin saydığı özel km bulunur ve kendi kaydınızla karşılaştırılır.',
+              style: TextStyle(color: Renk.soluk)),
+          TextField(
+              controller: c,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Birim fiyat', suffixText: 'TL/km')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, _sayiOku(c.text) ?? 0), child: const Text('Kaydet')),
+        ],
+      ),
+    );
+    if (v != null) await d.kmFiyatYaz(v);
+  }
+
   Future<bool> _silOnay(String ne) async =>
       await showDialog<bool>(
         context: context,
@@ -174,11 +199,13 @@ class _AracimEkranState extends State<AracimEkran> {
               : BordroKiyas(ozet, bordro,
                   tuketim100: ozet.tuketim100 ?? genelTuketim(d.km, d.yakit),
                   litreFiyati: ortalamaLitreFiyati(d.yakit),
+                  kmFiyat: d.kmFiyat,
                   cezaKayitli: d.ceza
                       .where((c) => c.bordro && c.odeme != null && buAy(c.odeme!))
                       .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
+              IconButton(tooltip: 'Özel kullanım birim fiyatı', onPressed: _kmFiyatGir, icon: const Icon(Icons.tune)),
               IconButton(
                 tooltip: 'Aylık bildirimi paylaş',
                 onPressed: ozet.toplamKm <= 0 && ozet.yakitTutar <= 0
@@ -681,12 +708,17 @@ class _BordroKarti extends StatelessWidget {
           const Text('Özel kullanım (şirketin takip cihazı kaydı)', style: TextStyle(fontWeight: FontWeight.w700)),
           satir('Bordrodan kesilen akaryakıt', tl(k.b.yakit)),
           satir('Karşılığı yakıt', k.ozelLitre == null ? 'litre fiyatı yok' : '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
-          satir('Özel kullanım', k.ozelKm == null ? 'tüketim verisi yok' : '≈ ${sayi(k.ozelKm)} km'),
+          satir(k.kmFiyat == null ? 'Özel kullanım' : 'Şirketin saydığı özel kullanım',
+              k.ozelKm == null ? 'tüketim verisi yok' : '${k.kmFiyat == null ? '≈ ' : ''}${sayi(k.ozelKm)} km'),
           if (k.gorevKm != null) satir('Görev kullanımı (kalan)', '≈ ${sayi(k.gorevKm)} km'),
           if (k.kayitVar) ...[
             const Divider(),
             const Text('Kendi kaydınızla kontrol', style: TextStyle(fontWeight: FontWeight.w700)),
-            satir('Uygulamaya göre özel kullanım', tl(k.o.ozelYakitPayi)),
+            if (k.beklenen != null) ...[
+              satir('Kaydınızdaki özel kullanım', '${sayi(k.o.ozelKm)} km'),
+              satir('Beklenen kesinti (özel km × birim fiyat)', tl(k.beklenen!)),
+            ] else
+              satir('Uygulamaya göre özel kullanım', tl(k.o.ozelYakitPayi)),
             satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
           ],
           if (k.b.ceza > 0 || k.cezaKayitli > 0) ...[
