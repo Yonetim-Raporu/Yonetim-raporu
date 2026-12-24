@@ -48,6 +48,7 @@ const kay=fs.readFileSync(P+'Kaynaklar.gs','utf8');
 for(const fn of ['eskTrSayi_','eskTarih_','eskSutunlar_']){const m=kay.match(new RegExp('function '+fn+'\\([\\s\\S]*?\\n}\\n'));vm.runInContext(m[0],ctx);}
 vm.runInContext("var ESK_AYLAR_=['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'];var ESK_KAYNAK_={maliyet:'m'};var TZ_='Europe/Istanbul';var SAYFALAR={eskAylik:'ESK_Aylık',eskBilgi:'ESK_Bilgi'};"+
  "function eskTablolar_(){return [{id:'sap'}];}"+
+ "function anaTablo_(){return SpreadsheetApp.getActiveSpreadsheet();}function maliVeri_(){return null;}"+
  "var EKV={olum:[{yil:2026,ay:11,adet:13},{yil:2026,ay:10,adet:3}],gelir:[{yil:2026,ay:10,smm:4824766.31,faaliyet:311725,gider:5136491.31}]};function eskEk_(){return EKV;}",ctx);
 vm.runInContext(fs.readFileSync(P+'AyKapanisi.gs','utf8'),ctx);
 const test=process.argv[2]||'ayni';
@@ -63,3 +64,15 @@ if(test==='gercek'){const t=JSON.parse(JSON.stringify(eskAylik)); t[5][13]='Ger�
 if(test==='eksik'){ // Kasım tablosu 29. güne kadar
  maliyetSS.getSheets=()=>[mkSheet('KASIM 2026',maliyet(11,2026,kasK.slice(0,29),kasO.slice(0,29),kasL.slice(0,29),'31.10.2026')),mkSheet('EKİM 2026',maliyet(10,2026,ekiK,ekiK.map(()=>0),ekiL,'30.09.2026'))];
  console.log(ctx.akEskAy_(2026,11), aylikSh.writes.length);}
+
+if(test==='dosya'){ // 24.12.2026 Esk çalışma değerleri: boş faaliyet gideri tahmini, eksiksiz ay eşleme, KDV'li bakım geliri
+ const g=(ay,satis,bakim,smm,diger,f,fin)=>({yil:2026,ay,satis,bakim,smm,digerMaliyet:diger,faaliyet:f,finansman:fin});
+ const t=JSON.parse(JSON.stringify(eskAylik)); t[4]=['Ekim 2026',4778,94209,3039,1404,0,3,4710450,900000,922000,686567,5023573,608354,'Gerçek','n'];
+ const kur=l=>{ctx.EKV.gelir=l; aylikSh=mkSheet('ESK_Aylık',JSON.parse(JSON.stringify(t)));};
+ const bos=[g(8,11704125,3285825,6577400,6766470),g(9,3431683,2531683,5359216,0),g(10,5631927,4731927,4824766,0),g(11,7525630,6625630,5000000)];
+ kur(bos); console.log(ctx.akEskHesap_(2026,11,t).degerler.slice(-2),ctx.akEskHesap_(2026,11,t).not);
+ console.log(ctx.akEskDosya_(),aylikSh.writes.length);
+ kur([g(8,11704125,3285825,6577400,6766470,184966,0),g(9,3431683,2531683,5359216,0,311725,0),g(10,5631927,4731927,4824766,0,198807,0)]);
+ console.log('resmi değerlerle aynı →',ctx.akEskDosya_(),aylikSh.writes.length);
+ kur([g(9,3431683,2531683,5300000,0,311725,0),g(10,6100000,5181495,4824766,0,198807,0)]);
+ console.log(ctx.akEskDosya_(),JSON.stringify(aylikSh.writes)); console.log('2. çalışma →',ctx.akEskDosya_());}

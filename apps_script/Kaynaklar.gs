@@ -430,7 +430,7 @@ function eskTablolar_(sorgu, klasorler, desen) {
 }
 
 function eskEk_() {
-  return onbellekli_('eskEk_v2', 1800, function () {
+  return onbellekli_('eskEk_v3', 1800, function () {
     var o = { kesim: [], olum: [], kasaplik: [], kasaplikAylik: [], balya: [], gubre: [], nakliye: [], gelir: [], hatalar: [] };
     function hata(ad, e) { o.hatalar.push(ad + ': ' + String(e)); }
     function topla(m, k, v) { m[k] = (m[k] || 0) + v; }
@@ -581,6 +581,7 @@ function eskEk_() {
               else if (/^SMM/.test(et)) x.smm = v;
               else if (/DİĞER SATIŞLARIN/.test(et)) x.digerMaliyet = v;
               else if (/FAALİYET/.test(et)) x.faaliyet = v;
+              else if (/FİNANSMAN/.test(et)) x.finansman = v;
               else if (/TOPLAM GİDER/.test(et)) x.gider = v;
               else if (/KAZANÇ/.test(et)) x.kazanc = v;
             }
