@@ -167,7 +167,8 @@ function aracSayfalari_(ss) {
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
     ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
-    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)']],
+    ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
+      'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)']],
     ['AYARLAR', ['AYAR', 'DEĞER']]
   ];
   tanim.forEach(function (t) {
@@ -206,7 +207,7 @@ function aracOku_() {
       return c;
     });
   var bordro = satirlar('BORDRO KESİNTİLERİ', 4).filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: Number(r[3]) || undefined }; });
+    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: typeof r[3] === 'number' && r[3] > 0 ? r[3] : undefined }; });
   var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
@@ -241,7 +242,22 @@ function aracKaydet_(g) {
       return [zaman(c.t), zaman(c.tb || c.t), c.tr || 'Diğer', c.tl, c.o ? 'Özel' : 'Görev', c.od ? zaman(c.od) : '',
         c.od ? (c.b ? 'Bordrodan kesildi' : 'Ödendi') : 'Bekliyor', c.ot || ''];
     }), 8, 'dd.MM.yyyy');
-    yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) { return ["'" + b.ay, b.y || 0, b.c || 0, b.f || '']; }), 4);
+    // Özel km = kesinti ÷ birim fiyat (aylık ya da genel); akaryakıt = kesinti ÷ o ayın ortalama litre fiyatı
+    // (o ay alım yoksa tüm alımların ortalaması).
+    function litreFiyati(ay) {
+      var l = 0, t = 0, L = 0, T = 0;
+      (v.yakit || []).forEach(function (y) {
+        L += Number(y.l) || 0; T += Number(y.tl) || 0;
+        if (String(y.t).slice(0, 7) === ay) { l += Number(y.l) || 0; t += Number(y.tl) || 0; }
+      });
+      return l > 0 ? t / l : (L > 0 ? T / L : 0);
+    }
+    function yuvarla(x) { return Math.round(x * 100) / 100; }
+    yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) {
+      var f = Number(b.f) || Number(v.kmFiyat) || 0, lf = litreFiyati(b.ay), y = Number(b.y) || 0;
+      return ["'" + b.ay, y, b.c || 0, b.f || (v.kmFiyat ? v.kmFiyat + ' (genel)' : ''),
+        f > 0 && y > 0 ? yuvarla(y / f) : '', lf > 0 && y > 0 ? yuvarla(y / lf) : ''];
+    }), 6);
     var cs = ss.getSheetByName('TRAFİK CEZALARI');
     if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
