@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -19,6 +20,7 @@ class AracDeposu extends ChangeNotifier {
   List<YakitKaydi> yakit = [];
   List<CezaKaydi> ceza = [];
   List<BordroKesinti> bordro = [];
+  List<Surus> surus = [];
 
   /// Şirketin özel kullanım km başı birim fiyatı (TL/km); girilmediyse null.
   double? kmFiyat;
@@ -43,6 +45,7 @@ class AracDeposu extends ChangeNotifier {
       kmFiyat = _fiyat(j['kmFiyat']);
       teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
       depoHacmi = _fiyat(j['depo']);
+      surus = (j['surus'] as List? ?? const []).map(Surus.oku).whereType<Surus>().toList();
     }
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
@@ -60,6 +63,7 @@ class AracDeposu extends ChangeNotifier {
         if (kmFiyat != null) 'kmFiyat': kmFiyat!,
         if (teslimKm != null) 'teslimKm': teslimKm!,
         if (depoHacmi != null) 'depo': depoHacmi!,
+        'surus': [for (final x in surus) x.json()],
       });
 
   static double? _fiyat(Object? v) => v is num && v > 0 ? v.toDouble() : null;
@@ -121,6 +125,8 @@ class AracDeposu extends ChangeNotifier {
             b
       ];
       bordro = birlestir(bordro, uzakBordro, (b) => b.ay);
+      surus = birlestir(surus, (j['surus'] as List? ?? const []).map(Surus.oku).whereType<Surus>().toList(),
+          (x) => x.anahtar);
       if (kmFiyat == null && _fiyat(j['kmFiyat']) != null) {
         kmFiyat = _fiyat(j['kmFiyat']);
         degisti = true;
@@ -146,6 +152,7 @@ class AracDeposu extends ChangeNotifier {
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
     yakit.sort((a, b) => a.tarih.compareTo(b.tarih));
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
+    surus.sort((a, b) => a.bas.compareTo(b.bas));
     final p = await SharedPreferences.getInstance();
     await p.setString(_anahtar, _durumJson());
   }
@@ -256,6 +263,64 @@ class AracDeposu extends ChangeNotifier {
     } catch (_) {
       _pjAylar.remove(a);
     }
+  }
+
+  // --- Şirket aracı bağlantısı (Bluetooth / Android Auto) -------------------
+  // Android tarafındaki alıcı, seçilen aracın bağlanma / kopma anlarını "flutter.arac_bt_olaylar" anahtarına yazar.
+  static const _kanal = MethodChannel('yonetim/arac_baglanti');
+  List<AracBaglanti> baglantilar = [];
+  String? baglantiAdi;
+
+  Future<void> baglantiYukle() async {
+    final p = await SharedPreferences.getInstance();
+    await p.reload();
+    baglantiAdi = p.getString('arac_bt_ad');
+    baglantilar = baglantiAraliklari(p.getString('arac_bt_olaylar') ?? '');
+    notifyListeners();
+  }
+
+  /// Telefonla eşleşmiş Bluetooth cihazları; izin verilmediyse 'izin' hatası fırlatır.
+  Future<List<({String ad, String adres})>> eslesmisCihazlar() async {
+    final l = await _kanal.invokeListMethod<Map>('cihazlar') ?? const [];
+    return [for (final m in l) (ad: '${m['ad']}', adres: '${m['adres']}')];
+  }
+
+  Future<void> aracSec(({String ad, String adres})? c) async {
+    final p = await SharedPreferences.getInstance();
+    if (c == null) {
+      await p.remove('arac_bt_ad');
+      await p.remove('arac_bt_adres');
+    } else {
+      await p.setString('arac_bt_ad', c.ad);
+      await p.setString('arac_bt_adres', c.adres);
+    }
+    await baglantiYukle();
+  }
+
+  // --- Zaman Çizelgesi sürüşleri ------------------------------------------
+  /// İçe aktarılan dosyadaki dönem için sürüşleri yeniler; önceki "şirket aracı değil" işaretleri korunur.
+  Future<List<Surus>> surusAktar(List<Surus> yeni) async {
+    if (yeni.isEmpty) return const [];
+    await baglantiYukle();
+    final isaret = {for (final x in surus) x.anahtar: x.sirket};
+    final bas = yeni.first.bas, bit = yeni.last.bit;
+    final l = [
+      for (final x in yeni)
+        isaret.containsKey(x.anahtar) ? x.degis(isaret[x.anahtar]!) : sirketAraciMi(x, baglantilar)
+    ];
+    surus = [
+      ...surus.where((x) => x.bas.isBefore(bas) || x.bas.isAfter(bit)),
+      ...l,
+    ];
+    await _kaydet();
+    return l;
+  }
+
+  Future<void> surusIsaretle(Surus x, bool sirket) async {
+    final i = surus.indexWhere((s) => s.anahtar == x.anahtar);
+    if (i < 0) return;
+    surus[i] = x.degis(sirket);
+    await _kaydet();
   }
 
   /// Son km okuması (yeni okumada makul aralık için).

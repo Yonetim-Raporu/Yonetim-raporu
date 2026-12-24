@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -86,6 +89,7 @@ class _AracimEkranState extends State<AracimEkran> {
     super.initState();
     d.yukle();
     d.puantajYukle(ay);
+    d.baglantiYukle();
   }
 
   void _ayDegis(int fark) {
@@ -212,6 +216,20 @@ class _AracimEkranState extends State<AracimEkran> {
                 controller: h,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: dk('Depo hacmi', 'L', 'Genel ortalamanın sapma payı için')),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.bluetooth_drive_outlined),
+              title: const Text('Şirket aracı bağlantısı'),
+              subtitle: Text(d.baglantiAdi == null
+                  ? 'Seçilmedi'
+                  : '${d.baglantiAdi} · ${d.baglantilar.length} kullanım kaydı'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _aracBaglantisiSec();
+              },
+            ),
           ]),
         ),
         actions: [
@@ -242,8 +260,11 @@ class _AracimEkranState extends State<AracimEkran> {
     final gunler = [
       for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) d.puantajGunu(g)
     ].whereType<PuantajGunu>();
-    final b = kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler),
-        bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)).toList());
+    final b = kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler), [
+      ...bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)),
+      for (final x in surusOzeti(d.surus.where((x) => icinde(x.bas)), puantaj: d.puantajGunu).bildirilecek)
+        KmParcasi(0, x.km.round(), x.bas, x.bit, false),
+    ]);
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -260,6 +281,113 @@ class _AracimEkranState extends State<AracimEkran> {
               icon: const Icon(Icons.send_outlined),
               label: const Text('E-postayla gönder')),
         ],
+      ),
+    );
+  }
+
+  /// Telefonla eşleşmiş Bluetooth cihazlarından şirket aracı seçilir (Android Auto da aynı bağlantıyı kullanır).
+  Future<void> _aracBaglantisiSec() async {
+    List<({String ad, String adres})> l;
+    try {
+      l = await d.eslesmisCihazlar();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Bluetooth izni gerekli. İzni verdikten sonra yeniden deneyin.')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final secim = await showDialog<({String ad, String adres})?>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        title: const Text('Şirket aracını seçin'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+                'Telefon bu araca bağlandığında yalnızca bağlanma ve ayrılma saati kaydedilir; konum kaydedilmez.',
+                style: TextStyle(fontSize: 12, color: Renk.soluk)),
+          ),
+          for (final x in l)
+            SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, x),
+                child: Text(x.ad, style: TextStyle(fontWeight: x.ad == d.baglantiAdi ? FontWeight.w700 : null))),
+          if (l.isEmpty)
+            const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Eşleşmiş Bluetooth cihazı bulunamadı. Önce telefonu araca Bluetooth ile bağlayın.')),
+          if (d.baglantiAdi != null)
+            SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, (ad: '', adres: '')),
+                child: const Text('Seçimi kaldır', style: TextStyle(color: Renk.kirmizi))),
+        ],
+      ),
+    );
+    if (secim == null) return;
+    await d.aracSec(secim.adres.isEmpty ? null : secim);
+  }
+
+  /// Google Haritalar Zaman Çizelgesi dışa aktarım dosyasından sürüşler (yalnızca saat ve mesafe okunur).
+  Future<void> _surusAktar() async {
+    final r = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
+    final bayt = r?.files.single.bytes;
+    if (bayt == null || !mounted) return;
+    List<Surus> l;
+    try {
+      l = zamanCizelgesiOku(utf8.decode(bayt));
+    } catch (_) {
+      l = const [];
+    }
+    if (l.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Dosyada araçla yapılmış yolculuk bulunamadı. Zaman Çizelgesi dışa aktarım dosyasını seçin.')));
+      }
+      return;
+    }
+    final yeni = await d.surusAktar(l);
+    if (!mounted) return;
+    await _surusListesi(yeni.where((x) => ayAnahtari(x.bas) == ayAnahtari(ay)).toList(),
+        baslik: '${yeni.length} yolculuk alındı');
+  }
+
+  /// Ayın yolculukları; dokunarak "şirket aracı değil" olarak işaretlenir.
+  Future<void> _surusListesi(List<Surus> l, {String? baslik}) async {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, yenile) => AlertDialog(
+          title: Text(baslik ?? '${_ayAdi(ay)} yolculukları'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: MediaQuery.of(c).size.height * .6,
+            child: Column(children: [
+              Text(
+                  d.baglantiAdi == null
+                      ? 'Şirket aracıyla yapılmayan yolculukların işaretini kaldırın.'
+                      : 'Araç bağlantısı olan günlerde şirket aracı kendiliğinden ayrıldı; diğer günleri kontrol edin.',
+                  style: const TextStyle(fontSize: 12, color: Renk.soluk)),
+              Expanded(
+                child: ListView(children: [
+                  for (final x in l)
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: d.surus.firstWhere((s) => s.anahtar == x.anahtar, orElse: () => x).sirket,
+                      onChanged: (v) async {
+                        await d.surusIsaretle(x, v ?? true);
+                        yenile(() {});
+                      },
+                      title: Text('${zamanBicim(x.bas)} – ${_saat(x.bas, x.bit)}'),
+                      secondary: Text('${sayi(x.km, ondalik: 1)} km'),
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))],
+        ),
       ),
     );
   }
@@ -326,6 +454,19 @@ class _AracimEkranState extends State<AracimEkran> {
               : sirketOzel(ayAnahtari(ay)) ?? (ortOran == null ? null : kayitsiz * ortOran);
           final tGorev = tOzel == null ? null : (kayitsiz! - tOzel).clamp(0, kayitsiz).toDouble();
           final sirketKaydi = kayitsiz != null && sirketOzel(ayAnahtari(ay)) != null;
+          // Zaman Çizelgesi sürüşleri (şirket aracı) varsa ay kartları bunlardan hesaplanır.
+          final aySurus = d.surus.where((x) => buAy(x.bas)).toList();
+          final so = surusOzeti(aySurus, puantaj: d.puantajGunu);
+          final surusVar = so.gorev + so.ozel > 0;
+          // Bordro döneminde kendi kaydındaki özel km ile şirketin uyguladığı birim fiyat.
+          final donem = bordro == null ? null : bordroDonemi(bordro.ay);
+          final donemOzel = donem == null
+              ? 0.0
+              : surusOzeti(d.surus.where((x) => !x.bas.isBefore(donem.bas) && x.bas.isBefore(donem.bit)),
+                      puantaj: d.puantajGunu)
+                  .ozel;
+          final fiiliFiyat = bordro != null && bordro.yakit > 0 && donemOzel > 0 ? bordro.yakit / donemOzel : null;
+          final beklenenFiyat = bordro?.kmFiyat ?? d.kmFiyat;
           // Puantaj karşılaştırması: ayın çalışma ve izin / tatil günleri.
           final gunler = [
             for (var g = DateTime(ay.year, ay.month); g.month == ay.month; g = DateTime(g.year, g.month, g.day + 1))
@@ -369,13 +510,23 @@ class _AracimEkranState extends State<AracimEkran> {
                     GostergeIzgarasi(kartlar: [
                       GostergeKarti(
                           baslik: 'Görev kullanımı',
-                          deger: '${tGorev == null ? '' : '≈ '}${sayi(tGorev ?? ozet.mesaiKm)} km',
-                          alt: tGorev == null ? null : 'Tahmini (akaryakıt ve ortalama tüketimden)',
+                          deger: surusVar
+                              ? '${sayi(so.gorev)} km'
+                              : '${tGorev == null ? '' : '≈ '}${sayi(tGorev ?? ozet.mesaiKm)} km',
+                          alt: surusVar
+                              ? 'Sürüş kaydı (${aySurus.where((x) => x.sirket).length} yolculuk)'
+                              : tGorev == null
+                                  ? null
+                                  : 'Tahmini (akaryakıt ve ortalama tüketimden)',
                           ikon: Icons.work_outline),
                       GostergeKarti(
                           baslik: 'Özel kullanım',
-                          deger: '${tOzel == null || sirketKaydi ? '' : '≈ '}${sayi(tOzel ?? ozet.ozelKm)} km',
-                          alt: tOzel == null
+                          deger: surusVar
+                              ? '${sayi(so.ozel)} km'
+                              : '${tOzel == null || sirketKaydi ? '' : '≈ '}${sayi(tOzel ?? ozet.ozelKm)} km',
+                          alt: surusVar
+                              ? 'Sürüş kaydı · %${(so.ozel / (so.gorev + so.ozel) * 100).toStringAsFixed(1).replaceAll('.', ',')}'
+                              : tOzel == null
                               ? '%${(ozet.ozelOran * 100).toStringAsFixed(1).replaceAll('.', ',')}'
                               : '${sirketKaydi ? 'Şirket kaydı (bordro)' : 'Tahmini'} · '
                                   '%${(tOzel / kayitsiz! * 100).toStringAsFixed(1).replaceAll('.', ',')}',
@@ -443,6 +594,22 @@ class _AracimEkranState extends State<AracimEkran> {
                               icon: const Icon(Icons.request_quote_outlined),
                               label: const Text('Bordro Kesintisi'))),
                     ]),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(
+                          child: OutlinedButton.icon(
+                              onPressed: _surusAktar,
+                              icon: const Icon(Icons.route_outlined),
+                              label: const Text('Zaman Çizelgesi'))),
+                      if (aySurus.isNotEmpty) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                            child: OutlinedButton.icon(
+                                onPressed: () => _surusListesi(aySurus),
+                                icon: const Icon(Icons.list_alt_outlined),
+                                label: Text('Yolculuklar (${aySurus.length})'))),
+                      ],
+                    ]),
                     if (gunler.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
@@ -451,7 +618,7 @@ class _AracimEkranState extends State<AracimEkran> {
                             'puantajdaki giriş–çıkış) görev, izin ve tatil günleri özel kullanım olarak değerlendirilir.',
                             style: const TextStyle(fontSize: 12, color: Renk.soluk)),
                       ),
-                    if (bildir.isNotEmpty || ayCalisma.isNotEmpty) ...[
+                    if (bildir.isNotEmpty || ayCalisma.isNotEmpty || so.bildirilecek.isNotEmpty) ...[
                       Row(children: [
                         const Expanded(child: BolumBasligi('Şirkete bildirilecek kullanımlar')),
                         IconButton(
@@ -466,6 +633,15 @@ class _AracimEkranState extends State<AracimEkran> {
                           leading: const Icon(Icons.event_available_outlined, color: Renk.ana),
                           title: Text('${tarihKisa(c.tarih)} · ${c.bas}–${c.bit}'),
                           subtitle: Text('${c.aciklama} (puantaj)'),
+                        ),
+                      for (final x in so.bildirilecek)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.route_outlined, color: Renk.turuncu),
+                          title: Text('${zamanBicim(x.bas)} – ${_saat(x.bas, x.bit)}'),
+                          subtitle: const Text('Mesai dışı görev yolculuğu (Zaman Çizelgesi)'),
+                          trailing: Text('${sayi(x.km, ondalik: 1)} km', style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
                       for (final p in bildir)
                         ListTile(
@@ -485,6 +661,20 @@ class _AracimEkranState extends State<AracimEkran> {
                     if (kiyas != null) ...[
                       const BolumBasligi('Bordro karşılaştırması'),
                       _BordroKarti(k: kiyas),
+                      if (fiiliFiyat != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                              'Kendi kaydına göre (${tarihKisa(donem!.bas)}–${tarihKisa(donem.bit.subtract(const Duration(days: 1)))}): '
+                              '${sayi(donemOzel, ondalik: 1)} km özel kullanım → ${sayi(fiiliFiyat, ondalik: 2)} TL/km.'
+                              '${beklenenFiyat != null && (fiiliFiyat - beklenenFiyat).abs() / beklenenFiyat > 0.05 ? ' Birim fiyat (${sayi(beklenenFiyat, ondalik: 2)}) değişmiş ya da kayıt eksik olabilir.' : ''}',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: beklenenFiyat != null &&
+                                          (fiiliFiyat - beklenenFiyat).abs() / beklenenFiyat > 0.05
+                                      ? Renk.kirmizi
+                                      : Renk.soluk)),
+                        ),
                     ],
                     const SizedBox(height: 12),
                     const BilgiKutusu(

@@ -211,3 +211,108 @@ if os.path.isdir(SIMGE):
         os.makedirs(hedef, exist_ok=True)
         shutil.copyfile(os.path.join(SIMGE, klasor, "ic_launcher.png"), os.path.join(hedef, "ic_launcher.png"))
     print("Uygulama simgesi kopyalandı.")
+
+# --- Şirket aracı bağlantısı (Bluetooth / Android Auto) ----------------------
+# Seçilen aracın bağlanma / kopma anları (yalnızca saat; konum yok) SharedPreferences'a yazılır.
+m = oku(MANIFEST)
+bt_izin = ""
+if "android.permission.BLUETOOTH_CONNECT" not in m:
+    bt_izin += '    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>\n'
+if 'android.permission.BLUETOOTH"' not in m:
+    bt_izin += '    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>\n'
+if bt_izin:
+    m = re.sub(r"(<manifest[^>]*>\n)", lambda x: x.group(1) + bt_izin, m, count=1)
+
+paket = None
+for kok, _, dosyalar in os.walk(os.path.join(APP, "src", "main")):
+    for d in dosyalar:
+        if d in ("MainActivity.kt", "MainActivity.java"):
+            yol = os.path.join(kok, d)
+            ilk = oku(yol)
+            mm = re.search(r"^package\s+([\w.]+)", ilk, re.M)
+            if mm:
+                paket = mm.group(1)
+                if d.endswith(".java"):
+                    os.remove(yol)
+                    yol = yol[:-5] + ".kt"
+                ana_klasor = kok
+if not paket:
+    sys.exit("MainActivity bulunamadı")
+
+if "AracBaglantiAlici" not in m:
+    alici = f"""        <receiver android:name="{paket}.AracBaglantiAlici" android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED"/>
+            </intent-filter>
+        </receiver>
+"""
+    m = m.replace("    </application>", alici + "    </application>", 1)
+yaz(MANIFEST, m)
+
+yaz(os.path.join(ana_klasor, "MainActivity.kt"), f"""package {paket}
+
+import android.Manifest
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {{
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "yonetim/arac_baglanti").setMethodCallHandler {{ call, result ->
+            if (call.method != "cihazlar") {{
+                result.notImplemented()
+                return@setMethodCallHandler
+            }}
+            if (Build.VERSION.SDK_INT >= 31 &&
+                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {{
+                requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), 4701)
+                result.error("izin", "Bluetooth izni gerekli", null)
+                return@setMethodCallHandler
+            }}
+            try {{
+                val y = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager?
+                val l = y?.adapter?.bondedDevices?.map {{ mapOf("ad" to (it.name ?: it.address), "adres" to it.address) }}
+                result.success(l ?: emptyList<Map<String, String>>())
+            }} catch (e: SecurityException) {{
+                result.error("izin", "Bluetooth izni gerekli", null)
+            }}
+        }}
+    }}
+}}
+""")
+
+yaz(os.path.join(ana_klasor, "AracBaglantiAlici.kt"), f"""package {paket}
+
+import android.bluetooth.BluetoothDevice
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+
+/** Seçilen şirket aracına bağlanma (B) ve kopma (K) anlarını kaydeder; konum ya da başka veri tutmaz. */
+class AracBaglantiAlici : BroadcastReceiver() {{
+    override fun onReceive(c: Context, i: Intent) {{
+        val tur = when (i.action) {{
+            BluetoothDevice.ACTION_ACL_CONNECTED -> "B"
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> "K"
+            else -> return
+        }}
+        val cihaz: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33)
+            i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        else @Suppress("DEPRECATION") i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        val p = c.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        val hedef = p.getString("flutter.arac_bt_adres", null) ?: return
+        if (cihaz?.address != hedef) return
+        val eski = (p.getString("flutter.arac_bt_olaylar", "") ?: "").split("\\n").filter {{ it.isNotBlank() }}
+        val yeni = (eski + "$tur|${{System.currentTimeMillis()}}").takeLast(5000)
+        p.edit().putString("flutter.arac_bt_olaylar", yeni.joinToString("\\n")).apply()
+    }}
+}}
+""")
+print("Şirket aracı bağlantı alıcısı eklendi:", paket)

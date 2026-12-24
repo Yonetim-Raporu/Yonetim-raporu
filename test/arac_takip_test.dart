@@ -255,5 +255,65 @@ void main() {
       expect(calismaZamani(t), isTrue);
     });
   });
-}
 
+  group('Şirket aracı bağlantısı ve Zaman Çizelgesi', () {
+    int ms(DateTime t) => t.millisecondsSinceEpoch;
+    test('bağlantı aralıkları, kısa kopmalar birleşir', () {
+      final o = [
+        'B|${ms(DateTime(2026, 12, 21, 20, 0))}',
+        'K|${ms(DateTime(2026, 12, 21, 20, 30))}',
+        'B|${ms(DateTime(2026, 12, 21, 20, 35))}',
+        'K|${ms(DateTime(2026, 12, 21, 21, 0))}',
+        'bozuk',
+        'B|${ms(DateTime(2026, 12, 22, 7, 0))}',
+        'K|${ms(DateTime(2026, 12, 22, 7, 40))}',
+      ].join('\n');
+      final a = baglantiAraliklari(o);
+      expect(a.length, 2);
+      expect(a.first.bas, DateTime(2026, 12, 21, 20, 0));
+      expect(a.first.bit, DateTime(2026, 12, 21, 21, 0));
+    });
+
+    test('Zaman Çizelgesi: yalnızca araç yolculukları, konum okunmaz', () {
+      const j = '{"semanticSegments":['
+          '{"startTime":"2026-12-21T20:00:00.000+03:00","endTime":"2026-12-21T20:40:00.000+03:00",'
+          '"activity":{"start":{"latLng":"37.7°, 33.5°"},"distanceMeters":"25300.5","topCandidate":{"type":"IN_PASSENGER_VEHICLE"}}},'
+          '{"startTime":"2026-12-21T21:00:00.000+03:00","endTime":"2026-12-21T21:10:00.000+03:00",'
+          '"activity":{"distanceMeters":800,"topCandidate":{"type":"WALKING"}}},'
+          '{"startTime":"2026-12-21T21:00:00.000+03:00","endTime":"2026-12-21T22:00:00.000+03:00",'
+          '"visit":{"topCandidate":{"placeLocation":{"latLng":"37°, 33°"}}}}]}';
+      final l = zamanCizelgesiOku(j);
+      expect(l.length, 1);
+      expect(l.first.km, closeTo(25.3, 0.01));
+      expect(l.first.json().keys.toSet(), {'b', 'e', 'km'});
+    });
+
+    test('bağlantı olan günde örtüşmeyen yolculuk şirket aracı sayılmaz', () {
+      final b = [AracBaglanti(DateTime(2026, 12, 21, 20, 0), DateTime(2026, 12, 21, 21, 0))];
+      final s1 = Surus(bas: DateTime(2026, 12, 21, 20, 5), bit: DateTime(2026, 12, 21, 20, 50), km: 20);
+      final s2 = Surus(bas: DateTime(2026, 12, 21, 23, 0), bit: DateTime(2026, 12, 21, 23, 30), km: 10);
+      final s3 = Surus(bas: DateTime(2026, 12, 23, 9, 0), bit: DateTime(2026, 12, 23, 9, 30), km: 5);
+      expect(sirketAraciMi(s1, b).sirket, true);
+      expect(sirketAraciMi(s2, b).sirket, false);
+      expect(sirketAraciMi(s3, b).sirket, true); // bağlantı kaydı olmayan gün
+    });
+
+    test('sürüş özeti: mesai içi görev, mesai dışı özel', () {
+      final l = [
+        Surus(bas: DateTime(2026, 12, 21, 10, 0), bit: DateTime(2026, 12, 21, 11, 0), km: 40),
+        Surus(bas: DateTime(2026, 12, 21, 20, 0), bit: DateTime(2026, 12, 21, 20, 30), km: 12),
+        Surus(bas: DateTime(2026, 12, 22, 10, 0), bit: DateTime(2026, 12, 22, 11, 0), km: 30, sirket: false),
+      ];
+      final o = surusOzeti(l);
+      expect(o.gorev, 40);
+      expect(o.ozel, 12);
+      expect(o.bildirilecek, isEmpty);
+    });
+
+    test('bordro dönemi önceki ayın 23ünden başlar', () {
+      final d = bordroDonemi('2027-01');
+      expect(d.bas, DateTime(2026, 12, 23));
+      expect(d.bit, DateTime(2027, 1, 23));
+    });
+  });
+}
