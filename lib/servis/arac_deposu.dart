@@ -85,10 +85,32 @@ class AracDeposu extends ChangeNotifier {
           (k) => '${dk(k.zaman)}|${k.km}');
       yakit = birlestir(yakit, (j['yakit'] as List? ?? const []).map(YakitKaydi.oku).whereType<YakitKaydi>().toList(),
           (y) => '${dk(y.tarih)}|${y.litre.toStringAsFixed(2)}|${y.tutar.toStringAsFixed(2)}');
-      ceza = birlestir(ceza, (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList(),
-          (c) => '${dk(c.tarih)}|${c.tur}|${c.tutar.toStringAsFixed(2)}');
-      bordro = birlestir(bordro,
-          (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList(), (b) => b.ay);
+      final uzakCeza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
+      String ck(CezaKaydi c) => '${dk(c.tarih)}|${c.tur}|${c.tutar.toStringAsFixed(2)}';
+      // Ödeme bilgisi Drive dosyasında girilmiş, telefonda boş olan ceza güncellenir.
+      final odenen = {for (final c in uzakCeza) if (c.odendi) ck(c): c};
+      ceza = [
+        for (final c in ceza)
+          if (!c.odendi && odenen[ck(c)] != null) () {
+            degisti = true;
+            return odenen[ck(c)]!;
+          }() else
+            c
+      ];
+      ceza = birlestir(ceza, uzakCeza, ck);
+      final uzakBordro =
+          (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
+      // Aylık birim fiyat Drive dosyasında girilmiş, telefonda boşsa alınır.
+      final fiyatli = {for (final b in uzakBordro) if (b.kmFiyat != null) b.ay: b.kmFiyat};
+      bordro = [
+        for (final b in bordro)
+          if (b.kmFiyat == null && fiyatli[b.ay] != null) () {
+            degisti = true;
+            return BordroKesinti(ay: b.ay, yakit: b.yakit, ceza: b.ceza, kmFiyat: fiyatli[b.ay]);
+          }() else
+            b
+      ];
+      bordro = birlestir(bordro, uzakBordro, (b) => b.ay);
       if (kmFiyat == null && _fiyat(j['kmFiyat']) != null) {
         kmFiyat = _fiyat(j['kmFiyat']);
         degisti = true;
