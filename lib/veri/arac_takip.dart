@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'puantaj.dart';
 
 // Aracım: şirket aracının km ve yakıt kaydı, görev / özel kullanım ayrımı ve yakıt tüketimi.
@@ -279,6 +280,128 @@ List<KmParcasi> bildirilecekGorevler(List<KmKaydi> km, List<YakitKaydi> yakit,
                 p.sonZaman.difference(p.basZaman).inHours >= 24))
           p
     ];
+
+// ---------------------------------------------------------------------------
+// Şirket aracı bağlantısı (Bluetooth / Android Auto) ve Zaman Çizelgesi sürüşleri.
+// Konum tutulmaz: bağlantıdan yalnızca başlangıç–bitiş saati, Zaman Çizelgesi'nden yalnızca araçla yapılan
+// yolculukların saati ve mesafesi alınır.
+
+/// Telefonun şirket aracına bağlı kaldığı zaman aralığı.
+class AracBaglanti {
+  const AracBaglanti(this.bas, this.bit);
+  final DateTime bas, bit;
+}
+
+/// "B|ms" (bağlandı) / "K|ms" (koptu) satırlarından aralıklar; 10 dakikadan kısa kopmalar birleştirilir.
+List<AracBaglanti> baglantiAraliklari(String olaylar) {
+  final l = <(bool, DateTime)>[];
+  for (final s in olaylar.split('\n')) {
+    final p = s.trim().split('|');
+    final ms = p.length == 2 ? int.tryParse(p[1]) : null;
+    if (ms == null || (p[0] != 'B' && p[0] != 'K')) continue;
+    l.add((p[0] == 'B', DateTime.fromMillisecondsSinceEpoch(ms)));
+  }
+  l.sort((a, b) => a.$2.compareTo(b.$2));
+  final r = <AracBaglanti>[];
+  DateTime? bas;
+  for (final (bagli, t) in l) {
+    if (bagli) {
+      bas ??= t;
+    } else if (bas != null) {
+      if (r.isNotEmpty && bas.difference(r.last.bit).inMinutes < 10) {
+        r[r.length - 1] = AracBaglanti(r.last.bas, t);
+      } else {
+        r.add(AracBaglanti(bas, t));
+      }
+      bas = null;
+    }
+  }
+  return r;
+}
+
+/// Zaman Çizelgesi'nden alınan araçla yolculuk. [sirket]: şirket aracıyla yapıldı mı (kullanıcı değiştirebilir).
+class Surus {
+  const Surus({required this.bas, required this.bit, required this.km, this.sirket = true});
+  final DateTime bas, bit;
+  final double km;
+  final bool sirket;
+
+  String get anahtar => '${bas.millisecondsSinceEpoch}|${km.toStringAsFixed(2)}';
+  Surus degis(bool s) => Surus(bas: bas, bit: bit, km: km, sirket: s);
+
+  Map<String, Object> json() =>
+      {'b': bas.toIso8601String(), 'e': bit.toIso8601String(), 'km': km, if (!sirket) 's': false};
+  static Surus? oku(Object? j) {
+    if (j is! Map) return null;
+    final b = DateTime.tryParse('${j['b']}'), e = DateTime.tryParse('${j['e']}');
+    final k = j['km'];
+    if (b == null || e == null || k is! num) return null;
+    return Surus(bas: b, bit: e, km: k.toDouble(), sirket: j['s'] != false);
+  }
+}
+
+const _aracTurleri = {'IN_PASSENGER_VEHICLE', 'IN_VEHICLE', 'IN_CAR', 'DRIVING'};
+
+/// Zaman Çizelgesi dışa aktarım dosyasından yalnızca araçla yapılan yolculukların saat ve mesafesi.
+/// Koordinatlar ve ziyaret edilen yerler okunmaz.
+List<Surus> zamanCizelgesiOku(String metin) {
+  final j = jsonDecode(metin);
+  final segmentler = j is Map ? (j['semanticSegments'] ?? j['timelineObjects'] ?? const []) : j;
+  if (segmentler is! List) return const [];
+  final r = <Surus>[];
+  for (final s in segmentler) {
+    if (s is! Map) continue;
+    final a = s['activity'] ?? s['activitySegment'];
+    if (a is! Map) continue;
+    final tur = '${(a['topCandidate'] is Map ? a['topCandidate']['type'] : a['activityType']) ?? ''}'
+        .toUpperCase()
+        .replaceAll(' ', '_');
+    if (!_aracTurleri.contains(tur)) continue;
+    final sure = s['duration'] is Map ? s['duration'] as Map : const {};
+    final b = DateTime.tryParse('${s['startTime'] ?? sure['startTimestamp'] ?? ''}');
+    final e = DateTime.tryParse('${s['endTime'] ?? sure['endTimestamp'] ?? ''}');
+    final m = a['distanceMeters'] ?? a['distance'];
+    final metre = m is num ? m.toDouble() : double.tryParse('$m');
+    if (b == null || e == null || metre == null || metre <= 0) continue;
+    r.add(Surus(bas: b.toLocal(), bit: e.toLocal(), km: metre / 1000));
+  }
+  r.sort((a, b) => a.bas.compareTo(b.bas));
+  return r;
+}
+
+/// Bağlantı kaydı olan günlerde yolculuk, bir bağlantı aralığıyla (±10 dk) örtüşüyorsa şirket aracıdır;
+/// bağlantı kaydı olmayan günlerde varsayılan şirket aracıdır (kullanıcı işaretler).
+Surus sirketAraciMi(Surus s, List<AracBaglanti> b) {
+  bool ayniGun(DateTime x) => x.year == s.bas.year && x.month == s.bas.month && x.day == s.bas.day;
+  if (!b.any((x) => ayniGun(x.bas) || ayniGun(x.bit))) return s;
+  const t = Duration(minutes: 10);
+  return s.degis(b.any((x) => s.bas.isBefore(x.bit.add(t)) && s.bit.isAfter(x.bas.subtract(t))));
+}
+
+/// Şirket aracıyla yapılan yolculukların görev / özel dağılımı (kendi çalışma zamanına göre) ve şirketin
+/// özel saydığı zamandaki görev yolculukları (bildirilecek).
+({double gorev, double ozel, List<Surus> bildirilecek}) surusOzeti(Iterable<Surus> l,
+    {PuantajGunu? Function(DateTime gun)? puantaj}) {
+  var g = 0.0, o = 0.0;
+  final b = <Surus>[];
+  for (final s in l.where((x) => x.sirket)) {
+    final gun = puantaj?.call(s.bas);
+    if (calismaZamani(s.bas, gun: gun)) {
+      g += s.km;
+      if (mesaiDisi(s.bas, gun: gun)) b.add(s);
+    } else {
+      o += s.km;
+    }
+  }
+  return (gorev: g, ozel: o, bildirilecek: b);
+}
+
+/// Bordro ayının şirket kullanım dönemi: önceki ayın 23'ünden bu ayın 22'sine (dahil).
+({DateTime bas, DateTime bit}) bordroDonemi(String ay) {
+  final p = ay.split('-');
+  final y = int.parse(p[0]), a = int.parse(p[1]);
+  return (bas: DateTime(y, a - 1, 23), bit: DateTime(y, a, 23));
+}
 
 // ---------------------------------------------------------------------------
 // Trafik cezaları

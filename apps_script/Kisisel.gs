@@ -169,7 +169,8 @@ function aracSayfalari_(ss) {
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
     ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
       'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)']],
-    ['AYARLAR', ['AYAR', 'DEĞER']]
+    ['AYARLAR', ['AYAR', 'DEĞER']],
+    ['SÜRÜŞLER', ['BAŞLANGIÇ', 'BİTİŞ', 'MESAFE (KM)', 'ARAÇ']]
   ];
   tanim.forEach(function (t) {
     var sh = ss.getSheetByName(t[0]) || ss.insertSheet(t[0]);
@@ -208,7 +209,10 @@ function aracOku_() {
     });
   var bordro = satirlar('BORDRO KESİNTİLERİ', 4).filter(function (r) { return r[0] !== ''; })
     .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: typeof r[3] === 'number' && r[3] > 0 ? r[3] : undefined }; });
-  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
+  // Zaman Çizelgesi yolculukları: yalnızca saat ve mesafe (konum yok).
+  var surus = satirlar('SÜRÜŞLER', 4).filter(function (r) { return r[0] !== '' && r[2] !== ''; })
+    .map(function (r) { var x = { b: iso(r[0]), e: iso(r[1]), km: Number(r[2]) }; if (r[3] === 'Diğer') x.s = false; return x; });
+  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro, surus: surus };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
     if (r[0] === 'TESLİM KİLOMETRESİ' && r[1] !== '') sonuc.teslimKm = Number(r[1]);
@@ -254,6 +258,11 @@ function aracKaydet_(g) {
       return l > 0 ? t / l : (L > 0 ? T / L : 0);
     }
     function yuvarla(x) { return Math.round(x * 100) / 100; }
+    yaz('SÜRÜŞLER', (v.surus || []).map(function (x) {
+      return [zaman(x.b), zaman(x.e), Math.round(Number(x.km) * 100) / 100, x.s === false ? 'Diğer' : 'Şirket aracı'];
+    }), 4, 'dd.MM.yyyy HH:mm');
+    var sh = ss.getSheetByName('SÜRÜŞLER');
+    if (sh.getLastRow() > 1) sh.getRange(2, 2, sh.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy HH:mm');
     yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) {
       var f = Number(b.f) || Number(v.kmFiyat) || 0, lf = litreFiyati(b.ay), y = Number(b.y) || 0;
       return ["'" + b.ay, y, b.c || 0, b.f || (v.kmFiyat ? v.kmFiyat + ' (genel)' : ''),
