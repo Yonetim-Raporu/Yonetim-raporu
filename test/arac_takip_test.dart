@@ -224,5 +224,12 @@ void main() {
       expect(BordroKiyas(AracAyOzeti(), b, kmFiyat: b.kmFiyat, cezaKayitli: 0).ozelKm, 100);
     });
   });
+
+  test('teslimden bu yana genel ortalama ve sapma', () {
+    final y = [YakitKaydi(tarih: DateTime(2026, 10, 1), litre: 300, tutar: 15000)];
+    final g = genelOrtalama(y, teslimKm: 0, guncelKm: 5000, depo: 50)!;
+    expect([g.ortalama, g.sapma], [6.0, 1.0]);
+    expect(genelOrtalama(y, teslimKm: 0, guncelKm: 0), isNull);
+  });
 }
 

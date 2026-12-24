@@ -336,6 +336,14 @@ double? genelTuketim(List<KmKaydi> km, List<YakitKaydi> yakit) {
   return k > 0 ? l / k * 100 : null;
 }
 
+/// Teslimden bu yana genel ortalama (L/100 km) ve depo seviyesinden kaynaklanabilecek en büyük sapma.
+({double ortalama, double sapma})? genelOrtalama(List<YakitKaydi> yakit, {required double teslimKm, required int guncelKm, double? depo}) {
+  final km = guncelKm - teslimKm;
+  final l = yakit.fold<double>(0, (a, y) => a + y.litre);
+  if (km <= 0 || l <= 0) return null;
+  return (ortalama: l / km * 100, sapma: depo == null ? 0 : depo / km * 100);
+}
+
 /// Ortalama litre fiyatı (tüm alımlar); alım yoksa null.
 double? ortalamaLitreFiyati(List<YakitKaydi> yakit) {
   var l = 0.0, t = 0.0;

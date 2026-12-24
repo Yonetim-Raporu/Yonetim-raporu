@@ -172,29 +172,40 @@ class _AracimEkranState extends State<AracimEkran> {
     if (mounted) setState(() => ay = DateTime(int.parse(p[0]), int.parse(p[1])));
   }
 
-  Future<void> _kmFiyatGir() async {
-    final c = TextEditingController(text: d.kmFiyat == null ? '' : NumberFormat('0.####', 'tr_TR').format(d.kmFiyat));
-    final v = await showDialog<double?>(
+  Future<void> _ayarlar() async {
+    final f = NumberFormat('0.####', 'tr_TR');
+    String m(double? v) => v == null ? '' : f.format(v);
+    final c = TextEditingController(text: m(d.kmFiyat)),
+        t = TextEditingController(text: m(d.teslimKm)),
+        h = TextEditingController(text: m(d.depoHacmi));
+    InputDecoration dk(String l, String s, String y) => InputDecoration(labelText: l, suffixText: s, helperText: y);
+    final kaydet = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Özel kullanım birim fiyatı'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Şirketin özel kullanım kesintisinde uyguladığı km başı tutar. Bordro kesintisi bu tutara bölünerek '
-              'şirketin saydığı özel km bulunur ve kendi kaydınızla karşılaştırılır.',
-              style: TextStyle(color: Renk.soluk)),
-          TextField(
-              controller: c,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Birim fiyat', suffixText: 'TL/km')),
-        ]),
+        title: const Text('Araç ayarları'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+                controller: c,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: dk('Özel kullanım birim fiyatı', 'TL/km', 'Şirketin km başı kesinti tutarı')),
+            TextField(
+                controller: t,
+                keyboardType: TextInputType.number,
+                decoration: dk('Teslim kilometresi', 'km', 'Araç teslim alındığında göstergedeki km')),
+            TextField(
+                controller: h,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: dk('Depo hacmi', 'L', 'Genel ortalamanın sapma payı için')),
+          ]),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Vazgeç')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, _sayiOku(c.text) ?? 0), child: const Text('Kaydet')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kaydet')),
         ],
       ),
     );
-    if (v != null) await d.kmFiyatYaz(v);
+    if (kaydet == true) await d.ayarYaz(fiyat: _sayiOku(c.text), teslim: _sayiOku(t.text), depo: _sayiOku(h.text));
   }
 
   Future<bool> _silOnay(String ne) async =>
@@ -232,6 +243,9 @@ class _AracimEkranState extends State<AracimEkran> {
               .where((p) => buAy(p.basZaman))
               .toList();
           final bordro = d.bordroAy(ayAnahtari(ay));
+          final genel = d.teslimKm == null || d.guncelKm == null
+              ? null
+              : genelOrtalama(d.yakit, teslimKm: d.teslimKm!, guncelKm: d.guncelKm!, depo: d.depoHacmi);
           // Puantaj karşılaştırması: ayın çalışma ve izin / tatil günleri.
           final gunler = [
             for (var g = DateTime(ay.year, ay.month); g.month == ay.month; g = DateTime(g.year, g.month, g.day + 1))
@@ -250,7 +264,7 @@ class _AracimEkranState extends State<AracimEkran> {
                       .fold<double>(0, (t, c) => t + c.odenecek(bugun)));
           return Scaffold(
             appBar: AppBar(title: const Text('Aracım'), actions: [
-              IconButton(tooltip: 'Özel kullanım birim fiyatı', onPressed: _kmFiyatGir, icon: const Icon(Icons.tune)),
+              IconButton(tooltip: 'Araç ayarları', onPressed: _ayarlar, icon: const Icon(Icons.tune)),
               IconButton(
                 tooltip: 'Aylık bildirimi paylaş',
                 onPressed: ozet.toplamKm <= 0 && ozet.yakitTutar <= 0
@@ -294,6 +308,15 @@ class _AracimEkranState extends State<AracimEkran> {
                           alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
+                      GostergeKarti(
+                          baslik: 'Teslimden bu yana ortalama',
+                          deger: genel == null ? '—' : '${sayi(genel.ortalama, ondalik: 1)} L/100 km',
+                          alt: genel == null
+                              ? (d.teslimKm == null ? 'Ayarlardan teslim km girin' : 'Km ve akaryakıt kaydı bekleniyor')
+                              : '${sayi((d.guncelKm! - d.teslimKm!).toDouble())} km'
+                                  '${genel.sapma > 0 ? ' · ±${sayi(genel.sapma, ondalik: 1)}' : ''}',
+                          ikon: Icons.speed_outlined,
+                          renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Bu ay ödenen trafik cezası',
                           deger: _tl(ayCeza),

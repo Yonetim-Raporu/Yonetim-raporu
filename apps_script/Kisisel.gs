@@ -210,6 +210,8 @@ function aracOku_() {
   var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
+    if (r[0] === 'TESLİM KİLOMETRESİ' && r[1] !== '') sonuc.teslimKm = Number(r[1]);
+    if (r[0] === 'DEPO HACMİ (L)' && Number(r[1]) > 0) sonuc.depo = Number(r[1]);
   });
   return sonuc;
 }
@@ -243,7 +245,11 @@ function aracKaydet_(g) {
     var cs = ss.getSheetByName('TRAFİK CEZALARI');
     if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
-    yaz('AYARLAR', v.kmFiyat ? [['ÖZEL KULLANIM BİRİM FİYATI (TL/KM)', v.kmFiyat]] : [], 2);
+    var ayar = [];
+    if (v.kmFiyat) ayar.push(['ÖZEL KULLANIM BİRİM FİYATI (TL/KM)', v.kmFiyat]);
+    if (v.teslimKm !== undefined && v.teslimKm !== null) ayar.push(['TESLİM KİLOMETRESİ', v.teslimKm]);
+    if (v.depo) ayar.push(['DEPO HACMİ (L)', v.depo]);
+    yaz('AYARLAR', ayar, 2);
     return { ok: true };
   } finally {
     kilit.releaseLock();
