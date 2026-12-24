@@ -303,14 +303,25 @@ double? ortalamaLitreFiyati(List<YakitKaydi> yakit) {
 /// (mesai dışı kullanım, görev olarak bildirilmedikçe özel sayılır). Bu sınıf kesintiyi litre ve
 /// km'ye çevirir; uygulamanın kendi km kaydı varsa kontrol amaçlı karşılaştırır.
 class BordroKiyas {
-  BordroKiyas(this.o, this.b, {double? tuketim100, double? litreFiyati, required this.cezaKayitli}) {
+  BordroKiyas(this.o, this.b, {double? tuketim100, double? litreFiyati, this.kmFiyat, required this.cezaKayitli}) {
     final fiyat = o.litre > 0 && o.yakitTutar > 0 ? o.yakitTutar / o.litre : litreFiyati;
     ozelLitre = fiyat == null || fiyat <= 0 ? null : b.yakit / fiyat;
-    ozelKm = ozelLitre == null || tuketim100 == null || tuketim100 <= 0 ? null : ozelLitre! / tuketim100 * 100;
+    // Şirketin km başı birim fiyatı biliniyorsa özel km doğrudan kesintiden bulunur; yoksa tüketimle tahmin edilir.
+    ozelKm = kmFiyat != null && kmFiyat! > 0
+        ? b.yakit / kmFiyat!
+        : ozelLitre == null || tuketim100 == null || tuketim100 <= 0
+            ? null
+            : ozelLitre! / tuketim100 * 100;
     gorevKm = ozelKm == null || o.toplamKm <= 0 ? null : (o.toplamKm - ozelKm!).clamp(0, o.toplamKm).toDouble();
   }
   final AracAyOzeti o;
   final BordroKesinti b;
+
+  /// Şirketin özel kullanım için uyguladığı km başı birim fiyat (TL/km); kullanıcı girer.
+  final double? kmFiyat;
+
+  /// Uygulamadaki özel km × birim fiyat: kendi kaydına göre olması gereken kesinti.
+  double? get beklenen => kmFiyat != null && kmFiyat! > 0 && o.toplamKm > 0 ? o.ozelKm * kmFiyat! : null;
 
   /// Bu aya ait, bordrodan kesildi olarak işaretlenen cezaların tutarı.
   final double cezaKayitli;
@@ -319,10 +330,10 @@ class BordroKiyas {
   double? ozelLitre, ozelKm, gorevKm;
 
   /// Uygulamanın kendi km kaydı var mı (kontrol karşılaştırması için).
-  bool get kayitVar => o.toplamKm > 0 && o.yakitTutar > 0;
+  bool get kayitVar => o.toplamKm > 0 && (beklenen != null || o.yakitTutar > 0);
 
   /// Kesilen − uygulamanın hesabı (pozitif: şirket daha fazla özel kullanım saymış).
-  double get yakitFark => b.yakit - o.ozelYakitPayi;
+  double get yakitFark => b.yakit - (beklenen ?? o.ozelYakitPayi);
   double get cezaFark => b.ceza - cezaKayitli;
 }
 
