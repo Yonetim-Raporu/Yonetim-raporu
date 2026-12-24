@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yonetim_raporu/veri/arac_takip.dart';
+import 'package:yonetim_raporu/veri/puantaj.dart';
 
 void main() {
   group('aylikOzet', () {
@@ -186,6 +187,49 @@ void main() {
       final o = CezaKaydi.oku(c.json())!;
       expect([o.bordro, o.odenecek(DateTime(2027))], [true, 1500.0]);
     });
+  });
+
+  group('Şirket kullanım kuralı', () {
+    test('hafta içi 06:00–17:30 görev, diğerleri özel', () {
+      expect(mesaiDisi(DateTime(2026, 12, 24, 6, 0)), isFalse); // Perşembe
+      expect(mesaiDisi(DateTime(2026, 12, 24, 17, 29)), isFalse);
+      expect(mesaiDisi(DateTime(2026, 12, 24, 17, 30)), isTrue);
+      expect(mesaiDisi(DateTime(2026, 12, 24, 5, 59)), isTrue);
+      expect(mesaiDisi(DateTime(2026, 12, 26, 10, 0)), isTrue); // Cumartesi
+    });
+    test('puantajda izin ve resmî tatil', () {
+      final g = DateTime(2026, 12, 24, 10);
+      expect(mesaiDisi(g, gun: PuantajGunu(satir: 1, tarih: g, durum: 'Resmî tatil')), isTrue);
+      expect(mesaiDisi(g, gun: PuantajGunu(satir: 1, tarih: g, durum: 'Çalıştı', tur: 'Saatlik izin (0110)', bas: '09:30', bit: '11:00')),
+          isTrue);
+      expect(mesaiDisi(g, gun: PuantajGunu(satir: 1, tarih: g, durum: 'Çalıştı')), isFalse);
+    });
+    test('mesai dışına taşan görev bildirilecekler listesine girer', () {
+      final km = [
+        KmKaydi(zaman: DateTime(2026, 12, 24, 8), km: 1000),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 12), km: 1050, ozel: false),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 16), km: 1100),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 20), km: 1180, ozel: true),
+      ];
+      final l = bildirilecekGorevler(km, const []);
+      expect([for (final p in l) p.son - p.bas], [80]);
+      final acil = bildirilecekGorevler([
+        KmKaydi(zaman: DateTime(2026, 12, 24, 10), km: 2000, ozel: true),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 11), km: 2020),
+      ], const []);
+      expect([for (final p in acil) (p.ozel, p.son - p.bas)], [(true, 20)]);
+    });
+    test('bordroda aylık birim fiyat', () {
+      final b = BordroKesinti.oku(const BordroKesinti(ay: '2026-11', yakit: 750, kmFiyat: 7.5).json())!;
+      expect(BordroKiyas(AracAyOzeti(), b, kmFiyat: b.kmFiyat, cezaKayitli: 0).ozelKm, 100);
+    });
+  });
+
+  test('teslimden bu yana genel ortalama ve sapma', () {
+    final y = [YakitKaydi(tarih: DateTime(2026, 10, 1), litre: 300, tutar: 15000)];
+    final g = genelOrtalama(y, teslimKm: 0, guncelKm: 5000, depo: 50)!;
+    expect([g.ortalama, g.sapma], [6.0, 1.0]);
+    expect(genelOrtalama(y, teslimKm: 0, guncelKm: 0), isNull);
   });
 }
 

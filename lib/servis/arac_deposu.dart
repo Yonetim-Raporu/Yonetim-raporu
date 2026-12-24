@@ -5,6 +5,7 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../veri/arac_takip.dart';
+import '../veri/puantaj.dart';
 import 'veri_servisi.dart';
 
 /// Aracım kayıtları: telefonda tutulur ve sahibin Drive'ındaki "Aracım – Km ve Akaryakıt" dosyasına yedeklenir.
@@ -21,6 +22,9 @@ class AracDeposu extends ChangeNotifier {
 
   /// Şirketin özel kullanım km başı birim fiyatı (TL/km); girilmediyse null.
   double? kmFiyat;
+
+  /// Teslim alındığındaki kilometre ve depo hacmi (L): teslimden bu yana genel ortalama için.
+  double? teslimKm, depoHacmi;
   bool yuklendi = false;
 
   /// Drive dosyasıyla eşitleme durumu: null (henüz yok), 'tamam' ya da hata metni.
@@ -37,6 +41,8 @@ class AracDeposu extends ChangeNotifier {
       ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
       bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
       kmFiyat = _fiyat(j['kmFiyat']);
+      teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
+      depoHacmi = _fiyat(j['depo']);
     }
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
@@ -52,6 +58,8 @@ class AracDeposu extends ChangeNotifier {
         'ceza': [for (final c in ceza) c.json()],
         'bordro': [for (final b in bordro) b.json()],
         if (kmFiyat != null) 'kmFiyat': kmFiyat!,
+        if (teslimKm != null) 'teslimKm': teslimKm!,
+        if (depoHacmi != null) 'depo': depoHacmi!,
       });
 
   static double? _fiyat(Object? v) => v is num && v > 0 ? v.toDouble() : null;
@@ -69,6 +77,8 @@ class AracDeposu extends ChangeNotifier {
         ceza = (j['ceza'] as List? ?? const []).map(CezaKaydi.oku).whereType<CezaKaydi>().toList();
         bordro = (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
         kmFiyat = _fiyat(j['kmFiyat']);
+        teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
+        depoHacmi = _fiyat(j['depo']);
         await _yerelYaz();
       } else {
         await VeriDeposu.ben.aracKaydet(_durumJson());
@@ -160,16 +170,44 @@ class AracDeposu extends ChangeNotifier {
     await _kaydet();
   }
 
-  Future<void> kmFiyatYaz(double? v) async {
-    kmFiyat = v != null && v > 0 ? v : null;
+  Future<void> ayarYaz({double? fiyat, double? teslim, double? depo}) async {
+    kmFiyat = fiyat != null && fiyat > 0 ? fiyat : null;
+    teslimKm = teslim != null && teslim >= 0 ? teslim : null;
+    depoHacmi = depo != null && depo > 0 ? depo : null;
     await _kaydet();
+  }
+
+  /// En son bilinen gösterge değeri (km okumaları ve akaryakıt alımları).
+  int? get guncelKm {
+    final l = [for (final k in km) k.km, for (final y in yakit) if (y.km != null) y.km!];
+    return l.isEmpty ? null : l.reduce((a, b) => a > b ? a : b);
+  }
+
+  // Puantaj (izin / resmî tatil) günleri: şirket kuralına göre varsayılan kullanım türü için.
+  final Map<String, PuantajGunu> _pj = {};
+  final Set<String> _pjAylar = {};
+
+  PuantajGunu? puantajGunu(DateTime t) =>
+      _pj['${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}'];
+
+  /// Ayın puantajını bir kez okur; okunamazsa (sunucu yok vb.) yalnızca saat / hafta sonu kuralı uygulanır.
+  Future<void> puantajYukle(DateTime ay) async {
+    final a = ayAnahtari(ay);
+    if (!_sunucuVar || !_pjAylar.add(a)) return;
+    try {
+      final j = await VeriDeposu.ben.puantajOku(a);
+      for (final x in (j['satirlar'] as List? ?? const []).map(PuantajGunu.json).whereType<PuantajGunu>()) {
+        final t = x.tarih;
+        _pj['${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}'] = x;
+      }
+      notifyListeners();
+    } catch (_) {
+      _pjAylar.remove(a);
+    }
   }
 
   /// Son km okuması (yeni okumada makul aralık için).
   int? get sonKm => km.isEmpty ? null : km.last.km;
-
-  /// Son okumada seçilen kullanım türü (yeni okumada varsayılan tersi önerilir).
-  bool? get sonOzel => km.isEmpty ? null : km.last.ozel;
 }
 
 /// Fotoğraftaki metni telefonun içinde okur (Google ML Kit); fotoğraf hiçbir yere gönderilmez.
