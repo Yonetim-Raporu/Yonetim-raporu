@@ -9,10 +9,12 @@ import '../servis/arac_deposu.dart';
 import '../tema.dart';
 import '../veri/arac_takip.dart';
 import 'bilesenler.dart';
-import 'esk.dart' show tl;
 
 const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 String _ayAdi(DateTime a) => '${_aylar[a.month - 1]} ${a.year}';
+
+/// Tutarlar bordro ve fişle aynı görünsün diye kuruşuyla yazılır (yuvarlanmaz).
+String _tl(double? v) => v == null ? '—' : '${sayi(v, ondalik: 2)} TL';
 
 /// Aylık kullanım bildirimi metni (şirkete iletilecek özet; saatlik döküm içermez).
 String aylikBildirim(DateTime ay, AracAyOzeti o) {
@@ -21,8 +23,8 @@ String aylikBildirim(DateTime ay, AracAyOzeti o) {
       'Toplam kullanım: ${sayi(o.toplamKm)} km\n'
       'Görev kullanımı: ${sayi(o.mesaiKm)} km\n'
       'Özel kullanım: ${sayi(o.ozelKm)} km (%$y)\n'
-      'Alınan akaryakıt: ${sayi(o.litre, ondalik: 1)} L, ${tl(o.yakitTutar)}\n'
-      'Özel kullanıma düşen akaryakıt tutarı: ${tl(o.ozelYakitPayi)}';
+      'Alınan akaryakıt: ${sayi(o.litre, ondalik: 2)} L, ${_tl(o.yakitTutar)}\n'
+      'Özel kullanıma düşen akaryakıt tutarı: ${_tl(o.ozelYakitPayi)}';
 }
 
 /// Aracım: şirket aracının km ve akaryakıt kaydı; görev / özel kullanım ayrımı her km okumasında seçilir.
@@ -239,22 +241,22 @@ class _AracimEkranState extends State<AracimEkran> {
                           renk: Renk.turuncu),
                       GostergeKarti(
                           baslik: 'Akaryakıt',
-                          deger: tl(ozet.yakitTutar),
-                          alt: '${sayi(ozet.litre, ondalik: 1)} L · ${ozet.tuketim100 == null ? '—' : '${sayi(ozet.tuketim100, ondalik: 1)} L/100 km'}',
+                          deger: _tl(ozet.yakitTutar),
+                          alt: '${sayi(ozet.litre, ondalik: 2)} L · ${ozet.tuketim100 == null ? '—' : '${sayi(ozet.tuketim100, ondalik: 1)} L/100 km'}',
                           ikon: Icons.local_gas_station_outlined,
                           renk: Renk.mavi),
                       GostergeKarti(
                           baslik: 'Özel kullanıma düşen akaryakıt',
-                          deger: tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
+                          deger: _tl(bordro != null && bordro.yakit > 0 ? bordro.yakit : ozet.ozelYakitPayi),
                           alt: bordro != null && bordro.yakit > 0 ? 'Bordro kesintisi' : 'Uygulama hesabı',
                           ikon: Icons.receipt_long_outlined,
                           renk: Renk.amber),
                       GostergeKarti(
                           baslik: 'Bu ay ödenen trafik cezası',
-                          deger: tl(ayCeza),
+                          deger: _tl(ayCeza),
                           alt: bekleyen.isEmpty
                               ? 'Bekleyen ödeme yok'
-                              : 'Bekleyen: ${bekleyen.length} adet · ${tl(bekleyen.fold<double>(0, (t, c) => t + c.odenecek(bugun)))}',
+                              : 'Bekleyen: ${bekleyen.length} adet · ${_tl(bekleyen.fold<double>(0, (t, c) => t + c.odenecek(bugun)))}',
                           ikon: Icons.gavel_outlined,
                           renk: Renk.kirmizi),
                     ]),
@@ -312,7 +314,7 @@ class _AracimEkranState extends State<AracimEkran> {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.local_gas_station_outlined, color: Renk.mavi),
-                        title: Text('${sayi(y.litre, ondalik: 2)} L · ${tl(y.tutar)} · ${sayi(y.birimFiyat, ondalik: 2)} TL/L'),
+                        title: Text('${sayi(y.litre, ondalik: 2)} L · ${_tl(y.tutar)} · ${sayi(y.birimFiyat, ondalik: 2)} TL/L'),
                         subtitle: Text([
                           '${zamanBicim(y.tarih)} · ${y.km == null ? 'km girilmedi' : '${sayi(y.km!.toDouble())} km'}'
                               '${y.dolu ? ' · depo dolu' : ' · kısmi'}',
@@ -334,9 +336,9 @@ class _AracimEkranState extends State<AracimEkran> {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.gavel_outlined, color: c.odendi ? Renk.soluk : Renk.kirmizi),
-                        title: Text('${c.tur} · ${tl(c.tutar)} · ${c.ozel ? 'Özel' : 'Görev'}'),
+                        title: Text('${c.tur} · ${_tl(c.tutar)} · ${c.ozel ? 'Özel' : 'Görev'}'),
                         subtitle: Text(
-                            '${tarihKisa(c.tarih)} · ${c.odendi ? '${c.bordro ? 'Bordrodan kesildi' : 'Ödendi'} ${tarihKisa(c.odeme!)} · ${tl(c.odenecek(bugun))}' : _cezaDurum(c, bugun)}',
+                            '${tarihKisa(c.tarih)} · ${c.odendi ? '${c.bordro ? 'Bordrodan kesildi' : 'Ödendi'} ${tarihKisa(c.odeme!)} · ${_tl(c.odenecek(bugun))}' : _cezaDurum(c, bugun)}',
                             style: TextStyle(
                                 color: c.odendi ? Renk.soluk : c.kalanGun(bugun) <= 5 ? Renk.kirmizi : Renk.turuncu)),
                         onTap: () => _cezaDuzenle(c),
@@ -362,7 +364,7 @@ class _AracimEkranState extends State<AracimEkran> {
 String _cezaDurum(CezaKaydi c, DateTime bugun) {
   final k = c.kalanGun(bugun);
   return k >= 0
-      ? 'Bekliyor · indirimli ${tl(c.indirimli)} için son gün ${tarihKisa(c.indirimSon)} ($k gün)'
+      ? 'Bekliyor · indirimli ${_tl(c.indirimli)} için son gün ${tarihKisa(c.indirimSon)} ($k gün)'
       : 'Bekliyor · indirim süresi geçti';
 }
 
@@ -614,7 +616,7 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
                   suffixText: 'TL',
                   helperText: tv == null || tv <= 0
                       ? null
-                      : 'İndirimli: ${tl(gecici.indirimli)} · son gün ${tarihKisa(gecici.indirimSon)}'),
+                      : 'İndirimli: ${_tl(gecici.indirimli)} · son gün ${tarihKisa(gecici.indirimSon)}'),
               onChanged: (_) => setState(() {})),
           const SizedBox(height: 12),
           const Text('Ceza alındığında kullanım', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -655,7 +657,7 @@ class _CezaDiyalogState extends State<_CezaDiyalog> {
                 decoration: InputDecoration(
                     labelText: bordro ? 'Bordrodan kesilen tutar' : 'Ödenen tutar',
                     suffixText: 'TL',
-                    helperText: 'Boş bırakılırsa ${tl(gecici.odenecek(odeme!))} kabul edilir'),
+                    helperText: 'Boş bırakılırsa ${_tl(gecici.odenecek(odeme!))} kabul edilir'),
                 onChanged: (_) => setState(() {})),
           ],
           const Text('İndirim: tebliğden itibaren bir ay içinde ödenirse %25.',
@@ -691,7 +693,7 @@ class _BordroKarti extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String fark(double f) =>
-        f.abs() < 1 ? 'uyumlu' : f > 0 ? '${tl(f)} fazla kesilmiş' : '${tl(-f)} eksik kesilmiş';
+        f.abs() < 1 ? 'uyumlu' : f > 0 ? '${_tl(f)} fazla kesilmiş' : '${_tl(-f)} eksik kesilmiş';
     Widget satir(String a, String b, {Color? renk}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
@@ -706,8 +708,8 @@ class _BordroKarti extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Özel kullanım (şirketin takip cihazı kaydı)', style: TextStyle(fontWeight: FontWeight.w700)),
-          satir('Bordrodan kesilen akaryakıt', tl(k.b.yakit)),
-          satir('Karşılığı yakıt', k.ozelLitre == null ? 'litre fiyatı yok' : '≈ ${sayi(k.ozelLitre, ondalik: 1)} L'),
+          satir('Bordrodan kesilen akaryakıt', _tl(k.b.yakit)),
+          satir('Karşılığı yakıt', k.ozelLitre == null ? 'litre fiyatı yok' : '≈ ${sayi(k.ozelLitre, ondalik: 2)} L'),
           satir(k.kmFiyat == null ? 'Özel kullanım' : 'Şirketin saydığı özel kullanım',
               k.ozelKm == null ? 'tüketim verisi yok' : '${k.kmFiyat == null ? '≈ ' : ''}${sayi(k.ozelKm)} km'),
           if (k.gorevKm != null) satir('Görev kullanımı (kalan)', '≈ ${sayi(k.gorevKm)} km'),
@@ -716,16 +718,16 @@ class _BordroKarti extends StatelessWidget {
             const Text('Kendi kaydınızla kontrol', style: TextStyle(fontWeight: FontWeight.w700)),
             if (k.beklenen != null) ...[
               satir('Kaydınızdaki özel kullanım', '${sayi(k.o.ozelKm)} km'),
-              satir('Beklenen kesinti (özel km × birim fiyat)', tl(k.beklenen!)),
+              satir('Beklenen kesinti (özel km × birim fiyat)', _tl(k.beklenen!)),
             ] else
-              satir('Uygulamaya göre özel kullanım', tl(k.o.ozelYakitPayi)),
+              satir('Uygulamaya göre özel kullanım', _tl(k.o.ozelYakitPayi)),
             satir('Fark', fark(y), renk: y.abs() < 1 ? Renk.ana : Renk.kirmizi),
           ],
           if (k.b.ceza > 0 || k.cezaKayitli > 0) ...[
             const Divider(),
             const Text('Trafik cezası', style: TextStyle(fontWeight: FontWeight.w700)),
-            satir('Bordrodan kesilen', tl(k.b.ceza)),
-            satir('Kayıtlı cezalar (bordrodan)', tl(k.cezaKayitli)),
+            satir('Bordrodan kesilen', _tl(k.b.ceza)),
+            satir('Kayıtlı cezalar (bordrodan)', _tl(k.cezaKayitli)),
             satir('Fark', fark(c), renk: c.abs() < 1 ? Renk.ana : Renk.kirmizi),
           ],
           const SizedBox(height: 4),
