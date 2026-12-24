@@ -68,7 +68,20 @@ class _AracimEkranState extends State<AracimEkran> {
     final f = await ImagePicker().pickImage(
         source: kaynak == 'kamera' ? ImageSource.camera : ImageSource.gallery, maxWidth: 2400, imageQuality: 90);
     if (f == null) return null;
-    return fotograftanMetin(f.path);
+    try {
+      final m = await fotograftanMetin(f.path);
+      if (m.trim().isEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Fotoğrafta yazı bulunamadı; değeri girin ya da daha yakından, net bir fotoğraf çekin.')));
+      }
+      return m.trim().isEmpty ? ' ' : m;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            duration: const Duration(seconds: 8), content: Text('Fotoğraf okunamadı ($e). Değeri elle girin.')));
+      }
+      return '';
+    }
   }
 
   Future<void> _kmEkle() async {
