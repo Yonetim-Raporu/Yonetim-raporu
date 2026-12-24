@@ -213,6 +213,11 @@ void main() {
       ];
       final l = bildirilecekGorevler(km, const []);
       expect([for (final p in l) p.son - p.bas], [80]);
+      final acil = bildirilecekGorevler([
+        KmKaydi(zaman: DateTime(2026, 12, 24, 10), km: 2000, ozel: true),
+        KmKaydi(zaman: DateTime(2026, 12, 24, 11), km: 2020),
+      ], const []);
+      expect([for (final p in acil) (p.ozel, p.son - p.bas)], [(true, 20)]);
     });
     test('bordroda aylık birim fiyat', () {
       final b = BordroKesinti.oku(const BordroKesinti(ay: '2026-11', yakit: 750, kmFiyat: 7.5).json())!;

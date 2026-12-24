@@ -211,13 +211,15 @@ bool mesaiDisi(DateTime z, {PuantajGunu? gun}) {
   return dk < mesaiBasDk || dk >= mesaiBitDk;
 }
 
-/// Mesai dışına taşan görev kullanımları (şirkete bildirilmezse özel sayılır).
+/// Şirkete bildirilecek kullanımlar: mesai dışına taşan görev kullanımları (bildirilmezse özel sayılır)
+/// ve mesai içindeki acil durum özel kullanımları (mesai içinde özel kullanım yalnızca acil durumda yapılır).
 List<KmParcasi> bildirilecekGorevler(List<KmKaydi> km, List<YakitKaydi> yakit,
         {PuantajGunu? Function(DateTime gun)? puantaj}) =>
     [
       for (final p in kmParcalari(km, yakit))
-        if (!p.ozel &&
-            (mesaiDisi(p.basZaman, gun: puantaj?.call(p.basZaman)) ||
+        if (p.ozel
+            ? !mesaiDisi(p.basZaman, gun: puantaj?.call(p.basZaman))
+            : (mesaiDisi(p.basZaman, gun: puantaj?.call(p.basZaman)) ||
                 mesaiDisi(p.sonZaman.subtract(const Duration(minutes: 1)), gun: puantaj?.call(p.sonZaman)) ||
                 p.sonZaman.difference(p.basZaman).inHours >= 24))
           p

@@ -35,11 +35,23 @@ String _saat(DateTime bas, DateTime son) =>
 
 /// Şirkete gönderilecek mesai dışı görev kullanımı bildirimi (kişisel ve araç kimlik bilgisi içermez).
 String gorevBildirimi(DateTime ay, List<KmParcasi> l) {
-  final t = l.fold<int>(0, (a, p) => a + p.son - p.bas);
-  return 'Mesai Dışı Görev Kullanımı Bildirimi – ${_ayAdi(ay)}\n'
-      '${[for (final p in l) '${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km'].join('\n')}\n'
-      'Toplam: ${sayi(t.toDouble())} km\n'
-      'Yukarıdaki kullanımlar görev kapsamındadır; özel kullanım kesintisinden düşülmesini rica ederim.';
+  String satir(KmParcasi p) =>
+      '${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km';
+  final g = l.where((p) => !p.ozel).toList(), o = l.where((p) => p.ozel).toList();
+  int top(List<KmParcasi> x) => x.fold<int>(0, (a, p) => a + p.son - p.bas);
+  return [
+    'Şirket Aracı Kullanım Bildirimi – ${_ayAdi(ay)}',
+    if (g.isNotEmpty) ...[
+      'Mesai dışı görev kullanımları (özel kullanım kesintisinden düşülmesi rica olunur):',
+      for (final p in g) satir(p),
+      'Toplam: ${sayi(top(g).toDouble())} km',
+    ],
+    if (o.isNotEmpty) ...[
+      'Mesai içi acil durum özel kullanımları (bilgilerinize):',
+      for (final p in o) satir(p),
+      'Toplam: ${sayi(top(o).toDouble())} km',
+    ],
+  ].join('\n');
 }
 
 /// Aracım: şirket aracının km ve akaryakıt kaydı; görev / özel kullanım ayrımı her km okumasında seçilir.
@@ -325,7 +337,7 @@ class _AracimEkranState extends State<AracimEkran> {
                       ),
                     if (bildir.isNotEmpty) ...[
                       Row(children: [
-                        const Expanded(child: BolumBasligi('Şirkete bildirilecek görev kullanımları')),
+                        const Expanded(child: BolumBasligi('Şirkete bildirilecek kullanımlar')),
                         IconButton(
                             tooltip: 'Bildirim metnini paylaş',
                             icon: const Icon(Icons.ios_share),
@@ -336,13 +348,15 @@ class _AracimEkranState extends State<AracimEkran> {
                         ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.work_history_outlined, color: Renk.turuncu),
+                          leading: Icon(p.ozel ? Icons.emergency_outlined : Icons.work_history_outlined,
+                              color: p.ozel ? Renk.kirmizi : Renk.turuncu),
                           title: Text('${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}'),
+                          subtitle: Text(p.ozel ? 'Mesai içi acil durum özel kullanımı' : 'Mesai dışı görev kullanımı'),
                           trailing: Text('${sayi((p.son - p.bas).toDouble())} km',
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
                       const Text('Mesai dışında (06:00–17:30 dışı, hafta sonu, izin ve tatil) yapılan görev kullanımları '
-                          'şirkete e-posta ile bildirilmezse özel kullanım sayılır.',
+                          'bildirilmezse özel sayılır; mesai içindeki özel kullanım yalnızca acil durumda yapılır ve bildirilir.',
                           style: TextStyle(fontSize: 12, color: Renk.soluk)),
                     ],
                     if (kiyas != null) ...[
@@ -454,14 +468,14 @@ class _KmDiyalogState extends State<_KmDiyalog> {
 
   bool _kural() => mesaiDisi(zaman, gun: d.puantajGunu(zaman));
 
-  /// Mesai saatlerinde özel kullanım yapılamaz; bu saatlerdeki okuma görevdir.
+  /// Mesai saatlerinde özel kullanım yalnızca acil durumda yapılır ve şirkete bildirilir.
   bool get _mesaiIci => !_kural();
 
   @override
   void initState() {
     super.initState();
     d.puantajYukle(zaman).then((_) {
-      if (mounted && (!elle || _mesaiIci)) setState(() => ozel = _kural());
+      if (mounted && !elle) setState(() => ozel = _kural());
     });
   }
 
@@ -473,7 +487,7 @@ class _KmDiyalogState extends State<_KmDiyalog> {
     if (s == null) return;
     setState(() => zaman = DateTime(g.year, g.month, g.day, s.hour, s.minute));
     await d.puantajYukle(zaman);
-    if (mounted && (!elle || _mesaiIci)) setState(() => ozel = _kural());
+    if (mounted && !elle) setState(() => ozel = _kural());
   }
 
   @override
@@ -507,19 +521,20 @@ class _KmDiyalogState extends State<_KmDiyalog> {
         SegmentedButton<bool>(
           segments: [
             const ButtonSegment(value: false, label: Text('Görev'), icon: Icon(Icons.work_outline)),
-            ButtonSegment(value: true, label: const Text('Özel'), icon: const Icon(Icons.person_outline), enabled: !_mesaiIci),
+            ButtonSegment(
+                value: true, label: Text(_mesaiIci ? 'Özel (acil)' : 'Özel'), icon: const Icon(Icons.person_outline)),
           ],
-          selected: {ozel && !_mesaiIci},
+          selected: {ozel},
           onSelectionChanged: (s) => setState(() {
             ozel = s.first;
             elle = true;
           }),
         ),
-        if (_mesaiIci)
+        if (_mesaiIci && ozel)
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('Mesai saatlerinde (hafta içi 06:00–17:30) özel kullanım yapılamaz; okuma görev olarak kaydedilir.',
-                style: TextStyle(fontSize: 12, color: Renk.soluk)),
+            child: Text('Mesai saatlerinde özel kullanım yalnızca acil durumda yapılır ve şirkete bildirilmelidir.',
+                style: TextStyle(fontSize: 12, color: Renk.kirmizi)),
           ),
         if (!ozel && mesaiDisi(zaman, gun: d.puantajGunu(zaman)))
           const Padding(
@@ -533,7 +548,7 @@ class _KmDiyalogState extends State<_KmDiyalog> {
         FilledButton(
             onPressed: v == null || v <= 0
                 ? null
-                : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v, ozel: ozel && !_mesaiIci)),
+                : () => Navigator.pop(context, KmKaydi(zaman: zaman, km: v, ozel: ozel)),
             child: const Text('Kaydet')),
       ],
     );
