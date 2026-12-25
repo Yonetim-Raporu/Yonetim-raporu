@@ -281,10 +281,19 @@ String _saatYaz(int dk) => '${(dk ~/ 60).toString().padLeft(2, '0')}:${(dk % 60)
 /// hafta içi 06:00 öncesi / 19:30 sonrası çalışma saatleri.
 List<GorevZamani> bildirilecekCalismalar(Iterable<PuantajGunu> gunler) {
   final l = <GorevZamani>[];
+  final tarihli = {for (final g in gunler) DateTime(g.tarih.year, g.tarih.month, g.tarih.day): g};
   for (final g in gunler) {
     if (!calismaDurumlari.contains(g.durum)) continue;
     final gi = _dk(g.giris), ci = _dk(g.cikis);
     final bas = gi ?? mesaiBasDk, bit = ci ?? mesaiBitDk;
+    final once = tarihli[DateTime(g.tarih.year, g.tarih.month, g.tarih.day - 1)]?.durum,
+        sonra = tarihli[DateTime(g.tarih.year, g.tarih.month, g.tarih.day + 1)]?.durum;
+    if (!_haftaSonu(g.tarih) && g.durum != 'Nöbet' && (once == 'Resmî tatil' || sonra == 'Resmî tatil')) {
+      // Resmî tatilin öncesi / sonrası (arife, köprü) şirketçe izinli sayılabilir; çalışıldıysa bildirilir.
+      l.add(GorevZamani(g.tarih, 'Resmî tatil ${once == 'Resmî tatil' ? 'sonrası' : 'öncesi'} çalışma', _saatYaz(bas),
+          _saatYaz(bit)));
+      continue;
+    }
     if (_haftaSonu(g.tarih) || g.durum == 'Nöbet') {
       l.add(GorevZamani(g.tarih, g.durum == 'Nöbet' ? 'Nöbet' : 'Hafta sonu çalışma', _saatYaz(bas), _saatYaz(bit)));
       continue;
@@ -425,11 +434,43 @@ Surus sirketAraciMi(Surus s, List<AracBaglanti> b) {
   return (gorev: g, ozel: o, bildirilecek: b);
 }
 
-/// Bordro ayının şirket kullanım dönemi: önceki ayın 23'ünden bu ayın 22'sine (dahil).
-({DateTime bas, DateTime bit}) bordroDonemi(String ay) {
+String gunAnahtari(DateTime t) =>
+    '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+/// Bordro ayının şirket kullanım dönemi; [bit] hariç (son günün ertesi). Şirket dönemi her ay e-postayla bildirir
+/// (örn. Ekim 24.09–22.10, Kasım 23.10–23.11); kayıtta tarih yoksa önceki dönemin ertesi günü ile ayın 23'ü alınır.
+({DateTime bas, DateTime bit}) bordroDonemi(String ay, {List<BordroKesinti> kayitlar = const []}) {
   final p = ay.split('-');
   final y = int.parse(p[0]), a = int.parse(p[1]);
-  return (bas: DateTime(y, a - 1, 23), bit: DateTime(y, a, 23));
+  BordroKesinti? bul(String k) {
+    for (final b in kayitlar) {
+      if (b.ay == k) return b;
+    }
+    return null;
+  }
+
+  final bu = bul(ay);
+  final onceki = bul('${DateTime(y, a - 1).year}-${DateTime(y, a - 1).month.toString().padLeft(2, '0')}');
+  final bas = bu?.donemBas ??
+      (onceki?.donemBit != null
+          ? DateTime(onceki!.donemBit!.year, onceki.donemBit!.month, onceki.donemBit!.day + 1)
+          : DateTime(y, a - 1, 24));
+  final son = bu?.donemBit ?? DateTime(y, a, 23);
+  return (bas: bas, bit: DateTime(son.year, son.month, son.day + 1));
+}
+
+/// Bugünü içeren (ya da bugün biten) kesinti dönemi ve ait olduğu bordro ayı.
+({String ay, DateTime bas, DateTime bit}) aktifDonem(DateTime bugun, {List<BordroKesinti> kayitlar = const []}) {
+  final g = DateTime(bugun.year, bugun.month, bugun.day);
+  for (var i = -1; i <= 1; i++) {
+    final m = DateTime(g.year, g.month + i);
+    final k = '${m.year}-${m.month.toString().padLeft(2, '0')}';
+    final d = bordroDonemi(k, kayitlar: kayitlar);
+    if (!g.isBefore(d.bas) && g.isBefore(d.bit)) return (ay: k, bas: d.bas, bit: d.bit);
+  }
+  final k = '${g.year}-${g.month.toString().padLeft(2, '0')}';
+  final d = bordroDonemi(k, kayitlar: kayitlar);
+  return (ay: k, bas: d.bas, bit: d.bit);
 }
 
 // ---------------------------------------------------------------------------
@@ -516,7 +557,10 @@ class CezaKaydi {
 
 /// Bir kullanım ayı için bordrodaki araç kesintileri (yalnızca bu iki kalem; maaş bilgisi tutulmaz).
 class BordroKesinti {
-  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0, this.kmFiyat});
+  const BordroKesinti({required this.ay, this.yakit = 0, this.ceza = 0, this.kmFiyat, this.donemBas, this.donemBit});
+
+  /// Şirketin kesinti e-postasındaki kullanım dönemi (iki uç dahil); boşsa varsayılan dönem kullanılır.
+  final DateTime? donemBas, donemBit;
 
   /// "yyyy-MM": kesintinin ait olduğu kullanım ayı.
   final String ay;
@@ -525,11 +569,33 @@ class BordroKesinti {
   /// O ayın km başı birim fiyatı (akaryakıt fiyatına göre aydan aya değişir); boşsa genel ayar kullanılır.
   final double? kmFiyat;
 
-  Map<String, Object> json() => {'ay': ay, 'y': yakit, 'c': ceza, if (kmFiyat != null) 'f': kmFiyat!};
+  BordroKesinti kopya({double? kmFiyat, DateTime? donemBas, DateTime? donemBit}) => BordroKesinti(
+      ay: ay,
+      yakit: yakit,
+      ceza: ceza,
+      kmFiyat: kmFiyat ?? this.kmFiyat,
+      donemBas: donemBas ?? this.donemBas,
+      donemBit: donemBit ?? this.donemBit);
+
+  Map<String, Object> json() => {
+        'ay': ay,
+        'y': yakit,
+        'c': ceza,
+        if (kmFiyat != null) 'f': kmFiyat!,
+        if (donemBas != null) 'db': gunAnahtari(donemBas!),
+        if (donemBit != null) 'ds': gunAnahtari(donemBit!),
+      };
   static BordroKesinti? oku(Object? j) {
     if (j is! Map || !RegExp(r'^\d{4}-\d{2}$').hasMatch('${j['ay']}')) return null;
     double n(Object? v) => v is num ? v.toDouble() : 0;
-    return BordroKesinti(ay: '${j['ay']}', yakit: n(j['y']), ceza: n(j['c']), kmFiyat: n(j['f']) > 0 ? n(j['f']) : null);
+    DateTime? t(Object? v) => v == null ? null : DateTime.tryParse('$v');
+    return BordroKesinti(
+        ay: '${j['ay']}',
+        yakit: n(j['y']),
+        ceza: n(j['c']),
+        kmFiyat: n(j['f']) > 0 ? n(j['f']) : null,
+        donemBas: t(j['db']),
+        donemBit: t(j['ds']));
   }
 }
 

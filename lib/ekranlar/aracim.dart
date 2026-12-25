@@ -30,13 +30,15 @@ const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumar
 /// Şirkete e-posta ile gönderilecek kullanım bildirimi: seçilen tarih aralığındaki görev zamanları
 /// (puantajdan) ve km kayıtlarındaki mesai dışı görev / mesai içi acil özel kullanımlar. Ad ve plaka içermez.
 ({String konu, String metin}) kullanimBildirimi(
-    DateTime bas, DateTime son, List<GorevZamani> calismalar, List<KmParcasi> parcalar) {
+    DateTime bas, DateTime son, List<GorevZamani> calismalar, List<KmParcasi> parcalar,
+    {List<DateTime> sirkette = const [], String seyahatler = ''}) {
   final aralik = '${tarihKisa(bas)}–${tarihKisa(son)}';
   String gun(DateTime t) => '${tarihKisa(t)} ${_gunler[t.weekday - 1]}';
   String surus(KmParcasi p) =>
       '- ${zamanBicim(p.basZaman)} – ${_saat(p.basZaman, p.sonZaman)}: ${sayi((p.son - p.bas).toDouble())} km';
   final g = parcalar.where((p) => !p.ozel).toList(), o = parcalar.where((p) => p.ozel).toList();
-  final bos = calismalar.isEmpty && g.isEmpty;
+  final sey = [for (final x in seyahatler.split('\n')) if (x.trim().isNotEmpty) x.trim()];
+  final bos = calismalar.isEmpty && g.isEmpty && sey.isEmpty;
   return (
     konu: 'Şirket Aracı Kullanım Bildirimi – $aralik',
     metin: [
@@ -57,10 +59,20 @@ const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumar
         'Mesai saatleri dışındaki görev sürüşleri:',
         for (final p in g) surus(p),
       ],
+      if (sey.isNotEmpty) ...[
+        '',
+        'Görev seyahatleri:',
+        for (final x in sey) '- $x',
+      ],
       if (o.isNotEmpty) ...[
         '',
         'Mesai saatleri içindeki acil durum özel kullanımları:',
         for (final p in o) surus(p),
+      ],
+      if (sirkette.isNotEmpty) ...[
+        '',
+        'Aracın şirkette kaldığı (kullanılmadığı) günler:',
+        for (final t in sirkette) '- ${gun(t)}',
       ],
       '',
       if (!bos)
@@ -183,7 +195,8 @@ class _AracimEkranState extends State<AracimEkran> {
   }
 
   Future<void> _bordroGir() async {
-    final b = await showDialog<BordroKesinti>(context: context, builder: (_) => _BordroDiyalog(ay: ay, mevcut: d.bordroAy));
+    final b = await showDialog<BordroKesinti>(context: context, builder: (_) =>
+            _BordroDiyalog(ay: ay, mevcut: d.bordroAy, donem: (a) => bordroDonemi(a, kayitlar: d.bordro)));
     if (b == null) return;
     await d.bordroYaz(b);
     // Karşılaştırma kartı görünsün diye ekran, kesintinin girildiği aya geçer.
@@ -247,8 +260,13 @@ class _AracimEkranState extends State<AracimEkran> {
       context: context,
       firstDate: DateTime(2025),
       lastDate: DateTime.now().add(const Duration(days: 31)),
-      initialDateRange: DateTimeRange(start: DateTime(ay.year, ay.month), end: DateTime(ay.year, ay.month + 1, 0)),
-      helpText: 'Bildirim dönemi',
+      initialDateRange: () {
+        final a = aktifDonem(DateTime.now(), kayitlar: d.bordro);
+        final son = a.bit.subtract(const Duration(days: 1));
+        final bugun = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+        return DateTimeRange(start: a.bas, end: son.isAfter(bugun) ? bugun : son);
+      }(),
+      helpText: 'Bildirim dönemi (şirketin kesinti dönemi)',
       saveText: 'Hazırla',
     );
     if (aralik == null || !mounted) return;
@@ -260,29 +278,59 @@ class _AracimEkranState extends State<AracimEkran> {
     final gunler = [
       for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) d.puantajGunu(g)
     ].whereType<PuantajGunu>();
-    final b = kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler), [
-      ...bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)),
-      for (final x in surusOzeti(d.surus.where((x) => icinde(x.bas)), puantaj: d.puantajGunu).bildirilecek)
-        KmParcasi(0, x.km.round(), x.bas, x.bit, false),
-    ]);
+    final sirkette = [
+      for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1))
+        if (d.sirkette.contains(gunAnahtari(g))) g
+    ];
+    final seyahat = TextEditingController();
+    ({String konu, String metin}) hazirla() => kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler), [
+          ...bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)),
+          for (final x in surusOzeti(d.surus.where((x) => icinde(x.bas)), puantaj: d.puantajGunu).bildirilecek)
+            KmParcasi(0, x.km.round(), x.bas, x.bit, false),
+        ], sirkette: sirkette, seyahatler: seyahat.text);
+    var b = hazirla();
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => StatefulBuilder(builder: (c, yenile) => AlertDialog(
         title: Text(b.konu, style: const TextStyle(fontSize: 16)),
-        content: SingleChildScrollView(child: SelectableText(b.metin)),
+        content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(
+              controller: seyahat,
+              minLines: 1,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                  labelText: 'Görev seyahatleri (isteğe bağlı)',
+                  helperText: 'Her satıra tarih ve güzergâh; EBA onayları İdari İşler\'e ulaşmadığı için yazılır'),
+              onChanged: (_) => yenile(() => b = hazirla())),
+          const SizedBox(height: 12),
+          SelectableText(b.metin),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
           FilledButton.icon(
               onPressed: () {
                 Navigator.pop(c);
                 Share.share(b.metin, subject: b.konu);
+                d.bildirimKaydet(aktifDonem(son, kayitlar: d.bordro).ay);
               },
               icon: const Icon(Icons.send_outlined),
               label: const Text('E-postayla gönder')),
         ],
-      ),
+      )),
     );
+  }
+
+  /// Aracın şirkette bırakıldığı (kullanılmadığı) günler: bildirime eklenir.
+  Future<void> _sirketteEkle() async {
+    final a = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2025),
+        lastDate: DateTime.now().add(const Duration(days: 60)),
+        helpText: 'Aracın şirkette kaldığı günler');
+    if (a == null) return;
+    await d.sirketteYaz(a.start, a.end);
   }
 
   /// Telefonla eşleşmiş Bluetooth cihazlarından şirket aracı seçilir (Android Auto da aynı bağlantıyı kullanır).
@@ -457,10 +505,23 @@ class _AracimEkranState extends State<AracimEkran> {
           final sirketKaydi = kayitsiz != null && sirketOzel(ayAnahtari(ay)) != null;
           // Zaman Çizelgesi sürüşleri (şirket aracı) varsa ay kartları bunlardan hesaplanır.
           final aySurus = d.surus.where((x) => buAy(x.bas)).toList();
+          final aySirkette = [
+            for (final k in d.sirkette.toList()..sort())
+              if (DateTime.tryParse(k) != null && buAy(DateTime.parse(k))) DateTime.parse(k)
+          ];
+          // Şirketin kesinti e-postası dönem bitiminin ertesi günü gelir ve bildirim o gün yapılmalıdır:
+          // dönem sonuna 3 gün kala ve bittiği gün uyarı gösterilir.
+          final aktif = aktifDonem(bugun, kayitlar: d.bordro);
+          final kalan = aktif.bit.difference(DateTime(bugun.year, bugun.month, bugun.day)).inDays;
+          final bildirimZamani = kalan <= 3
+              ? 'Kesinti dönemi ${tarihKisa(aktif.bas)}–${tarihKisa(aktif.bit.subtract(const Duration(days: 1)))}. '
+                  'Mesai dışı görev, hafta sonu, tatil, seyahat ve aracın şirkette kaldığı günler şirketin e-postası '
+                  'geldiği gün bildirilmezse özel kullanım sayılır.'
+              : null;
           final so = surusOzeti(aySurus, puantaj: d.puantajGunu);
           final surusVar = so.gorev + so.ozel > 0;
           // Bordro döneminde kendi kaydındaki özel km ile şirketin uyguladığı birim fiyat.
-          final donem = bordro == null ? null : bordroDonemi(bordro.ay);
+          final donem = bordro == null ? null : bordroDonemi(bordro.ay, kayitlar: d.bordro);
           final donemOzel = donem == null
               ? 0.0
               : surusOzeti(d.surus.where((x) => !x.bas.isBefore(donem.bas) && x.bas.isBefore(donem.bit)),
@@ -497,6 +558,16 @@ class _AracimEkranState extends State<AracimEkran> {
             body: !d.yuklendi
                 ? const Center(child: CircularProgressIndicator())
                 : ListView(padding: const EdgeInsets.fromLTRB(14, 8, 14, 24), children: [
+                    if (bildirimZamani != null)
+                      Card(
+                        color: Renk.amber.withValues(alpha: .12),
+                        child: ListTile(
+                          leading: const Icon(Icons.notification_important_outlined, color: Renk.amber),
+                          title: const Text('Kullanım bildirimi zamanı'),
+                          subtitle: Text(bildirimZamani),
+                          trailing: TextButton(onPressed: _bildirimHazirla, child: const Text('Hazırla')),
+                        ),
+                      ),
                     Row(children: [
                       IconButton(
                           onPressed: () => _ayDegis(-1),
@@ -611,6 +682,19 @@ class _AracimEkranState extends State<AracimEkran> {
                                 label: Text('Yolculuklar (${aySurus.length})'))),
                       ],
                     ]),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                        onPressed: _sirketteEkle,
+                        icon: const Icon(Icons.local_parking_outlined),
+                        label: const Text('Araç Şirkette Kaldı')),
+                    if (aySirkette.isNotEmpty)
+                      Wrap(spacing: 6, children: [
+                        for (final g in aySirkette)
+                          InputChip(
+                            label: Text('${tarihKisa(g)} şirkette'),
+                            onDeleted: () => d.sirketteYaz(g, g, kaldir: true),
+                          ),
+                      ]),
                     if (gunler.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
@@ -662,6 +746,17 @@ class _AracimEkranState extends State<AracimEkran> {
                     if (kiyas != null) ...[
                       const BolumBasligi('Bordro karşılaştırması'),
                       _BordroKarti(k: kiyas),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                            d.bildirimler[bordro!.ay] == null
+                                ? 'Bu dönem için kullanım bildirimi kaydı yok.'
+                                : 'Kullanım bildirimi ${tarihKisa(DateTime.parse(d.bildirimler[bordro!.ay]!))} tarihinde hazırlandı. '
+                                    'Şirketin kullanım raporunda bildirilen görev saatlerindeki sürüşlerin özel kullanım olarak '
+                                    'yer almadığını kontrol edin; yer alıyorsa düzeltme isteyin.',
+                            style: TextStyle(
+                                fontSize: 12, color: d.bildirimler[bordro!.ay] == null ? Renk.turuncu : Renk.soluk)),
+                      ),
                       if (fiiliFiyat != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
@@ -1164,9 +1259,10 @@ class _BordroKarti extends StatelessWidget {
 }
 
 class _BordroDiyalog extends StatefulWidget {
-  const _BordroDiyalog({required this.ay, required this.mevcut});
+  const _BordroDiyalog({required this.ay, required this.mevcut, required this.donem});
   final DateTime ay;
   final BordroKesinti? Function(String ay) mevcut;
+  final ({DateTime bas, DateTime bit}) Function(String ay) donem;
 
   @override
   State<_BordroDiyalog> createState() => _BordroDiyalogState();
@@ -1176,6 +1272,7 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
   final _f = NumberFormat('0.##', 'tr_TR');
   late DateTime ay = widget.ay;
   final y = TextEditingController(), c = TextEditingController(), f = TextEditingController();
+  late DateTime db, ds;
 
   @override
   void initState() {
@@ -1189,6 +1286,19 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
     y.text = (m?.yakit ?? 0) > 0 ? _f.format(m!.yakit) : '';
     c.text = (m?.ceza ?? 0) > 0 ? _f.format(m!.ceza) : '';
     f.text = m?.kmFiyat == null ? '' : _f.format(m!.kmFiyat);
+    final d = widget.donem(ayAnahtari(ay));
+    db = d.bas;
+    ds = d.bit.subtract(const Duration(days: 1));
+  }
+
+  Future<void> _donemSec() async {
+    final a = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2025),
+        lastDate: DateTime(2030),
+        initialDateRange: DateTimeRange(start: db, end: ds),
+        helpText: 'Kesinti dönemi (şirketin e-postasındaki tarihler)');
+    if (a != null) setState(() => (db, ds) = (a.start, a.end));
   }
 
   void _ay(int fark) => setState(() {
@@ -1229,6 +1339,14 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
                 suffixText: 'TL/km',
                 helperText: 'Boş bırakılırsa genel ayardaki fiyat kullanılır'),
             onChanged: (_) => setState(() {})),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.date_range_outlined),
+          title: Text('Kesinti dönemi: ${tarihKisa(db)}–${tarihKisa(ds)}'),
+          subtitle: const Text('Şirketin kesinti e-postasındaki tarihler'),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: _donemSec,
+        ),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Vazgeç')),
@@ -1236,7 +1354,12 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
             onPressed: yv < 0 || cv < 0
                 ? null
                 : () => Navigator.pop(context, BordroKesinti(
-                    ay: ayAnahtari(ay), yakit: yv, ceza: cv, kmFiyat: (_sayiOku(f.text) ?? 0) > 0 ? _sayiOku(f.text) : null)),
+                    ay: ayAnahtari(ay),
+                    yakit: yv,
+                    ceza: cv,
+                    kmFiyat: (_sayiOku(f.text) ?? 0) > 0 ? _sayiOku(f.text) : null,
+                    donemBas: db,
+                    donemBit: ds)),
             child: const Text('Kaydet')),
       ],
     );

@@ -364,10 +364,30 @@ void main() {
       expect(o.bildirilecek, isEmpty);
     });
 
-    test('bordro dönemi önceki ayın 23ünden başlar', () {
-      final d = bordroDonemi('2027-01');
-      expect(d.bas, DateTime(2026, 12, 23));
-      expect(d.bit, DateTime(2027, 1, 23));
+    test('bordro dönemi: şirketin tarihleri, yoksa önceki dönemin ertesi günü – ayın 23ü', () {
+      final k = [
+        BordroKesinti(ay: '2026-10', yakit: 1, donemBas: DateTime(2026, 9, 24), donemBit: DateTime(2026, 10, 22)),
+        BordroKesinti(ay: '2026-11', yakit: 1, donemBas: DateTime(2026, 10, 23), donemBit: DateTime(2026, 11, 23)),
+      ];
+      final e = bordroDonemi('2026-10', kayitlar: k);
+      expect([e.bas, e.bit], [DateTime(2026, 9, 24), DateTime(2026, 10, 23)]);
+      final a = bordroDonemi('2026-12', kayitlar: k);
+      expect([a.bas, a.bit], [DateTime(2026, 11, 24), DateTime(2026, 12, 24)]);
+      expect(aktifDonem(DateTime(2026, 12, 25), kayitlar: k).ay, '2027-01');
+      expect(aktifDonem(DateTime(2026, 11, 23), kayitlar: k).ay, '2026-11');
+      final j = BordroKesinti.oku(k[1].json())!;
+      expect([j.donemBas, j.donemBit], [DateTime(2026, 10, 23), DateTime(2026, 11, 23)]);
+    });
+    test('resmî tatil öncesi ve sonrası çalışma bildirilir', () {
+      final g = [
+        PuantajGunu(satir: 1, tarih: DateTime(2026, 10, 28), durum: 'Çalıştı', giris: '08:30', cikis: '13:00'),
+        PuantajGunu(satir: 2, tarih: DateTime(2026, 10, 29), durum: 'Resmî tatil'),
+        PuantajGunu(satir: 3, tarih: DateTime(2026, 10, 30), durum: 'Çalıştı', giris: '08:30', cikis: '18:00'),
+        PuantajGunu(satir: 4, tarih: DateTime(2026, 11, 2), durum: 'Çalıştı', giris: '08:30', cikis: '18:00'),
+      ];
+      final l = bildirilecekCalismalar(g);
+      expect([for (final x in l) x.tarih.day], [28, 30]);
+      expect(l.first.aciklama, 'Resmî tatil öncesi çalışma');
     });
   });
 }
