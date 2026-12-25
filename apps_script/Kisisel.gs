@@ -416,6 +416,7 @@ function aracPuantaj_(ss) {
   hedef.getRange(1, 1, 1, baslik.length).setValues([baslik]).setFontWeight('bold').setBackground('#1F7A4D').setFontColor('#FFFFFF');
   hedef.setFrozenRows(1);
   if (!satirlar.length) return;
+  satirlar.sort(function (a, b) { return b[0] - a[0]; }); // puantaj dosyasıyla aynı: en yeni gün en üstte
   hedef.getRange(2, 1, satirlar.length, baslik.length).setValues(satirlar);
   hedef.getRange(2, 1, satirlar.length, 1).setNumberFormat('dd.MM.yyyy');
   hedef.getRange(2, 4, satirlar.length, 2).setNumberFormat('@');
