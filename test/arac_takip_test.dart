@@ -208,11 +208,27 @@ void main() {
       final gun = PuantajGunu(
           satir: 1, tarih: DateTime(2026, 11, 26), durum: 'Çalıştı', giris: '10:30', cikis: '18:00',
           tur: 'Ücretsiz saatlik izin (0290)', bas: '08:30', bit: '10:30');
-      for (final (s, d, gorev) in [(7, 0, false), (9, 0, false), (10, 30, true), (17, 59, true), (18, 30, false)]) {
+      for (final (s, d, gorev) in [(6, 0, false), (9, 0, false), (10, 30, true), (17, 59, true), (19, 0, true), (19, 30, false)]) {
         final z = DateTime(2026, 11, 26, s, d);
         expect(calismaZamani(z, gun: gun), gorev, reason: '$s:$d');
         expect(mesaiDisi(z, gun: gun), !gorev, reason: '$s:$d');
       }
+    });
+    test('mesai sonundaki saatlik izinde özel kullanım 19:30a kadar', () {
+      final gun = PuantajGunu(
+          satir: 1, tarih: DateTime(2026, 12, 22), durum: 'Çalıştı', giris: '08:30', cikis: '17:00',
+          tur: 'Ücretsiz saatlik izin (0290)', bas: '17:00', bit: '18:00');
+      expect(izinOzelAraliklari(gun), [(17 * 60, 19 * 60 + 30)]);
+      for (final (s, d, gorev) in [(6, 0, true), (16, 59, true), (17, 0, false), (19, 0, false)]) {
+        final z = DateTime(2026, 12, 22, s, d);
+        expect(calismaZamani(z, gun: gun), gorev, reason: '$s:$d');
+        expect(mesaiDisi(z, gun: gun), !gorev, reason: '$s:$d');
+      }
+    });
+    test('gün ortasındaki saatlik izin yalnızca kendi aralığı', () {
+      final gun = PuantajGunu(
+          satir: 1, tarih: DateTime(2026, 12, 22), durum: 'Çalıştı', tur: 'Saatlik izin (0110)', bas: '12:00', bit: '14:00');
+      expect(izinOzelAraliklari(gun), [(12 * 60, 14 * 60)]);
     });
     test('nöbet gününde yalnızca giriş–çıkış görev', () {
       final gun = PuantajGunu(satir: 1, tarih: DateTime(2026, 11, 29), durum: 'Nöbet', giris: '08:30', cikis: '17:00');

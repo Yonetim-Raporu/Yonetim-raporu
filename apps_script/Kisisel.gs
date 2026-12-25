@@ -382,7 +382,7 @@ function aracPuantaj_(ss) {
     var tur = al('İZİN TÜRÜ'), ib = al('BAŞLANGIÇ'), ie = al('BİTİŞ');
     var hs = t.getDay() === 0 || t.getDay() === 6;
     var izin = tur ? tur + (ib ? ' ' + ib.split(',').map(function (x, k) { return x.trim() + '–' + (ie.split(',')[k] || '').trim(); }).join(', ') : '') : '';
-    var deg = '', bildir = '';
+    var deg = '', bildir = '', ozelNot = '';
     if (['İzin', 'Rapor', 'Resmî tatil', 'H.T'].indexOf(durum) >= 0) {
       deg = 'Özel kullanım (' + durum + ')';
     } else if (durum === 'Çalıştı' || durum === 'Nöbet') {
@@ -399,23 +399,39 @@ function aracPuantaj_(ss) {
         bildir = l.join(', ');
       }
       if (izin && !(hs || durum === 'Nöbet')) {
-        deg = g !== null && c !== null
-          ? 'Saatlik izinli gün (' + saat(g) + '–' + saat(c) + ' görev; öncesi ve sonrası özel)'
-          : 'Mesai günü (06:00–19:30 görev); saatlik izin özel';
+        // İzin mesai başındaysa (08:30) özel kullanım 06:00'dan, mesai sonundaysa (18:00) 19:30'a kadar sayılır.
+        var oz = [];
+        ib.split(',').forEach(function (x, k) {
+          var b0 = dk(x.trim()), e0 = dk((ie.split(',')[k] || '').trim());
+          if (b0 === null || e0 === null || e0 <= b0) return;
+          oz.push([b0 <= 510 ? MB : b0, e0 >= 1080 ? MS : e0]);
+        });
+        oz.sort(function (x, y) { return x[0] - y[0]; });
+        var bir = [];
+        oz.forEach(function (x) { if (bir.length && x[0] <= bir[bir.length - 1][1]) bir[bir.length - 1][1] = Math.max(bir[bir.length - 1][1], x[1]); else bir.push(x); });
+        var gor = [], bas0 = MB;
+        bir.forEach(function (x) { if (x[0] > bas0) gor.push([bas0, x[0]]); bas0 = Math.max(bas0, x[1]); });
+        if (bas0 < MS) gor.push([bas0, MS]);
+        function ara(l) { return l.map(function (x) { return saat(x[0]) + '–' + saat(x[1]); }).join(', '); }
+        function sure(dkk) { var h = dkk / 60; return (h % 1 ? String(h).replace('.', ',') : h) + ' saat'; }
+        deg = 'Saatlik izinli gün (' + (gor.length ? ara(gor) + ' görev' : 'görev yok') + ')';
+        ozelNot = bir.length ? bir.map(function (x) { return saat(x[0]) + '–' + saat(x[1]) + ' (' + sure(x[1] - x[0]) + ')'; }).join(', ') : '';
       } else if (izin) {
         deg += '; saatlik izin özel';
       }
     } else {
       deg = hs ? 'Özel kullanım (hafta sonu)' : 'Mesai günü (puantaj girilmemiş)';
     }
-    satirlar.push([t, gunAd[t.getDay()], durum, gi, ci, izin, deg, bildir]);
+    satirlar.push([t, gunAd[t.getDay()], durum, gi, ci, izin, deg, bildir, ozelNot]);
   }
   var hedef = ss.getSheetByName('PUANTAJ') || ss.insertSheet('PUANTAJ');
-  var baslik = ['TARİH', 'GÜN', 'DURUM', 'GİRİŞ', 'ÇIKIŞ', 'İZİN', 'DEĞERLENDİRME', 'ŞİRKETE BİLDİRİLECEK ÇALIŞMA'];
+  var baslik = ['TARİH', 'GÜN', 'DURUM', 'GİRİŞ', 'ÇIKIŞ', 'İZİN', 'DEĞERLENDİRME', 'ŞİRKETE BİLDİRİLECEK ÇALIŞMA',
+    'ÖZEL KULLANIM (SAATLİK İZİN)'];
   hedef.clearContents();
   hedef.getRange(1, 1, 1, baslik.length).setValues([baslik]).setFontWeight('bold').setBackground('#1F7A4D').setFontColor('#FFFFFF');
   hedef.setFrozenRows(1);
   if (!satirlar.length) return;
+  satirlar.sort(function (a, b) { return b[0] - a[0]; }); // puantaj dosyasıyla aynı: en yeni gün en üstte
   hedef.getRange(2, 1, satirlar.length, baslik.length).setValues(satirlar);
   hedef.getRange(2, 1, satirlar.length, 1).setNumberFormat('dd.MM.yyyy');
   hedef.getRange(2, 4, satirlar.length, 2).setNumberFormat('@');
