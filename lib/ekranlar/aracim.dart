@@ -751,11 +751,11 @@ class _AracimEkranState extends State<AracimEkran> {
                         child: Text(
                             d.bildirimler[bordro!.ay] == null
                                 ? 'Bu dönem için kullanım bildirimi kaydı yok.'
-                                : 'Kullanım bildirimi ${tarihKisa(DateTime.parse(d.bildirimler[bordro!.ay]!))} tarihinde hazırlandı. '
+                                : 'Kullanım bildirimi ${tarihKisa(DateTime.parse(d.bildirimler[bordro.ay]!))} tarihinde hazırlandı. '
                                     'Şirketin kullanım raporunda bildirilen görev saatlerindeki sürüşlerin özel kullanım olarak '
                                     'yer almadığını kontrol edin; yer alıyorsa düzeltme isteyin.',
                             style: TextStyle(
-                                fontSize: 12, color: d.bildirimler[bordro!.ay] == null ? Renk.turuncu : Renk.soluk)),
+                                fontSize: 12, color: d.bildirimler[bordro.ay] == null ? Renk.turuncu : Renk.soluk)),
                       ),
                       if (fiiliFiyat != null)
                         Padding(
@@ -1298,7 +1298,12 @@ class _BordroDiyalogState extends State<_BordroDiyalog> {
         lastDate: DateTime(2030),
         initialDateRange: DateTimeRange(start: db, end: ds),
         helpText: 'Kesinti dönemi (şirketin e-postasındaki tarihler)');
-    if (a != null) setState(() => (db, ds) = (a.start, a.end));
+    if (a != null) {
+      setState(() {
+        db = a.start;
+        ds = a.end;
+      });
+    }
   }
 
   void _ay(int fark) => setState(() {
