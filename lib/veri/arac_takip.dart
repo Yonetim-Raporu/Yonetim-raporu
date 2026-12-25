@@ -198,6 +198,29 @@ int? _dk(String s) {
   return m == null ? null : int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);
 }
 
+const _normalGiris = 8 * 60 + 30, _normalCikis = 18 * 60;
+
+/// Saatlik izinli günün özel kullanım aralıkları (dakika). İzin mesai başında (08:30) başlıyorsa özel kullanım
+/// 06:00'dan, mesai sonunda (18:00) bitiyorsa 19:30'a kadar sayılır; gün ortasındaki izin yalnızca kendi aralığıdır.
+List<(int, int)> izinOzelAraliklari(PuantajGunu gun) {
+  final l = <(int, int)>[];
+  for (final i in gun.izinler) {
+    final b = _dk(i.bas), e = _dk(i.bit);
+    if (b == null || e == null || e <= b) continue;
+    l.add((b <= _normalGiris ? mesaiBasDk : b, e >= _normalCikis ? mesaiBitDk : e));
+  }
+  l.sort((a, b) => a.$1.compareTo(b.$1));
+  final r = <(int, int)>[];
+  for (final x in l) {
+    if (r.isNotEmpty && x.$1 <= r.last.$2) {
+      r[r.length - 1] = (r.last.$1, x.$2 > r.last.$2 ? x.$2 : r.last.$2);
+    } else {
+      r.add(x);
+    }
+  }
+  return r;
+}
+
 /// [z] anı şirket kuralına göre özel kullanım zamanı mı. [gun] verilirse puantajdaki izin / tatil de dikkate alınır.
 bool mesaiDisi(DateTime z, {PuantajGunu? gun}) {
   final dk = z.hour * 60 + z.minute;
@@ -207,11 +230,7 @@ bool mesaiDisi(DateTime z, {PuantajGunu? gun}) {
       final b = _dk(i.bas), e = _dk(i.bit);
       if (b != null && e != null && dk >= b && dk < e) return true;
     }
-    // Saatlik izinli günde mesai, puantajdaki giriş–çıkış aralığıdır; öncesi ve sonrası özeldir.
-    final g = _dk(gun.giris), c = _dk(gun.cikis);
-    if (gun.izinler.isNotEmpty && calismaDurumlari.contains(gun.durum) && g != null && c != null && (dk < g || dk >= c)) {
-      return true;
-    }
+    if (izinOzelAraliklari(gun).any((a) => dk >= a.$1 && dk < a.$2)) return true;
   }
   if (z.weekday >= DateTime.saturday) return true;
   return dk < mesaiBasDk || dk >= mesaiBitDk;
@@ -224,7 +243,8 @@ bool _haftaSonu(DateTime t) => t.weekday >= DateTime.saturday;
 
 /// Kendi çalışma zamanı: şirket mesaisi (hafta içi 06:00–19:30) ile puantajda "Çalıştı" / "Nöbet" olan günlerin
 /// Giriş–Çıkış saatleri (saat yoksa 06:00–19:30). İzin, rapor, tatil ve saatlik izin aralıkları dışarıda kalır;
-/// saatlik izinli, nöbet ve hafta sonu çalışma günlerinde yalnızca giriş–çıkış aralığı çalışma zamanıdır.
+/// nöbet ve hafta sonu çalışma günlerinde yalnızca giriş–çıkış aralığı çalışma zamanıdır. Saatlik izinli günde izin
+/// mesai başındaysa 06:00'dan, mesai sonundaysa 19:30'a kadar özel sayılır ([izinOzelAraliklari]).
 bool calismaZamani(DateTime z, {PuantajGunu? gun}) {
   final dk = z.hour * 60 + z.minute;
   if (gun != null) {
@@ -233,12 +253,13 @@ bool calismaZamani(DateTime z, {PuantajGunu? gun}) {
       final b = _dk(i.bas), e = _dk(i.bit);
       if (b != null && e != null && dk >= b && dk < e) return false;
     }
+    if (izinOzelAraliklari(gun).any((a) => dk >= a.$1 && dk < a.$2)) return false;
     if (calismaDurumlari.contains(gun.durum)) {
       final g = _dk(gun.giris), c = _dk(gun.cikis);
       if (g != null && c != null) {
         if (dk >= g && dk < c) return true;
-        // Saatlik izinli, nöbet ya da hafta sonu çalışma gününde giriş–çıkış dışı özeldir.
-        if (gun.izinler.isNotEmpty || gun.durum == 'Nöbet' || _haftaSonu(z)) return false;
+        // Nöbet ya da hafta sonu çalışma gününde giriş–çıkış dışı özeldir.
+        if (gun.durum == 'Nöbet' || _haftaSonu(z)) return false;
       } else if (dk >= mesaiBasDk && dk < mesaiBitDk) {
         return true;
       }
