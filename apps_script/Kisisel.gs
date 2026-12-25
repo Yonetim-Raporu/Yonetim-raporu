@@ -75,8 +75,8 @@ function pjSatir_(sh, s, no, tz) {
 
 /**
  * Puantaj tablosunda gelecek ayın günleri yoksa ekler (saatlik görevden çağrılır). Tabloda yalnızca geçmiş aylar,
- * içinde bulunulan ay ve bir sonraki ay bulunur; sıralama güncel ay üstte, geçmiş aylar aşağıda (ay içinde günler
- * artan). Yeni satırlar mevcut bir satırın biçimini, açılır listelerini ve giriş/çıkış formüllerini alır. AYLIK ÖZET'e
+ * içinde bulunulan ay ve bir sonraki ay bulunur; sıralama tarihe göre azalan (güncel ay üstte, geçmiş aylar aşağıda; ay içi
+ * dahil tarih azalan: en yeni gün en üstte). Yeni satırlar mevcut bir satırın biçimini, açılır listelerini ve giriş/çıkış formüllerini alır. AYLIK ÖZET'e
  * de ayın satırı eklenir. Kişisel veri eklenmez; yalnızca tarih satırları oluşturulur.
  */
 function puantajAyEkle_() {
@@ -111,7 +111,7 @@ function puantajAyEkle_() {
   sh.getRange(son + 1, 1, n, 1).setValues(gunler.map(function (g) { return [g]; }));
   SpreadsheetApp.flush();
   var yeniSon = son + n;
-  sh.getRange(3, 1, yeniSon - 2, 14).sort([{ column: 14, ascending: false }, { column: 1, ascending: true }]);
+  sh.getRange(3, 1, yeniSon - 2, 14).sort({ column: 1, ascending: false });
 
   var f = sh.getFilter();
   if (f) { f.remove(); sh.getRange(2, 1, yeniSon - 1, w).createFilter(); }
@@ -156,6 +156,7 @@ function puantajOku_(g) {
     if (!(t instanceof Date) || Utilities.formatDate(t, tz, 'yyyy-MM') !== ay) continue;
     l.push(pjSatir_(sh, s, i + 3, tz));
   }
+  l.sort(function (a, b) { return a.tarih < b.tarih ? -1 : a.tarih > b.tarih ? 1 : 0; }); // tablo azalan sıralı; uygulama artan gösterir
   return { ok: true, ay: ay, satirlar: l, ozet: pjOzet_(ss, ay, tz) };
 }
 
