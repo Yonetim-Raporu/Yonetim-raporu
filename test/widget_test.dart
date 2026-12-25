@@ -70,7 +70,13 @@ void main() {
     await t.pumpWidget(_uygulama(const AnaEkran(guncellemeKontrolu: false)));
     await t.pumpAndSettle();
 
+    // Uygulama Asistan sekmesiyle açılır.
+    expect(find.text('Asistan'), findsNWidgets(2));
+    expect(find.text('Günlük Pano'), findsNothing);
+
     // Günlük
+    await t.tap(find.text('Günlük'));
+    await t.pumpAndSettle();
     expect(find.text('Günlük Pano'), findsOneWidget);
     expect(find.text('2.079'), findsWidgets);
     expect(find.text('12.648 L'), findsOneWidget);
