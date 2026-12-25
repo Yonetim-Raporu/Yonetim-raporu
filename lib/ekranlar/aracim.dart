@@ -31,7 +31,7 @@ const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumar
 /// (puantajdan) ve km kayıtlarındaki mesai dışı görev / mesai içi acil özel kullanımlar. Ad ve plaka içermez.
 ({String konu, String metin}) kullanimBildirimi(
     DateTime bas, DateTime son, List<GorevZamani> calismalar, List<KmParcasi> parcalar,
-    {List<DateTime> sirkette = const [], String seyahatler = ''}) {
+    {String seyahatler = ''}) {
   final aralik = '${tarihKisa(bas)}–${tarihKisa(son)}';
   String gun(DateTime t) => '${tarihKisa(t)} ${_gunler[t.weekday - 1]}';
   String surus(KmParcasi p) =>
@@ -69,11 +69,7 @@ const _gunler = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumar
         'Mesai saatleri içindeki acil durum özel kullanımları:',
         for (final p in o) surus(p),
       ],
-      if (sirkette.isNotEmpty) ...[
-        '',
-        'Aracın şirkette kaldığı (kullanılmadığı) günler:',
-        for (final t in sirkette) '- ${gun(t)}',
-      ],
+
       '',
       if (!bos)
         'Yukarıda belirtilen görev zamanlarındaki kullanımın özel kullanım kesintisinden düşülmesini rica ederim. '
@@ -278,16 +274,12 @@ class _AracimEkranState extends State<AracimEkran> {
     final gunler = [
       for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) d.puantajGunu(g)
     ].whereType<PuantajGunu>();
-    final sirkette = [
-      for (var g = bas; !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1))
-        if (d.sirkette.contains(gunAnahtari(g))) g
-    ];
     final seyahat = TextEditingController();
     ({String konu, String metin}) hazirla() => kullanimBildirimi(bas, son, bildirilecekCalismalar(gunler), [
           ...bildirilecekGorevler(d.km, d.yakit, puantaj: d.puantajGunu).where((p) => icinde(p.basZaman)),
           for (final x in surusOzeti(d.surus.where((x) => icinde(x.bas)), puantaj: d.puantajGunu).bildirilecek)
             KmParcasi(0, x.km.round(), x.bas, x.bit, false),
-        ], sirkette: sirkette, seyahatler: seyahat.text);
+        ], seyahatler: seyahat.text);
     var b = hazirla();
     if (!mounted) return;
     await showDialog<void>(
@@ -320,17 +312,6 @@ class _AracimEkranState extends State<AracimEkran> {
         ],
       )),
     );
-  }
-
-  /// Aracın şirkette bırakıldığı (kullanılmadığı) günler: bildirime eklenir.
-  Future<void> _sirketteEkle() async {
-    final a = await showDateRangePicker(
-        context: context,
-        firstDate: DateTime(2025),
-        lastDate: DateTime.now().add(const Duration(days: 60)),
-        helpText: 'Aracın şirkette kaldığı günler');
-    if (a == null) return;
-    await d.sirketteYaz(a.start, a.end);
   }
 
   /// Telefonla eşleşmiş Bluetooth cihazlarından şirket aracı seçilir (Android Auto da aynı bağlantıyı kullanır).
@@ -505,17 +486,13 @@ class _AracimEkranState extends State<AracimEkran> {
           final sirketKaydi = kayitsiz != null && sirketOzel(ayAnahtari(ay)) != null;
           // Zaman Çizelgesi sürüşleri (şirket aracı) varsa ay kartları bunlardan hesaplanır.
           final aySurus = d.surus.where((x) => buAy(x.bas)).toList();
-          final aySirkette = [
-            for (final k in d.sirkette.toList()..sort())
-              if (DateTime.tryParse(k) != null && buAy(DateTime.parse(k))) DateTime.parse(k)
-          ];
           // Şirketin kesinti e-postası dönem bitiminin ertesi günü gelir ve bildirim o gün yapılmalıdır:
           // dönem sonuna 3 gün kala ve bittiği gün uyarı gösterilir.
           final aktif = aktifDonem(bugun, kayitlar: d.bordro);
           final kalan = aktif.bit.difference(DateTime(bugun.year, bugun.month, bugun.day)).inDays;
           final bildirimZamani = kalan <= 3
               ? 'Kesinti dönemi ${tarihKisa(aktif.bas)}–${tarihKisa(aktif.bit.subtract(const Duration(days: 1)))}. '
-                  'Mesai dışı görev, hafta sonu, tatil, seyahat ve aracın şirkette kaldığı günler şirketin e-postası '
+                  'Mesai dışı görev, hafta sonu, tatil ve seyahat kullanımları şirketin e-postası '
                   'geldiği gün bildirilmezse özel kullanım sayılır.'
               : null;
           final so = surusOzeti(aySurus, puantaj: d.puantajGunu);
@@ -682,19 +659,6 @@ class _AracimEkranState extends State<AracimEkran> {
                                 label: Text('Yolculuklar (${aySurus.length})'))),
                       ],
                     ]),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                        onPressed: _sirketteEkle,
-                        icon: const Icon(Icons.local_parking_outlined),
-                        label: const Text('Araç Şirkette Kaldı')),
-                    if (aySirkette.isNotEmpty)
-                      Wrap(spacing: 6, children: [
-                        for (final g in aySirkette)
-                          InputChip(
-                            label: Text('${tarihKisa(g)} şirkette'),
-                            onDeleted: () => d.sirketteYaz(g, g, kaldir: true),
-                          ),
-                      ]),
                     if (gunler.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),

@@ -238,7 +238,6 @@ function aracSayfalari_(ss) {
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
     ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
       'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)', 'DÖNEM BAŞLANGIÇ', 'DÖNEM BİTİŞ']],
-    ['ARAÇ ŞİRKETTE', ['TARİH']],
     ['BİLDİRİMLER', ['BORDRO AYI', 'BİLDİRİM HAZIRLANMA TARİHİ']],
     ['AYARLAR', ['AYAR', 'DEĞER']],
     ['SÜRÜŞLER', ['BAŞLANGIÇ', 'BİTİŞ', 'MESAFE (KM)', 'ARAÇ']]
@@ -284,13 +283,12 @@ function aracOku_() {
   // Zaman Çizelgesi yolculukları: yalnızca saat ve mesafe (konum yok).
   var surus = satirlar('SÜRÜŞLER', 4).filter(function (r) { return r[0] !== '' && r[2] !== ''; })
     .map(function (r) { var x = { b: iso(r[0]), e: iso(r[1]), km: Number(r[2]) }; if (r[3] === 'Diğer') x.s = false; return x; });
-  var sirkette = satirlar('ARAÇ ŞİRKETTE', 1).map(function (r) { return gun(r[0]); }).filter(function (x) { return x; });
   var bildirim = {};
   satirlar('BİLDİRİMLER', 2).forEach(function (r) {
     var ay = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]).replace("'", '');
     if (/^\d{4}-\d{2}$/.test(ay) && gun(r[1])) bildirim[ay] = gun(r[1]);
   });
-  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro, surus: surus, sirkette: sirkette, bildirim: bildirim };
+  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro, surus: surus, bildirim: bildirim };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
     if (r[0] === 'TESLİM KİLOMETRESİ' && r[1] !== '') sonuc.teslimKm = Number(r[1]);
@@ -349,7 +347,6 @@ function aracKaydet_(g) {
     }), 8);
     var bs = ss.getSheetByName('BORDRO KESİNTİLERİ');
     if (bs.getLastRow() > 1) bs.getRange(2, 7, bs.getLastRow() - 1, 2).setNumberFormat('dd.MM.yyyy');
-    yaz('ARAÇ ŞİRKETTE', (v.sirkette || []).map(function (x) { return [zaman(x)]; }), 1, 'dd.MM.yyyy');
     yaz('BİLDİRİMLER', Object.keys(v.bildirim || {}).sort().map(function (k) { return ["'" + k, zaman(v.bildirim[k])]; }), 2);
     var bl = ss.getSheetByName('BİLDİRİMLER');
     if (bl.getLastRow() > 1) bl.getRange(2, 2, bl.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
