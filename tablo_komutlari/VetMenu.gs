@@ -41,8 +41,8 @@ function onOpen() {
   if (typeof grFormuAc === 'function' && ss.getSheetByName('HAYVAN SAYISI') && ss.getSheetByName('PERSONEL SAYISI')) m.addItem('Günlük rapor gir', 'grFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
-  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('PARSEL')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
-  if (ss.getSheetByName('TARLA HARİTASI') && ss.getSheetByName('PARSEL')) m.addItem('Tarla haritası anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
+  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
+  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Tarla haritası anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
   // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
   if (typeof sgUygula_ === 'function') m.addSeparator().addSubMenu(SpreadsheetApp.getUi().createMenu('Sayfa grupları')
     .addItem('Tüm sayfalar', 'sgTumu').addSeparator()
@@ -53,7 +53,7 @@ function onOpen() {
   if (typeof thMenu_ === 'function') thMenu_();
   // Sayfa grupları (SayfaGruplari.gs) varsa açılışta tüm sayfaları görünür yap.
   if (typeof sgAcilis_ === 'function') sgAcilis_();
-  // ÜRÜN GELİŞİM: PARSEL'de olup henüz satırı açılmamış tarla + ürünler eklenir.
+  // ÜRÜN GELİŞİM: TARLA HARİTASI'nda olup henüz satırı açılmamış tarla + ürünler eklenir.
   try { ugSatirlariTamamla_(ss); } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda yazılamaz */ }
 }
 
@@ -396,27 +396,27 @@ function tfKaydet(d) {
 /* ---------- Tarla listesi çiftliğe göre (tarım icmali) ---------- */
 /** ÇİFTLİK hücresi değişince aynı satırdaki tarla (PARSEL) kutusunun listesi o çiftliğin tarlalarına daralır.
  * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez. */
-/** Menü: ÜRÜN GELİŞİM satırlarını PARSEL'e göre tamamlar. */
+/** Menü: ÜRÜN GELİŞİM satırlarını TARLA HARİTASI'na göre tamamlar. */
 function ugSatirlariGuncelle() {
   var n = ugSatirlariTamamla_(SpreadsheetApp.getActiveSpreadsheet());
   SpreadsheetApp.getActiveSpreadsheet().toast(n ? n + ' yeni satır açıldı.' : 'Tüm tarla + ürün satırları zaten açık.', 'Ürün gelişim', 5);
 }
 
 /**
- * ÜRÜN GELİŞİM: PARSEL'deki her tarla + ürün için bir satır (ÇİFTLİK, ÜRÜN, PARSEL / TARLA) açar.
- * İki ürünlü tarla ("ARPA 110 da + BUĞDAY 290 da") iki satır olur; ürün adı Listeler › Ürün listesinden tanınır
+ * ÜRÜN GELİŞİM: TARLA HARİTASI'ndaki her tarla + ürün için bir satır (ÇİFTLİK, ÜRÜN, PARSEL / TARLA) açar.
+ * İki ürünlü tarla ("Arpa:110+Buğday:290") iki satır olur; ürün adı Listeler › Ürün listesinden tanınır
  * (listede olmayan "ISLAH EDİLEN ALAN" gibi kullanımlar atlanır). Var olan satırlara dokunulmaz, satır silinmez;
- * yeni satırlar son dolu satırın altına eklenir. Ekilen dekar sayfadaki formülle PARSEL'den gelir.
+ * yeni satırlar son dolu satırın altına eklenir. Ekilen dekar sayfadaki formülle TARLA HARİTASI'ndan gelir.
  */
 function ugSatirlariTamamla_(ss) {
-  var ug = ss.getSheetByName('ÜRÜN GELİŞİM'), ps = ss.getSheetByName('PARSEL'), ls = ss.getSheetByName('Listeler');
+  var ug = ss.getSheetByName('ÜRÜN GELİŞİM'), ps = ss.getSheetByName('TARLA HARİTASI'), ls = ss.getSheetByName('Listeler');
   if (!ug || !ps || !ls || ps.getLastRow() < 2) return 0;
   function b_(x) { return String(x).trim().toLocaleUpperCase('tr-TR'); }
   var urunler = ls.getRange(2, 1, Math.max(ls.getLastRow() - 1, 1), 1).getValues()
     .map(function (r) { return String(r[0]).trim(); }).filter(String)
     .sort(function (a, b) { return b.length - a.length; });
   var p = ps.getRange(1, 1, ps.getLastRow(), ps.getLastColumn()).getValues(), h = p[0].map(function (x) { return String(x).trim(); });
-  var iC = h.indexOf('ÇİFTLİK'), iT = h.indexOf('PARSEL / TARLA'), iU = h.indexOf('ÜRÜN');
+  var iC = h.indexOf('ÇİFTLİK'), iT = h.indexOf('PARSEL'), iU = h.indexOf('ÜRÜN');
   var gh = ug.getRange(1, 1, 1, ug.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
   var gC = gh.indexOf('ÇİFTLİK'), gU = gh.indexOf('ÜRÜN'), gT = gh.indexOf('PARSEL / TARLA');
   if (iC < 0 || iT < 0 || iU < 0 || gC < 0 || gU !== gC + 1 || gT !== gC + 2) return 0;
@@ -429,7 +429,8 @@ function ugSatirlariTamamla_(ss) {
   p.slice(1).forEach(function (r) {
     var c = String(r[iC]).trim(), t = String(r[iT]).trim();
     if (!c || !t) return;
-    String(r[iU]).split('+').forEach(function (parca) {
+    c = thCiftlik_(c);
+    thUrunMetni_(r[iU]).split('+').forEach(function (parca) {
       var s = b_(parca), ad = urunler.filter(function (u) { return s.indexOf(b_(u)) === 0; })[0];
       if (!ad) return;
       var k = b_(c) + '|' + b_(ad) + '|' + b_(t);
@@ -443,24 +444,22 @@ function ugSatirlariTamamla_(ss) {
 }
 
 /**
- * TARLA HARİTASI sayfasında yapılan değişiklik (personel dahil) anında PARSEL'e (alan ve ürün) yazılır,
- * yeni tarla PARSEL'e ve ÜRÜN GELİŞİM'e eklenir. Haritaya (uygulama) saatlik eşitlemede ya da Anlık güncellemede geçer.
- * Yüklenebilir onEdit tetikleyicisi dosya sahibi adına çalışır; bu yüzden kilitli PARSEL'e yazabilir. Bir kez kurulur.
+ * TARLA HARİTASI sayfasında açılan yeni tarla ya da ürün ÜRÜN GELİŞİM'e anında eklenir (alanlar formülle gelir).
+ * Haritaya (uygulama) saatlik eşitlemede ya da Anlık güncellemede geçer.
+ * Yüklenebilir onEdit tetikleyicisi dosya sahibi adına çalışır. Bir kez kurulur.
  */
 function thAktarimKur() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var kurulu = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'thDuzenleme'; });
   if (!kurulu) ScriptApp.newTrigger('thDuzenleme').forSpreadsheet(ss).onEdit().create();
-  var n = thParselGuncelle_(ss);
-  ss.toast('Anlık aktarım etkin. PARSEL kontrol edildi (' + n + ' satır güncellendi / eklendi).', 'Tarla haritası', 6);
+  var n = ugSatirlariTamamla_(ss);
+  ss.toast('Anlık aktarım etkin (' + n + ' yeni satır açıldı).', 'Tarla haritası', 6);
 }
 
 function thDuzenleme(e) {
   var r = e && e.range;
   if (!r || r.getSheet().getName() !== 'TARLA HARİTASI' || r.getLastRow() < 2) return;
-  var ss = r.getSheet().getParent();
-  thParselGuncelle_(ss);
-  try { ugSatirlariTamamla_(ss); } catch (err) { /* ürün gelişim satırları açılışta tamamlanır */ }
+  try { ugSatirlariTamamla_(r.getSheet().getParent()); } catch (err) { /* ürün gelişim satırları açılışta tamamlanır */ }
 }
 
 /** "Arpa:230+Buğday:230/140,50" → "ARPA 230 da + BUĞDAY 230 da" (sunucudaki tiUrunMetni_ ile aynı kural). */
@@ -483,37 +482,6 @@ function thCiftlik_(x) {
   if (k.indexOf('taşağıl') >= 0 || k.indexOf('ormanlık') >= 0) return 'TAŞAĞIL';
   if (k.indexOf('fidanlık') >= 0) return 'FİDANLIK';
   return String(x).trim().toLocaleUpperCase('tr');
-}
-
-/** PARSEL'i TARLA HARİTASI sayfasına göre günceller (alan, ürün; yeni tarla eklenir; tapu bilgisine ve satır silmeye dokunulmaz). */
-function thParselGuncelle_(ss) {
-  var th = ss.getSheetByName('TARLA HARİTASI'), ps = ss.getSheetByName('PARSEL');
-  if (!th || !ps || th.getLastRow() < 2 || ps.getLastRow() < 1) return 0;
-  var bas = ps.getRange(1, 1, 1, ps.getLastColumn()).getValues()[0].map(function (x) { return String(x).trim(); });
-  var c = { cf: bas.indexOf('ÇİFTLİK'), tr: bas.indexOf('PARSEL / TARLA'), alan: bas.indexOf('ALAN (da)'), urun: bas.indexOf('ÜRÜN') };
-  if (c.cf < 0 || c.tr < 0 || c.alan < 0 || c.urun < 0) return 0;
-  function k(cf, tr) { return thCiftlik_(cf) + '|' + String(tr).trim().toLocaleLowerCase('tr'); }
-  var n = ps.getLastRow() - 1, v = n > 0 ? ps.getRange(2, 1, n, bas.length).getValues() : [], yer = {}, yeni = [], degisen = 0;
-  v.forEach(function (r, i) { if (String(r[c.tr]).trim()) yer[k(r[c.cf], r[c.tr])] = i; });
-  th.getRange(2, 2, th.getLastRow() - 1, 5).getValues().forEach(function (s) {
-    var cf = String(s[0]).trim(), tr = String(s[1]).trim(), ur = String(s[2]).trim();
-    if (!cf || !tr || !ur) return;
-    var alan = typeof s[4] === 'number' ? s[4] : Number(String(s[4]).replace(/\./g, '').replace(',', '.')) || 0;
-    var urun = thUrunMetni_(ur), i = yer[k(cf, tr)];
-    if (i === undefined) {
-      var r = bas.map(function () { return ''; });
-      r[c.cf] = thCiftlik_(cf); r[c.tr] = tr; r[c.alan] = alan; r[c.urun] = urun;
-      yer[k(cf, tr)] = -1; yeni.push(r);
-    } else if (i >= 0 && (Number(v[i][c.alan]) !== alan || String(v[i][c.urun]).trim() !== urun)) {
-      v[i][c.alan] = alan; v[i][c.urun] = urun; degisen++;
-    }
-  });
-  if (degisen) {
-    ps.getRange(2, c.alan + 1, n, 1).setValues(v.map(function (r) { return [r[c.alan]]; }));
-    ps.getRange(2, c.urun + 1, n, 1).setValues(v.map(function (r) { return [r[c.urun]]; }));
-  }
-  if (yeni.length) ps.getRange(n + 2, 1, yeni.length, bas.length).setValues(yeni);
-  return degisen + yeni.length;
 }
 
 function onEdit(e) {

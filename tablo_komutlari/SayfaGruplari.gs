@@ -7,7 +7,7 @@
  */
 var SG_REHBER_ = 'Açıklama';
 var SG_GRUPLAR_ = {
-  'GENEL': ['ÖZET 2027', 'TARLA HARİTASI', 'PARSEL'],
+  'GENEL': ['ÖZET 2027', 'TARLA HARİTASI'],
   'GÜNLÜK FAALİYET': ['ŞEKER SÜT', 'ASLIM', 'TAŞAĞIL', 'FİDANLIK', 'AYLIK FAALİYET RAPORU'],
   'ÜRÜN TAKİBİ': ['ÜRÜN GELİŞİM', 'TARLA BAZINDA ÜRÜN', 'ÜRÜN SATIŞ', 'ÜRÜN STOK HAREKETİ', 'ÜRÜN STOK DURUMU'],
   'MALİYET VE SONUÇ': ['ÜRÜN MALİYET', 'MALİYET ÖZETİ', 'EK GELİRLER', 'ÜRETİM SONUÇ', 'ÜRETİM ÖZETİ'],
