@@ -56,7 +56,7 @@ class AnaEkran extends StatefulWidget {
 }
 
 class _AnaEkranState extends State<AnaEkran> with WidgetsBindingObserver {
-  int _sekme = 0;
+  int _sekme = 4; // Uygulama Asistan sekmesiyle açılır.
   final d = VeriDeposu.ben;
 
   static const _basliklar = [

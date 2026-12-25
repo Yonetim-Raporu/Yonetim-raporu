@@ -204,6 +204,22 @@ void main() {
           isTrue);
       expect(mesaiDisi(g, gun: PuantajGunu(satir: 1, tarih: g, durum: 'Çalıştı')), isFalse);
     });
+    test('saatlik izinli günde giriş öncesi ve çıkış sonrası özel', () {
+      final gun = PuantajGunu(
+          satir: 1, tarih: DateTime(2026, 11, 26), durum: 'Çalıştı', giris: '10:30', cikis: '18:00',
+          tur: 'Ücretsiz saatlik izin (0290)', bas: '08:30', bit: '10:30');
+      for (final (s, d, gorev) in [(7, 0, false), (9, 0, false), (10, 30, true), (17, 59, true), (18, 30, false)]) {
+        final z = DateTime(2026, 11, 26, s, d);
+        expect(calismaZamani(z, gun: gun), gorev, reason: '$s:$d');
+        expect(mesaiDisi(z, gun: gun), !gorev, reason: '$s:$d');
+      }
+    });
+    test('nöbet gününde yalnızca giriş–çıkış görev', () {
+      final gun = PuantajGunu(satir: 1, tarih: DateTime(2026, 11, 29), durum: 'Nöbet', giris: '08:30', cikis: '17:00');
+      expect(calismaZamani(DateTime(2026, 11, 29, 7), gun: gun), isFalse);
+      expect(calismaZamani(DateTime(2026, 11, 29, 12), gun: gun), isTrue);
+      expect(calismaZamani(DateTime(2026, 11, 29, 18), gun: gun), isFalse);
+    });
     test('mesai dışına taşan görev bildirilecekler listesine girer', () {
       final km = [
         KmKaydi(zaman: DateTime(2026, 12, 24, 8), km: 1000),

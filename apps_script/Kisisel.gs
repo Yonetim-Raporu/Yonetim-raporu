@@ -330,7 +330,13 @@ function aracPuantaj_(ss) {
         if (b > MS) l.push('Mesai sonrası çalışma 19:30–' + saat(b));
         bildir = l.join(', ');
       }
-      if (izin) deg += '; saatlik izin özel';
+      if (izin && !(hs || durum === 'Nöbet')) {
+        deg = g !== null && c !== null
+          ? 'Saatlik izinli gün (' + saat(g) + '–' + saat(c) + ' görev; öncesi ve sonrası özel)'
+          : 'Mesai günü (06:00–19:30 görev); saatlik izin özel';
+      } else if (izin) {
+        deg += '; saatlik izin özel';
+      }
     } else {
       deg = hs ? 'Özel kullanım (hafta sonu)' : 'Mesai günü (puantaj girilmemiş)';
     }
