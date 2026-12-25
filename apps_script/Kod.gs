@@ -1417,6 +1417,7 @@ function hazirVeriGuncelle() {
   var saat = Number(Utilities.formatDate(new Date(), 'Europe/Istanbul', 'H'));
   if (saat < 6 || saat > 22) return;
   try { esitle_(); } catch (e) { /* eşitleme hatası hazır veriyi engellemez */ }
+  try { puantajAyEkle_(); } catch (e) { /* puantaj dosyası yoksa ya da erişilemezse atlanır */ }
   // Hazır veri her zaman ayrı çalışmada yazılır: eşitleme + toplama tek çalışmada 6 dakika sınırını aşıyor.
   ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
 }

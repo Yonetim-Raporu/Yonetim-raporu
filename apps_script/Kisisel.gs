@@ -73,6 +73,73 @@ function pjSatir_(sh, s, no, tz) {
   };
 }
 
+/**
+ * Puantaj tablosunda gelecek ayın günleri yoksa ekler (saatlik görevden çağrılır). Tabloda yalnızca geçmiş aylar,
+ * içinde bulunulan ay ve bir sonraki ay bulunur; sıralama güncel ay üstte, geçmiş aylar aşağıda (ay içinde günler
+ * artan). Yeni satırlar mevcut bir satırın biçimini, açılır listelerini ve giriş/çıkış formüllerini alır. AYLIK ÖZET'e
+ * de ayın satırı eklenir. Kişisel veri eklenmez; yalnızca tarih satırları oluşturulur.
+ */
+function puantajAyEkle_() {
+  var ss = puantajDosyasi_();
+  var sh = ss.getSheetByName('PUANTAJ');
+  var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  var son = sh.getLastRow();
+  if (son < 3) return;
+  var tarihler = sh.getRange(3, 1, son - 2, 1).getValues().map(function (r) { return r[0]; })
+    .filter(function (t) { return t instanceof Date; });
+  if (!tarihler.length) return;
+  var enSon = new Date(Math.max.apply(null, tarihler));
+  var bugun = new Date(Utilities.formatDate(new Date(), tz, 'yyyy/MM/dd'));
+  var hedef = new Date(bugun.getFullYear(), bugun.getMonth() + 2, 0);
+  var gunler = [];
+  for (var t = new Date(enSon.getFullYear(), enSon.getMonth(), enSon.getDate() + 1); t <= hedef;
+    t = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1)) gunler.push(t);
+  if (!gunler.length) return;
+
+  // Örnek satır: giriş formülü elle değiştirilmemiş ilk satır.
+  var formuller = sh.getRange(3, 4, son - 2, 1).getFormulas();
+  var ornek = 0;
+  for (var i = 0; i < formuller.length && !ornek; i++) if (formuller[i][0]) ornek = i + 3;
+  if (!ornek) return;
+  var w = 13, n = gunler.length;
+  sh.insertRowsAfter(son, n);
+  // Dizi formülü sütunlarına (B, I, J, L) dokunulmaz; diğerleri örnek satırdan kopyalanıp içerikleri temizlenir.
+  [[1, 1], [3, 8], [11, 11], [13, 13]].forEach(function (c) {
+    sh.getRange(ornek, c[0], 1, c[1] - c[0] + 1).copyTo(sh.getRange(son + 1, c[0], n, c[1] - c[0] + 1));
+  });
+  [[3, 1], [6, 3], [11, 1], [13, 1]].forEach(function (c) { sh.getRange(son + 1, c[0], n, c[1]).clearContent(); });
+  sh.getRange(son + 1, 1, n, 1).setValues(gunler.map(function (g) { return [g]; }));
+  SpreadsheetApp.flush();
+  var yeniSon = son + n;
+  sh.getRange(3, 1, yeniSon - 2, 14).sort([{ column: 14, ascending: false }, { column: 1, ascending: true }]);
+
+  var f = sh.getFilter();
+  if (f) { f.remove(); sh.getRange(2, 1, yeniSon - 1, w).createFilter(); }
+  sh.getSlicers().forEach(function (d) { d.setRange(sh.getRange(2, 1, yeniSon - 1, 14)); });
+
+  // AYLIK ÖZET: eksik aylar TOPLAM satırının üstüne eklenir; toplamlar yeniden kapsanır.
+  var oz = ss.getSheetByName('AYLIK ÖZET');
+  if (!oz) return;
+  var aylar = {};
+  gunler.forEach(function (g) { aylar[g.getFullYear() * 12 + g.getMonth()] = 1; });
+  Object.keys(aylar).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) {
+    var a = oz.getRange(1, 1, oz.getLastRow(), 1).getValues();
+    var top = 0, var_ = false;
+    for (var r = 0; r < a.length; r++) {
+      if (String(a[r][0]).trim() === 'TOPLAM') top = r + 1;
+      if (a[r][0] instanceof Date && a[r][0].getFullYear() * 12 + a[r][0].getMonth() === k) var_ = true;
+    }
+    if (var_ || top < 3) return;
+    oz.insertRowBefore(top);
+    oz.getRange(top - 1, 1, 1, oz.getLastColumn()).copyTo(oz.getRange(top, 1, 1, oz.getLastColumn()));
+    oz.getRange(top, 1).setValue(new Date(Math.floor(k / 12), k % 12, 1));
+    var tr = oz.getRange(top + 1, 1, 1, oz.getLastColumn());
+    tr.getFormulas()[0].forEach(function (x, j) {
+      if (x) oz.getRange(top + 1, j + 1).setFormula(x.replace(/([A-Z]+)2:\1\d+/g, function (m, c) { return c + '2:' + c + top; }));
+    });
+  });
+}
+
 /** Bir ayın satırları ve aylık özet: g.ay = 'yyyy-MM'. */
 function puantajOku_(g) {
   var ss = puantajDosyasi_();
