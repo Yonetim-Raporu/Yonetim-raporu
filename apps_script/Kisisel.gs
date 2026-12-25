@@ -237,7 +237,9 @@ function aracSayfalari_(ss) {
       'TÜKETİM (L/100 KM)', 'KAYNAK']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
     ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
-      'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)']],
+      'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)', 'DÖNEM BAŞLANGIÇ', 'DÖNEM BİTİŞ']],
+    ['ARAÇ ŞİRKETTE', ['TARİH']],
+    ['BİLDİRİMLER', ['BORDRO AYI', 'BİLDİRİM HAZIRLANMA TARİHİ']],
     ['AYARLAR', ['AYAR', 'DEĞER']],
     ['SÜRÜŞLER', ['BAŞLANGIÇ', 'BİTİŞ', 'MESAFE (KM)', 'ARAÇ']]
   ];
@@ -276,12 +278,19 @@ function aracOku_() {
       if (r[7] !== '' && Number(r[7]) > 0) c.ot = Number(r[7]);
       return c;
     });
-  var bordro = satirlar('BORDRO KESİNTİLERİ', 4).filter(function (r) { return r[0] !== ''; })
-    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: typeof r[3] === 'number' && r[3] > 0 ? r[3] : undefined }; });
+  function gun(x) { return x instanceof Date ? Utilities.formatDate(x, tz, 'yyyy-MM-dd') : undefined; }
+  var bordro = satirlar('BORDRO KESİNTİLERİ', 8).filter(function (r) { return r[0] !== ''; })
+    .map(function (r) { return { ay: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]), y: Number(r[1]) || 0, c: Number(r[2]) || 0, f: typeof r[3] === 'number' && r[3] > 0 ? r[3] : undefined, db: gun(r[6]), ds: gun(r[7]) }; });
   // Zaman Çizelgesi yolculukları: yalnızca saat ve mesafe (konum yok).
   var surus = satirlar('SÜRÜŞLER', 4).filter(function (r) { return r[0] !== '' && r[2] !== ''; })
     .map(function (r) { var x = { b: iso(r[0]), e: iso(r[1]), km: Number(r[2]) }; if (r[3] === 'Diğer') x.s = false; return x; });
-  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro, surus: surus };
+  var sirkette = satirlar('ARAÇ ŞİRKETTE', 1).map(function (r) { return gun(r[0]); }).filter(function (x) { return x; });
+  var bildirim = {};
+  satirlar('BİLDİRİMLER', 2).forEach(function (r) {
+    var ay = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM') : String(r[0]).replace("'", '');
+    if (/^\d{4}-\d{2}$/.test(ay) && gun(r[1])) bildirim[ay] = gun(r[1]);
+  });
+  var sonuc = { ok: true, km: km, yakit: yakit, ceza: ceza, bordro: bordro, surus: surus, sirkette: sirkette, bildirim: bildirim };
   satirlar('AYARLAR', 2).forEach(function (r) {
     if (r[0] === 'ÖZEL KULLANIM BİRİM FİYATI (TL/KM)' && Number(r[1]) > 0) sonuc.kmFiyat = Number(r[1]);
     if (r[0] === 'TESLİM KİLOMETRESİ' && r[1] !== '') sonuc.teslimKm = Number(r[1]);
@@ -335,8 +344,15 @@ function aracKaydet_(g) {
     yaz('BORDRO KESİNTİLERİ', (v.bordro || []).map(function (b) {
       var f = Number(b.f) || Number(v.kmFiyat) || 0, lf = litreFiyati(b.ay), y = Number(b.y) || 0;
       return ["'" + b.ay, y, b.c || 0, b.f || (v.kmFiyat ? v.kmFiyat + ' (genel)' : ''),
-        f > 0 && y > 0 ? yuvarla(y / f) : '', lf > 0 && y > 0 ? yuvarla(y / lf) : ''];
-    }), 6);
+        f > 0 && y > 0 ? yuvarla(y / f) : '', lf > 0 && y > 0 ? yuvarla(y / lf) : '',
+        b.db ? zaman(b.db) : '', b.ds ? zaman(b.ds) : ''];
+    }), 8);
+    var bs = ss.getSheetByName('BORDRO KESİNTİLERİ');
+    if (bs.getLastRow() > 1) bs.getRange(2, 7, bs.getLastRow() - 1, 2).setNumberFormat('dd.MM.yyyy');
+    yaz('ARAÇ ŞİRKETTE', (v.sirkette || []).map(function (x) { return [zaman(x)]; }), 1, 'dd.MM.yyyy');
+    yaz('BİLDİRİMLER', Object.keys(v.bildirim || {}).sort().map(function (k) { return ["'" + k, zaman(v.bildirim[k])]; }), 2);
+    var bl = ss.getSheetByName('BİLDİRİMLER');
+    if (bl.getLastRow() > 1) bl.getRange(2, 2, bl.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     var cs = ss.getSheetByName('TRAFİK CEZALARI');
     if (cs.getLastRow() > 1) cs.getRange(2, 2, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');
     if (cs.getLastRow() > 1) cs.getRange(2, 6, cs.getLastRow() - 1, 1).setNumberFormat('dd.MM.yyyy');

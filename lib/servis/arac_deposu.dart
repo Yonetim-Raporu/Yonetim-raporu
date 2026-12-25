@@ -22,6 +22,12 @@ class AracDeposu extends ChangeNotifier {
   List<BordroKesinti> bordro = [];
   List<Surus> surus = [];
 
+  /// Aracın şirkette bırakıldığı (kullanılmadığı) günler, 'yyyy-MM-dd'.
+  Set<String> sirkette = {};
+
+  /// Gönderilen kullanım bildirimleri: bordro ayı ('yyyy-MM') → gönderim günü ('yyyy-MM-dd').
+  Map<String, String> bildirimler = {};
+
   /// Şirketin özel kullanım km başı birim fiyatı (TL/km); girilmediyse null.
   double? kmFiyat;
 
@@ -46,6 +52,8 @@ class AracDeposu extends ChangeNotifier {
       teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
       depoHacmi = _fiyat(j['depo']);
       surus = (j['surus'] as List? ?? const []).map(Surus.oku).whereType<Surus>().toList();
+      sirkette = {for (final x in (j['sirkette'] as List? ?? const [])) '$x'};
+      bildirimler = {for (final e in ((j['bildirim'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
     }
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
     km.sort((a, b) => a.zaman.compareTo(b.zaman));
@@ -64,6 +72,8 @@ class AracDeposu extends ChangeNotifier {
         if (teslimKm != null) 'teslimKm': teslimKm!,
         if (depoHacmi != null) 'depo': depoHacmi!,
         'surus': [for (final x in surus) x.json()],
+        'sirkette': (sirkette.toList()..sort()),
+        'bildirim': bildirimler,
       });
 
   static double? _fiyat(Object? v) => v is num && v > 0 ? v.toDouble() : null;
@@ -114,19 +124,36 @@ class AracDeposu extends ChangeNotifier {
       ceza = birlestir(ceza, uzakCeza, ck);
       final uzakBordro =
           (j['bordro'] as List? ?? const []).map(BordroKesinti.oku).whereType<BordroKesinti>().toList();
-      // Aylık birim fiyat Drive dosyasında girilmiş, telefonda boşsa alınır.
-      final fiyatli = {for (final b in uzakBordro) if (b.kmFiyat != null) b.ay: b.kmFiyat};
+      // Aylık birim fiyat ve dönem tarihleri Drive dosyasında girilmiş, telefonda boşsa alınır.
+      final uzak = {for (final b in uzakBordro) b.ay: b};
       bordro = [
         for (final b in bordro)
-          if (b.kmFiyat == null && fiyatli[b.ay] != null) () {
+          if (uzak[b.ay] != null &&
+              ((b.kmFiyat == null && uzak[b.ay]!.kmFiyat != null) ||
+                  (b.donemBas == null && uzak[b.ay]!.donemBas != null) ||
+                  (b.donemBit == null && uzak[b.ay]!.donemBit != null))) () {
             degisti = true;
-            return BordroKesinti(ay: b.ay, yakit: b.yakit, ceza: b.ceza, kmFiyat: fiyatli[b.ay]);
+            return b.kopya(
+                kmFiyat: b.kmFiyat ?? uzak[b.ay]!.kmFiyat,
+                donemBas: b.donemBas ?? uzak[b.ay]!.donemBas,
+                donemBit: b.donemBit ?? uzak[b.ay]!.donemBit);
           }() else
             b
       ];
       bordro = birlestir(bordro, uzakBordro, (b) => b.ay);
       surus = birlestir(surus, (j['surus'] as List? ?? const []).map(Surus.oku).whereType<Surus>().toList(),
           (x) => x.anahtar);
+      for (final e in ((j['bildirim'] as Map?) ?? const {}).entries) {
+        if (!bildirimler.containsKey('${e.key}')) {
+          bildirimler['${e.key}'] = '${e.value}';
+          degisti = true;
+        }
+      }
+      final uzakSirkette = {for (final x in (j['sirkette'] as List? ?? const [])) '$x'};
+      if (!sirkette.containsAll(uzakSirkette)) {
+        sirkette = {...sirkette, ...uzakSirkette};
+        degisti = true;
+      }
       if (kmFiyat == null && _fiyat(j['kmFiyat']) != null) {
         kmFiyat = _fiyat(j['kmFiyat']);
         degisti = true;
@@ -226,6 +253,19 @@ class AracDeposu extends ChangeNotifier {
     bordro.removeWhere((x) => x.ay == b.ay);
     if (b.yakit > 0 || b.ceza > 0) bordro.add(b);
     bordro.sort((a, c) => a.ay.compareTo(c.ay));
+    await _kaydet();
+  }
+
+  Future<void> bildirimKaydet(String ay) async {
+    bildirimler[ay] = gunAnahtari(DateTime.now());
+    await _kaydet();
+  }
+
+  /// Aracın şirkette kaldığı günleri ekler ya da kaldırır.
+  Future<void> sirketteYaz(DateTime bas, DateTime son, {bool kaldir = false}) async {
+    for (var g = DateTime(bas.year, bas.month, bas.day); !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) {
+      kaldir ? sirkette.remove(gunAnahtari(g)) : sirkette.add(gunAnahtari(g));
+    }
     await _kaydet();
   }
 

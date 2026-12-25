@@ -1416,10 +1416,11 @@ function hazirVeriOku_() {
 function hazirVeriGuncelle() {
   var saat = Number(Utilities.formatDate(new Date(), 'Europe/Istanbul', 'H'));
   if (saat < 6 || saat > 22) return;
-  try { esitle_(); } catch (e) { /* eşitleme hatası hazır veriyi engellemez */ }
+  // Kısa puantaj işleri önce: uzun süren eşitleme çalışma süresi sınırına takılırsa bunlar yine yapılmış olur.
   try { puantajAyEkle_(); } catch (e) { /* puantaj dosyası yoksa ya da erişilemezse atlanır */ }
   // Aracım dosyasındaki PUANTAJ sayfası puantaj dosyasıyla eşitlenir (Aracım dosyası yoksa oluşturulmaz).
   try { if (PropertiesService.getScriptProperties().getProperty(ARAC_ANAHTAR)) aracPuantaj_(aracDosyasi_()); } catch (e) { /* eşitlenemezse bir sonraki saatte denenir */ }
+  try { esitle_(); } catch (e) { /* eşitleme hatası hazır veriyi engellemez */ }
   // Hazır veri her zaman ayrı çalışmada yazılır: eşitleme + toplama tek çalışmada 6 dakika sınırını aşıyor.
   ScriptApp.newTrigger('hazirVeriSonra_').timeBased().after(60 * 1000).create();
 }
