@@ -429,7 +429,8 @@ class _AracimEkranState extends State<AracimEkran> {
           final bordro = d.bordroAy(ayAnahtari(ay));
           final genel = d.teslimKm == null || d.guncelKm == null
               ? null
-              : genelOrtalama(d.yakit, teslimKm: d.teslimKm!, guncelKm: d.guncelKm!, depo: d.depoHacmi);
+              : genelOrtalama(d.yakit,
+                  teslimKm: d.teslimKm!, guncelKm: d.guncelKm!, guncelZaman: d.guncelZaman, depo: d.depoHacmi);
           // Km okuması olmayan aylarda: toplam kullanım akaryakıttan (genel ortalama ile) tahmin edilir; özel kullanım
           // şirketin bordro kesintisinden (kesinti ÷ birim fiyat), yoksa kesintili ayların özel kullanım oranından.
           final ozetler = aylikOzet(d.km, d.yakit);

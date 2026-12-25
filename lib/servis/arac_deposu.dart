@@ -242,6 +242,12 @@ class AracDeposu extends ChangeNotifier {
     return l.isEmpty ? null : l.reduce((a, b) => a > b ? a : b);
   }
 
+  /// En son bilinen gösterge değerinin okunduğu zaman.
+  DateTime? get guncelZaman {
+    final l = [for (final k in km) (k.km, k.zaman), for (final y in yakit) if (y.km != null) (y.km!, y.tarih)];
+    return l.isEmpty ? null : l.reduce((a, b) => a.$1 > b.$1 ? a : b).$2;
+  }
+
   // Puantaj (izin / resmî tatil) günleri: şirket kuralına göre varsayılan kullanım türü için.
   final Map<String, PuantajGunu> _pj = {};
   final Set<String> _pjAylar = {};

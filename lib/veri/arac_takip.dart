@@ -515,10 +515,30 @@ double? genelTuketim(List<KmKaydi> km, List<YakitKaydi> yakit) {
 }
 
 /// Teslimden bu yana genel ortalama (L/100 km) ve depo seviyesinden kaynaklanabilecek en büyük sapma.
-({double ortalama, double sapma})? genelOrtalama(List<YakitKaydi> yakit, {required double teslimKm, required int guncelKm, double? depo}) {
+/// Tam depodan tam depoya yöntemi: gösterge km'si girilmiş iki dolu depo varsa aradaki alımlar / km farkı (kesin).
+/// Yoksa teslim deposu dolu kabul edilir; sonraki alımlar, son dolu dolumdaki tahmini sayaca bölünür
+/// (son dolumdan güncel okumaya kadarki km, zamana orantılı ayrılır). Araçta duran yakıt sayılmaz.
+({double ortalama, double sapma})? genelOrtalama(List<YakitKaydi> yakit,
+    {required double teslimKm, required int guncelKm, DateTime? guncelZaman, double? depo}) {
   final km = guncelKm - teslimKm;
-  final l = yakit.fold<double>(0, (a, y) => a + y.litre);
+  final y = [...yakit]..sort((a, b) => a.tarih.compareTo(b.tarih));
+  final l = y.fold<double>(0, (a, x) => a + x.litre);
   if (km <= 0 || l <= 0) return null;
+  final olcum = [for (var i = 0; i < y.length; i++) if (y[i].dolu && y[i].km != null) i];
+  if (olcum.length >= 2) {
+    final i0 = olcum.first, i1 = olcum.last;
+    final yol = y[i1].km! - y[i0].km!;
+    final litre = y.sublist(i0 + 1, i1 + 1).fold<double>(0, (a, x) => a + x.litre);
+    if (yol > 0 && litre > 0) return (ortalama: litre / yol * 100, sapma: 0);
+  }
+  final t0 = y.first.tarih, tS = y.last.tarih;
+  if (y.length >= 2 && y.first.dolu && y.last.dolu && guncelZaman != null && tS.isAfter(t0) && !guncelZaman.isBefore(tS)) {
+    final sonDolumKm = km * tS.difference(t0).inMinutes / guncelZaman.difference(t0).inMinutes;
+    final litre = l - y.first.litre;
+    if (sonDolumKm > 0 && litre > 0) {
+      return (ortalama: litre / sonDolumKm * 100, sapma: depo == null ? 0 : depo / km * 100 / 2);
+    }
+  }
   return (ortalama: l / km * 100, sapma: depo == null ? 0 : depo / km * 100);
 }
 

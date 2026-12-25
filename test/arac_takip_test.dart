@@ -232,6 +232,28 @@ void main() {
     expect(genelOrtalama(y, teslimKm: 0, guncelKm: 0), isNull);
   });
 
+  test('tam depodan tam depoya: teslim deposu ve araçta duran yakıt sayılmaz', () {
+    final y = [
+      YakitKaydi(tarih: DateTime(2026, 9, 29), litre: 50, tutar: 4335),
+      YakitKaydi(tarih: DateTime(2026, 10, 9), litre: 40, tutar: 3400),
+      YakitKaydi(tarih: DateTime(2026, 10, 19), litre: 40, tutar: 3400),
+    ];
+    // 20 günde 1.000 km varsa son dolumda (20. gün) sayaç 1.000; 80 L / 1.000 km = 8 L/100 km.
+    final g = genelOrtalama(y, teslimKm: 0, guncelKm: 1000, guncelZaman: DateTime(2026, 10, 19), depo: 50)!;
+    expect(g.ortalama, closeTo(8, 0.001));
+  });
+
+  test('gösterge km girilen iki dolu depo arası kesin tüketim', () {
+    final y = [
+      YakitKaydi(tarih: DateTime(2026, 9, 29), litre: 50, tutar: 4335),
+      YakitKaydi(tarih: DateTime(2026, 10, 9), litre: 40, tutar: 3400, km: 600),
+      YakitKaydi(tarih: DateTime(2026, 10, 19), litre: 42, tutar: 3500, km: 1300),
+    ];
+    final g = genelOrtalama(y, teslimKm: 0, guncelKm: 1300, depo: 50)!;
+    expect(g.ortalama, closeTo(6, 0.001));
+    expect(g.sapma, 0);
+  });
+
   group('Puantaj ile çalışma zamanı', () {
     test('hafta sonu çalışma ve nöbet görev sayılır, şirkete bildirilir', () {
       final cmt = DateTime(2026, 11, 7); // Cumartesi

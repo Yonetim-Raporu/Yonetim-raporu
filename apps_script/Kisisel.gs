@@ -165,7 +165,8 @@ function aracDosyasi_() {
 function aracSayfalari_(ss) {
   var tanim = [
     ['KİLOMETRE', ['TARİH SAAT', 'KİLOMETRE', 'SONRAKİ KULLANIM']],
-    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO', 'TAHMİNİ SAYAÇ (KM)']],
+    ['AKARYAKIT', ['TARİH', 'LİTRE', 'TUTAR (TL)', 'LİTRE FİYATI (TL)', 'KİLOMETRE', 'DEPO', 'TAHMİNİ SAYAÇ (KM)', 'YAKILAN (L)', 'GİDİLEN (KM)',
+      'TÜKETİM (L/100 KM)', 'KAYNAK']],
     ['TRAFİK CEZALARI', ['CEZA TARİHİ', 'TEBLİĞ TARİHİ', 'İHLAL TÜRÜ', 'TUTAR (TL)', 'KULLANIM', 'ÖDEME TARİHİ', 'DURUM', 'ÖDENEN TUTAR (TL)']],
     ['BORDRO KESİNTİLERİ', ['AY', 'ARAÇ YAKIT KESİNTİSİ (TL)', 'TRAFİK CEZASI KESİNTİSİ (TL)', 'BİRİM FİYAT (TL/KM)',
       'ÖZEL KULLANIM (KM)', 'KARŞILIĞI AKARYAKIT (L)']],
@@ -355,7 +356,7 @@ function aracPuantaj_(ss) {
 function aracTahminiSayac_(ss, v) {
   var sh = ss.getSheetByName('AKARYAKIT');
   var y = v.yakit || [], km = v.km || [];
-  if (sh.getLastRow() > 1) sh.getRange(2, 7, sh.getLastRow() - 1, 1).clearContent();
+  if (sh.getLastRow() > 1) sh.getRange(2, 7, sh.getLastRow() - 1, 5).clearContent().setFontStyle('normal');
   if (y.length < 2 || !km.length) return;
   function zaman(x) { return new Date(String(x).replace(' ', 'T')).getTime(); }
   var son = km.reduce(function (a, k) { return zaman(k.z) > zaman(a.z) ? k : a; });
@@ -369,4 +370,21 @@ function aracTahminiSayac_(ss, v) {
   var sonDolumKm = toplamKm * CL / (CL + sonraki);
   var deger = y.map(function (x, i) { return [x.km ? Number(x.km) : Math.round(teslim + C[i] / CL * sonDolumKm)]; });
   sh.getRange(2, 7, deger.length, 1).setValues(deger).setNumberFormat('#,##0').setFontStyle('italic');
+  // Depo bazında: dolu depodan dolu depoya alınan litre o aralıkta yakılan yakıttır; km iki dolumun sayaç farkıdır.
+  // İki dolumda da gösterge km'si girildiyse "Gösterge", değilse "Tahmini".
+  var donem = y.map(function () { return ['', '', '', '']; }), onceki = 0;
+  for (var j = 1; j < y.length; j++) {
+    if (y[j].d === false) continue;
+    var litre = 0;
+    for (var k = onceki + 1; k <= j; k++) litre += Number(y[k].l) || 0;
+    var git = deger[j][0] - deger[onceki][0];
+    var gercek = (onceki === 0 ? (y[0].km || v.teslimKm != null) : y[onceki].km) && y[j].km;
+    if (git > 0) donem[j] = [Math.round(litre * 100) / 100, git, Math.round(litre / git * 10000) / 100, gercek ? 'Gösterge' : 'Tahmini'];
+    onceki = j;
+  }
+  sh.getRange(2, 8, donem.length, 4).setValues(donem);
+  sh.getRange(2, 8, donem.length, 1).setNumberFormat('#,##0.00');
+  sh.getRange(2, 9, donem.length, 1).setNumberFormat('#,##0');
+  sh.getRange(2, 10, donem.length, 1).setNumberFormat('0.00');
+  donem.forEach(function (x, i) { if (x[3] === 'Tahmini') sh.getRange(i + 2, 8, 1, 4).setFontStyle('italic'); });
 }
