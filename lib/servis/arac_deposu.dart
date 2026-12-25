@@ -22,9 +22,6 @@ class AracDeposu extends ChangeNotifier {
   List<BordroKesinti> bordro = [];
   List<Surus> surus = [];
 
-  /// Aracın şirkette bırakıldığı (kullanılmadığı) günler, 'yyyy-MM-dd'.
-  Set<String> sirkette = {};
-
   /// Gönderilen kullanım bildirimleri: bordro ayı ('yyyy-MM') → gönderim günü ('yyyy-MM-dd').
   Map<String, String> bildirimler = {};
 
@@ -52,7 +49,6 @@ class AracDeposu extends ChangeNotifier {
       teslimKm = j['teslimKm'] is num ? (j['teslimKm'] as num).toDouble() : null;
       depoHacmi = _fiyat(j['depo']);
       surus = (j['surus'] as List? ?? const []).map(Surus.oku).whereType<Surus>().toList();
-      sirkette = {for (final x in (j['sirkette'] as List? ?? const [])) '$x'};
       bildirimler = {for (final e in ((j['bildirim'] as Map?) ?? const {}).entries) '${e.key}': '${e.value}'};
     }
     ceza.sort((a, b) => a.tarih.compareTo(b.tarih));
@@ -72,7 +68,6 @@ class AracDeposu extends ChangeNotifier {
         if (teslimKm != null) 'teslimKm': teslimKm!,
         if (depoHacmi != null) 'depo': depoHacmi!,
         'surus': [for (final x in surus) x.json()],
-        'sirkette': (sirkette.toList()..sort()),
         'bildirim': bildirimler,
       });
 
@@ -148,11 +143,6 @@ class AracDeposu extends ChangeNotifier {
           bildirimler['${e.key}'] = '${e.value}';
           degisti = true;
         }
-      }
-      final uzakSirkette = {for (final x in (j['sirkette'] as List? ?? const [])) '$x'};
-      if (!sirkette.containsAll(uzakSirkette)) {
-        sirkette = {...sirkette, ...uzakSirkette};
-        degisti = true;
       }
       if (kmFiyat == null && _fiyat(j['kmFiyat']) != null) {
         kmFiyat = _fiyat(j['kmFiyat']);
@@ -258,14 +248,6 @@ class AracDeposu extends ChangeNotifier {
 
   Future<void> bildirimKaydet(String ay) async {
     bildirimler[ay] = gunAnahtari(DateTime.now());
-    await _kaydet();
-  }
-
-  /// Aracın şirkette kaldığı günleri ekler ya da kaldırır.
-  Future<void> sirketteYaz(DateTime bas, DateTime son, {bool kaldir = false}) async {
-    for (var g = DateTime(bas.year, bas.month, bas.day); !g.isAfter(son); g = DateTime(g.year, g.month, g.day + 1)) {
-      kaldir ? sirkette.remove(gunAnahtari(g)) : sirkette.add(gunAnahtari(g));
-    }
     await _kaydet();
   }
 
