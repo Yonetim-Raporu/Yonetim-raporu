@@ -605,18 +605,37 @@ var VR_BOLUM_ = [
 var VR_GUNLUK_ = [{ s: 'GÜNLÜK SÜRÜ DURUMU', b: 'GÜNLÜK SÜRÜ DURUMU' }, { s: 'BUZAĞILIK GÜNLÜK', b: 'BUZAĞILIK GÜNLÜK' }, { s: 'SÜT ANALİZ', b: 'SÜT ANALİZİ' }];
 
 function vrFormuAc() {
-  var bugun = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), bugun = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd');
+  var dy = +((ss.getName().match(/20\d\d/) || [])[0] || bugun.slice(0, 4)), by = +bugun.slice(0, 4);
+  var yillar = [dy - 1, dy, by].filter(function (y, i, a) { return a.indexOf(y) === i; }).sort();
+  var veri = JSON.stringify({ bugun: bugun, y: yillar, vy: yillar.indexOf(by) >= 0 ? by : dy });
   var html = VM_STIL_ +
-    '<div class="izgara"><div><label>Rapor türü</label><select id="tur"><option>Günlük</option><option>Haftalık</option><option selected>Aylık</option><option>Yıllık</option></select></div>' +
-    '<div><label>Tarih</label><input type="date" id="tarih" value="' + bugun + '"></div></div>' +
-    '<div class="not">Aylık raporda seçilen tarihin ayı, haftalıkta o hafta (pazartesi–pazar), yıllıkta yıl başından seçilen tarihe kadar raporlanır. ' +
+    '<div class="izgara"><div><label>Rapor türü</label><select id="tur" onchange="kur()"><option>Günlük</option><option>Haftalık</option><option selected>Aylık</option><option>Yıllık</option></select></div>' +
+    '<div id="yilK"><label>Yıl</label><select id="yil" onchange="kur()"></select></div></div>' +
+    '<div id="secK"><label id="secE">Ay</label><select id="sec"></select></div>' +
+    '<div id="tarK" style="display:none"><label>Gün</label><input type="date" id="tarih"></div>' +
+    '<div class="not">Haftalar pazartesi başlar. Yıllık rapor içinde bulunulan yıl için bugüne kadar, geçmiş yıl için yılın tamamını kapsar. ' +
     'Rapor RAPOR sekmesine yazılır; her hazırlamada yenilenir. Kişi adları rapora alınmaz.</div>' +
     '<button id="btn" onclick="hazirla()">Hazırla</button><div id="sonuc"></div>' +
-    '<script>function hazirla(){var b=document.getElementById("btn"),r=document.getElementById("sonuc");b.disabled=true;r.style.color="#333";r.textContent="Rapor hazırlanıyor…";' +
+    '<script>var V=' + veri + ',AY=["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];' +
+    'function $(i){return document.getElementById(i);}function el(t,x,v){var e=document.createElement(t);e.textContent=x;if(v!=null)e.value=v;return e;}' +
+    'function iso(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}' +
+    'function gg(d){return ("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2);}' +
+    'V.y.forEach(function(y){$("yil").appendChild(el("option",y,y));});$("yil").value=V.vy;$("tarih").value=V.bugun;' +
+    'var B=V.bugun.split("-"),BG=new Date(+B[0],+B[1]-1,+B[2]);' +
+    'function kur(){var t=$("tur").value,y=+$("yil").value,s=$("sec");s.innerHTML="";' +
+    '$("tarK").style.display=t=="Günlük"?"":"none";$("yilK").style.display=t=="Günlük"?"none":"";$("secK").style.display=(t=="Aylık"||t=="Haftalık")?"":"none";' +
+    'if(t=="Aylık"){$("secE").textContent="Ay";AY.forEach(function(a,i){s.appendChild(el("option",a,iso(new Date(y,i,1))));});s.value=iso(new Date(y,y==BG.getFullYear()?BG.getMonth():0,1));}' +
+    'if(t=="Haftalık"){$("secE").textContent="Hafta";var p=new Date(y,0,1);p.setDate(p.getDate()-((p.getDay()+6)%7));var n=1,sec="";' +
+    'while(p.getFullYear()<=y){var son=new Date(p.getFullYear(),p.getMonth(),p.getDate()+6);' +
+    's.appendChild(el("option",n+". hafta · "+gg(p)+" – "+gg(son)+"."+son.getFullYear(),iso(p)));if(BG>=p&&BG<=son)sec=iso(p);n++;p=new Date(p.getFullYear(),p.getMonth(),p.getDate()+7);}' +
+    'if(sec)s.value=sec;}}' +
+    'function hazirla(){var t=$("tur").value,y=+$("yil").value,d;' +
+    'if(t=="Günlük")d=$("tarih").value;else if(t=="Yıllık")d=y==BG.getFullYear()?V.bugun:y+"-12-31";else d=$("sec").value;' +
+    'var b=$("btn"),r=$("sonuc");if(!d){r.style.color="#b00020";r.textContent="Tarih seçilmedi.";return;}b.disabled=true;r.style.color="#333";r.textContent="Rapor hazırlanıyor…";' +
     'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;setTimeout(function(){google.script.host.close();},1200);})' +
-    '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;})' +
-    '.vrHazirla(document.getElementById("tur").value,document.getElementById("tarih").value);}</script>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(300), 'Rapor hazırla');
+    '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;}).vrHazirla(t,d);}kur();</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(340), 'Rapor hazırla');
 }
 
 /** Dönem başı ve sonu (ÖZET sekmesiyle aynı kural). */
