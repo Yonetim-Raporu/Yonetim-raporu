@@ -276,11 +276,12 @@ function vmStokDenetle_(ss, alan, deger) {
 function vetSonucAc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sayfa = VM_TEDAVI_.filter(function (n) { return ss.getSheetByName(n); });
   if (!sayfa.length) { SpreadsheetApp.getUi().alert('Bu dosyada TEDAVİ sayfası yok.'); return; }
-  var secenek = (vmListeler_(ss)['Tedavi sonucu'] || []).filter(function (x) { return x !== 'Tedavi sürüyor'; });
+  var secenek = (vmListeler_(ss)['Tedavi sonucu'] || []).slice().sort(function (a, b) { return (a === 'Tedavi sürüyor') - (b === 'Tedavi sürüyor'); });
   var veri = JSON.stringify({ s: sayfa, o: secenek, bugun: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') }).replace(/</g, '\\u003c');
   var html = VM_STIL_ + '<style>#liste{max-height:330px;overflow-y:auto}td input{width:auto}tr.sec{background:#e6f2ea}</style>' +
     '<div class="izgara"><div><label>Sayfa</label><select id="sayfa" onchange="yukle()"></select></div>' +
     '<div><label>Küpe / tasma no ile süz</label><input id="kupe" oninput="ciz()" placeholder="Boş bırakılırsa tümü"></div></div>' +
+    '<label style="font-weight:normal"><input type="checkbox" id="hepsi" style="width:auto" onchange="yukle()"> Sonucu girilmiş kayıtları da göster (düzeltme için)</label>' +
     '<div id="liste"></div>' +
     '<div class="izgara"><div><label>Seçilenlerin sonucu</label><select id="sonuc"></select></div>' +
     '<div><label>Bitiş tarihi</label><input type="date" id="bitis"></div></div>' +
@@ -289,21 +290,23 @@ function vetSonucAc() {
     'var sel=document.getElementById("sayfa");V.s.forEach(function(n){sel.appendChild(el("option",n));});' +
     'V.o.forEach(function(o){document.getElementById("sonuc").appendChild(el("option",o));});document.getElementById("bitis").value=V.bugun;' +
     'function yaz(m,h){var r=document.getElementById("sonucYaz");r.style.color=h?"#b00020":"#1f6b3a";r.textContent=m;}' +
-    'function yukle(){yaz("Tedavideki hayvanlar yükleniyor…");document.getElementById("liste").innerHTML="";' +
-    'google.script.run.withSuccessHandler(function(x){L=x;ciz();yaz(L.length?L.length+" hayvan tedavide.":"Bu sayfada sonucu girilmemiş tedavi yok.",!L.length);})' +
-    '.withFailureHandler(function(e){yaz(e.message,1);}).vetTedaviAra(sel.value,"");}' +
+    'function yukle(m){yaz("Tedavideki hayvanlar yükleniyor…");document.getElementById("liste").innerHTML="";' +
+    'var h=document.getElementById("hepsi").checked;' +
+    'google.script.run.withSuccessHandler(function(x){L=x;ciz();var a=L.filter(function(k){return !k.sonuc||k.sonuc=="Tedavi sürüyor";}).length;' +
+    'yaz((m?m+" ":"")+(h?L.length+" kayıt listelendi ("+a+" hayvan tedavide).":a?a+" hayvan tedavide.":"Tedavisi süren hayvan yok. Önceki sonuçları düzeltmek için yukarıdaki kutuyu işaretleyin."),!L.length&&!m);})' +
+    '.withFailureHandler(function(e){yaz(e.message,1);}).vetTedaviAra(sel.value,"",h);}' +
     'function nrm(t){return String(t).replace(/\\s+/g,"").toLocaleUpperCase("tr");}' +
     'function ciz(){var q=nrm(document.getElementById("kupe").value),d=document.getElementById("liste");d.innerHTML="";' +
     'var G=L.filter(function(k){return !q||nrm(k.kupe).indexOf(q)>=0||nrm(k.tasma).indexOf(q)>=0;});if(!G.length)return;' +
     'var t=el("table"),h=t.insertRow(),th=el("th"),hep=el("input");hep.type="checkbox";hep.title="Tümünü seç";th.appendChild(hep);h.appendChild(th);' +
-    '["Tarih","Gün","Tasma","Küpe no","Konum","Teşhis"].forEach(function(x){h.appendChild(el("th",x));});' +
+    '["Tarih","Gün","Tasma","Küpe no","Konum","Teşhis","Şimdiki sonuç"].forEach(function(x){h.appendChild(el("th",x));});' +
     'G.forEach(function(k){var r=t.insertRow(),c=el("input");c.type="checkbox";c.checked=!!k.s;c.onchange=function(){k.s=c.checked;r.className=c.checked?"sec":"";};' +
-    'r.className=k.s?"sec":"";r.insertCell().appendChild(c);[k.tarih,k.gun,k.tasma,k.kupe,k.konum,k.teshis].forEach(function(x){r.insertCell().textContent=x;});' +
+    'r.className=k.s?"sec":"";r.insertCell().appendChild(c);[k.tarih,k.gun,k.tasma,k.kupe,k.konum,k.teshis,k.sonuc||"—"].forEach(function(x){r.insertCell().textContent=x;});' +
     'r.cells[1].onclick=r.cells[3].onclick=r.cells[4].onclick=function(){c.click();};});' +
     'hep.onchange=function(){G.forEach(function(k){k.s=hep.checked;});ciz();};d.appendChild(t);}' +
     'function kaydet(){var S=L.filter(function(k){return k.s;});if(!S.length){yaz("Listeden en az bir hayvan seçin.",1);return;}' +
     'var b=document.getElementById("btn");b.disabled=true;yaz("Kaydediliyor…");' +
-    'google.script.run.withSuccessHandler(function(m){b.disabled=false;yaz(m);L=L.filter(function(k){return !k.s;});ciz();})' +
+    'google.script.run.withSuccessHandler(function(m){b.disabled=false;yukle(m);})' +
     '.withFailureHandler(function(e){b.disabled=false;yaz(e.message,1);})' +
     '.vetSonucToplu(sel.value,S.map(function(k){return{r:k.r,kupe:k.kupe};}),document.getElementById("sonuc").value,document.getElementById("bitis").value);}' +
     'yukle();</script>';
@@ -319,8 +322,8 @@ function vmSutun_(sh) {
 
 function vmNo_(x) { return String(x).replace(/\s+/g, '').toLocaleUpperCase('tr-TR'); }
 
-/** Sonucu girilmemiş (boş ya da "Tedavi sürüyor") tedaviler; küpe yazılırsa yalnızca o küpe. */
-function vetTedaviAra(sayfa, kupe) {
+/** Sonucu girilmemiş (boş ya da "Tedavi sürüyor") tedaviler; hepsi=true ise sonuçlananlar da (düzeltme). Küpe yazılırsa yalnızca o küpe. */
+function vetTedaviAra(sayfa, kupe, hepsi) {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sayfa);
   if (VM_TEDAVI_.indexOf(sayfa) < 0 || !sh) throw new Error('Sayfa bulunamadı: ' + sayfa);
   var k = vmSutun_(sh), son = vmBosSatir_(sh) - 1;
@@ -329,11 +332,11 @@ function vetTedaviAra(sayfa, kupe) {
   var v = sh.getRange(2, 1, son - 1, k.n).getValues(), aranan = vmNo_(kupe || ''), tz = Session.getScriptTimeZone(), bugun = new Date(), L = [];
   v.forEach(function (r, i) {
     var s = String(r[k.sonuc]).trim();
-    if (!String(r[k.kupe]).trim() || (aranan && vmNo_(r[k.kupe]) !== aranan) || (s && s !== 'Tedavi sürüyor')) return;
+    if (!String(r[k.kupe]).trim() || (aranan && vmNo_(r[k.kupe]) !== aranan) || (!hepsi && s && s !== 'Tedavi sürüyor')) return;
     var t = r[0] instanceof Date ? r[0] : null;
     L.push({ r: i + 2, kupe: String(r[k.kupe]), tasma: k.tasma >= 0 ? String(r[k.tasma]) : '', konum: k.konum >= 0 ? String(r[k.konum]) : '',
       tarih: t ? Utilities.formatDate(t, tz, 'dd.MM.yyyy') : String(r[0]), gun: t ? Math.floor((bugun - t) / 864e5) : '',
-      teshis: k.teshis >= 0 ? String(r[k.teshis]) : '' });
+      teshis: k.teshis >= 0 ? String(r[k.teshis]) : '', sonuc: s });
   });
   return L;
 }
@@ -350,7 +353,8 @@ function vetSonucToplu(sayfa, liste, sonuc, bitis) {
     liste.forEach(function (x) {
       if (vmNo_(sh.getRange(x.r, k.kupe + 1).getValue()) !== vmNo_(x.kupe)) { atla.push(x.kupe); return; }
       sh.getRange(x.r, k.sonuc + 1).setValue(sonuc);
-      if (bitis && k.bitis >= 0) sh.getRange(x.r, k.bitis + 1).setValue(vmTarih_(bitis));
+      // "Tedavi sürüyor" seçilirse (düzeltme) bitiş tarihi silinir.
+      if (k.bitis >= 0) { if (sonuc === 'Tedavi sürüyor') sh.getRange(x.r, k.bitis + 1).clearContent(); else if (bitis) sh.getRange(x.r, k.bitis + 1).setValue(vmTarih_(bitis)); }
       yaz++;
     });
     return yaz + ' hayvanın sonucu "' + sonuc + '" olarak kaydedildi.' + (atla.length ? ' Sayfa değiştiği için atlananlar: ' + atla.join(', ') + '.' : '');
