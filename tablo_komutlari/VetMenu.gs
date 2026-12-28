@@ -339,12 +339,12 @@ function vetSonucKaydet(sayfa, satir, kupe, sonuc, bitis) {
 
 
 /* ---------- Tarımsal faaliyet ekle (tarım icmali: çiftlik sayfalarına gün gün) ---------- */
-/** Çiftlik faaliyet sayfaları: başlık satırında TARİH ve UYGULAMA bulunan sayfalar. */
+/** Çiftlik faaliyet sayfaları: başlık satırında TARİH, ÜRÜN ve UYGULAMA bulunan sayfalar (veterinerdeki SENKRONİZASYON sayılmaz). */
 function tfSayfalar_(ss) {
   return ss.getSheets().filter(function (sh) {
     if (VM_HARIC_.indexOf(sh.getName()) >= 0 || sh.getLastColumn() < 3) return false;
     var b = sh.getRange(vmBaslikSatiri_(sh), 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
-    return b.indexOf('TARİH') >= 0 && b.some(function (x) { return x === 'UYGULAMA'; });
+    return b.indexOf('TARİH') >= 0 && b.indexOf('ÜRÜN') >= 0 && b.some(function (x) { return x === 'UYGULAMA'; });
   });
 }
 
