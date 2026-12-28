@@ -76,8 +76,7 @@ function rmYeniAy(ay, yil, buDosyadan) {
     if (!kaynak) throw new Error(b.cf + ' ' + b.tur + ' ŞABLONU ' + yil + ' bu klasörde bulunamadı.');
   }
   var yeni = kaynak.makeCopy(ad, kl), ys = SpreadsheetApp.openById(yeni.getId());
-  var gs = ys.getSheetByName(RM_GECMIS_);
-  if (gs) ys.deleteSheet(gs);
+  [RM_GECMIS_, RM_FGECMIS_].forEach(function (n) { var gs = ys.getSheetByName(n); if (gs) ys.deleteSheet(gs); });
   var rt = ys.getSheetByName('RASYON TÜKETİM');
   if (rt) rt.getRange('B1').setValue(new Date(yil, ay, 1));
   return 'Oluşturuldu: <a href="' + ys.getUrl() + '" target="_blank">' + ad + '</a>';
@@ -130,7 +129,7 @@ function rmTarihYaz_(d) { return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d
 
 /** Bir grup sayfasının yapısı: başlık, toplam ve ahır satırları; güncel rasyon. */
 function rmGrupOku_(sh) {
-  if (RM_YARDIMCI_.indexOf(sh.getName()) >= 0 || sh.getName() === RM_GECMIS_ || sh.getLastRow() < 5) return null;
+  if (RM_YARDIMCI_.indexOf(sh.getName()) >= 0 || sh.getName() === RM_GECMIS_ || sh.getName() === RM_FGECMIS_ || sh.getLastRow() < 5) return null;
   var v = sh.getRange(1, 1, sh.getLastRow(), Math.max(sh.getLastColumn(), 13)).getValues(), i, h = -1, t = -1, hs = -1;
   for (i = 0; i < Math.min(v.length, 6); i++) if (rmMetin_(v[i][0]) === 'Hammaddeler') { h = i; break; }
   if (h < 0) return null;
@@ -156,13 +155,47 @@ function rmGecmisOku_(ss) {
   return G;
 }
 
+var RM_FGECMIS_ = 'FİYAT GEÇMİŞİ';
+/** Fiyat geçmişi: {hammadde: [{bas, f}] (tarih sırasıyla)}. */
+function rmFiyatGecmisOku_(ss) {
+  var sh = ss.getSheetByName(RM_FGECMIS_), F = {};
+  if (!sh || sh.getLastRow() < 2) return F;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    if (!(r[1] instanceof Date) || !rmMetin_(r[0])) return;
+    (F[rmMetin_(r[0])] = F[rmMetin_(r[0])] || []).push({ bas: r[1], f: rmSayi_(r[2]) });
+  });
+  Object.keys(F).forEach(function (a) { F[a].sort(function (x, y) { return x.bas - y.bas; }); });
+  return F;
+}
+function rmTarihEk_(ss, fn) {
+  var b = rmBilgi_(ss.getName()), ek = { fn: fn };
+  if (b && b.ay >= 0) {
+    var bugun = new Date(), ilk = new Date(b.yil, b.ay, 1), son = new Date(b.yil, b.ay + 1, 0);
+    var v0 = bugun < ilk ? ilk : bugun > son ? son : bugun, f = function (d) { return Utilities.formatDate(d, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'); };
+    ek.tarih = { min: f(ilk), max: f(son), v: f(v0) };
+  }
+  return ek;
+}
+function rmTarihOku_(b, tarih) {
+  var p = String(tarih).split('-'), D = new Date(+p[0], +p[1] - 1, +p[2]);
+  if (D.getFullYear() !== b.yil || D.getMonth() !== b.ay) throw new Error('Geçerlilik tarihi ' + RM_AY_[b.ay] + ' ' + b.yil + ' içinde olmalı.');
+  return D;
+}
+
 /** Ayın rasyon hesabı: dönemlere bölünmüş aylık kg ve ₺; yil/ay yoksa (şablon) tek dönem, gun = 1. */
 function rmRasyonHesap_(ss, yil, ay) {
   var fiyat = {}, eksik = {}, gruplar = [], hl = ss.getSheetByName('HAMMADDE LİSTESİ');
   if (hl && hl.getLastRow() > 1) hl.getRange(2, 1, hl.getLastRow() - 1, 6).getValues().forEach(function (r) {
     var a = rmMetin_(r[0]); if (a) fiyat[a] = { f: rmSayi_(r[3]), km: r[4] === '' ? null : 1, hp: r[5] === '' ? null : 1 };
   });
-  var gun = ay >= 0 ? new Date(yil, ay + 1, 0).getDate() : 1, gec = rmGecmisOku_(ss);
+  var gun = ay >= 0 ? new Date(yil, ay + 1, 0).getDate() : 1, gec = rmGecmisOku_(ss), FG = rmFiyatGecmisOku_(ss);
+  function fiyatGun(a, d) { // d: Date; ay içinde o gün geçerli birim fiyat
+    var h = FG[a], f = fiyat[a] ? fiyat[a].f : 0;
+    if (!h || !d) return f;
+    var n = rmGunNo_(d), son = null;
+    h.forEach(function (x) { if (rmGunNo_(x.bas) <= n) son = x; });
+    return son ? son.f : h[0].f;
+  }
   ss.getSheets().forEach(function (sh) {
     var g = rmGrupOku_(sh); if (!g) return;
     var H = gec[g.sayfa], don = [];
@@ -180,7 +213,8 @@ function rmRasyonHesap_(ss, yil, ay) {
     don.forEach(function (d) {
       g.yemGun += d.yem * d.gun;
       Object.keys(d.kalem).forEach(function (a) {
-        var kg = d.kalem[a] * d.yem * d.gun, tl = kg * (fiyat[a] ? fiyat[a].f : 0), x = g.kAy[a] = g.kAy[a] || { kg: 0, tl: 0 };
+        var kg = d.kalem[a] * d.yem * d.gun, tl = 0, x = g.kAy[a] = g.kAy[a] || { kg: 0, tl: 0 };
+        for (var j = 0; j < d.gun; j++) tl += d.kalem[a] * d.yem * fiyatGun(a, d.bas ? new Date(d.bas.getFullYear(), d.bas.getMonth(), d.bas.getDate() + j) : null);
         x.kg += kg; x.tl += tl; g.ayKg += kg; g.ayTl += tl;
         var fz = fiyat[a];
         if (!fz || !fz.f) eksik[a] = (eksik[a] || []).concat('fiyat');
@@ -190,7 +224,7 @@ function rmRasyonHesap_(ss, yil, ay) {
     });
     delete g.v; gruplar.push(g);
   });
-  return { g: gruplar, eksik: eksik, gun: gun };
+  return { g: gruplar, eksik: eksik, gun: gun, fg: FG };
 }
 
 function rmRasyonAylik_(R, d) {
@@ -230,6 +264,12 @@ function rmRasyonAylik_(R, d) {
         R.satir([rmTarihYaz_(x.bas) + ' – ' + rmTarihYaz_(son), x.gun, rmYuv_(x.yem, 1), x.ogun, i ? (fark.join('; ') || 'Hammadde değişikliği yok') : 'Ay başı rasyonu']);
       });
     });
+  }
+  var fd = Object.keys(d.fg || {}).filter(function (a) { return d.fg[a].length > 1; });
+  if (fd.length) {
+    R.bolum('FİYAT DEĞİŞİKLİKLERİ');
+    R.tablo(['Hammadde', 'Geçerlilik başlangıcı', 'Önceki fiyat (₺/kg)', 'Yeni fiyat (₺/kg)']);
+    fd.forEach(function (a) { d.fg[a].forEach(function (x, i) { if (i) R.satir([a, rmTarihYaz_(x.bas), d.fg[a][i - 1].f, x.f]); }); });
   }
   var e = Object.keys(d.eksik);
   if (e.length) { R.bolum('KONTROL – EKSİK BİLGİ'); R.tablo(['Hammadde', 'Eksik']); e.forEach(function (k) { R.satir([k, d.eksik[k].filter(function (x, i, a) { return a.indexOf(x) === i; }).join(', ') + ' (HAMMADDE LİSTESİ)']); }); }
@@ -394,20 +434,15 @@ function rmFormRasyonAc() {
               { b: 'Ahır / bölme', k: ['Ahır / bölme adı', 'Hayvan sayısı', 'Yemleme oranı (%)'], s: ahir, not: 'Yemleme oranı boş bırakılırsa %100 sayılır. Yeni bölme için boş satıra ad ve hayvan sayısı yazılır.' }] });
   });
   if (!L.length) throw new Error('Bu dosyada grup sayfası bulunamadı.');
-  var b = rmBilgi_(ss.getName()), ek = { fn: 'rmRasyonKaydet' };
-  if (b && b.ay >= 0) {
-    var bugun = new Date(), ilk = new Date(b.yil, b.ay, 1), son = new Date(b.yil, b.ay + 1, 0);
-    var v0 = bugun < ilk ? ilk : bugun > son ? son : bugun, f = function (d) { return Utilities.formatDate(d, ss.getSpreadsheetTimeZone(), 'yyyy-MM-dd'); };
-    ek.tarih = { min: f(ilk), max: f(son), v: f(v0) };
-  }
+  var ek = rmTarihEk_(ss, 'rmRasyonKaydet');
   rmFormGoster_('Rasyon gir', L, 'Miktarlar hammadde başına, bir hayvan için günlük kg olarak girilir. Fiyat, KM ve HP HAMMADDE LİSTESİ\'nden kendiliğinden gelir.' +
     (ek.tarih ? ' Ay içinde rasyon değiştiğinde geçerlilik tarihini seçin; önceki rasyon o tarihe kadar geçerli olarak saklanır.' : ''), ek);
 }
 
 function rmFormHammaddeAc() {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('HAMMADDE LİSTESİ');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('HAMMADDE LİSTESİ');
   if (!sh) throw new Error('HAMMADDE LİSTESİ sayfası bulunamadı.');
-  var v = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 6).getValues(), s = [], bos = 0;
+  var v = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 6).getValues(), s = [], bos = 0, ek = rmTarihEk_(ss, 'rmHammaddeKaydet');
   v.forEach(function (r, i) {
     var ad = rmMetin_(r[0]);
     if (!ad && bos++ >= 2) return;
@@ -416,10 +451,18 @@ function rmFormHammaddeAc() {
   });
   rmFormGoster_('Hammadde bilgisi gir', [{ sayfa: 'HAMMADDE LİSTESİ', ad: 'Hammadde listesi', ust: [],
     bolum: [{ b: 'Hammaddeler', k: ['SAP malzeme kodu', 'Birim fiyat (₺/kg)', 'KM (%)', 'HP (%)'], s: s, not: 'Turuncu satırlarda fiyat, KM ya da HP eksik. Boş satırlara yeni hammadde adı yazılabilir; yazılan ad grup sayfalarında kendiliğinden görünür.' }] }],
-    'Hammadde adları grup sayfalarındaki satırları belirler; mevcut adlar buradan değiştirilmez.');
+    'Hammadde adları grup sayfalarındaki satırları belirler; mevcut adlar buradan değiştirilmez.' +
+    (ek.tarih ? ' Ay içinde fiyat değiştiğinde geçerlilik tarihini seçin; önceki fiyat o tarihe kadar geçerli olarak saklanır.' : ''), ek);
 }
 
 function rmFormTuketimAc() {
+  var L = rmTuketimVeri_();
+  if (!L.length) throw new Error('RASYON TÜKETİM sayfasında grup bulunamadı.');
+  var b = rmBilgi_(SpreadsheetApp.getActiveSpreadsheet().getName());
+  rmFormGoster_('Tüketim gir', L, 'Aylık toplamlar gün sayısı ve hayvan sayısıyla kendiliğinden hesaplanır.' +
+    (b && b.ay >= 0 ? ' "Rasyon dosyasından doldur" düğmesi, Rasyona göre sütununu aynı ayın rasyon dosyasından EŞLEŞTİRME sayfasına göre doldurur.' : ''), { doldur: b && b.ay >= 0 });
+}
+function rmTuketimVeri_() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('RASYON TÜKETİM');
   if (!sh) throw new Error('RASYON TÜKETİM sayfası bulunamadı.');
   var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), G = {}, sira = [];
@@ -447,8 +490,78 @@ function rmFormTuketimAc() {
       bolum: [{ b: 'Baş başı günlük tüketim (kg)', k: ['Rasyona göre', 'Sistem'],
         s: g.ms.map(function (m) { return { e: m, a: [g.m[m].r || null, g.m[m].s || null].map(function (x) { return x || { yok: true }; }) }; }) }] };
   });
-  if (!L.length) throw new Error('RASYON TÜKETİM sayfasında grup bulunamadı.');
-  rmFormGoster_('Tüketim gir', L, 'Aylık toplamlar gün sayısı ve hayvan sayısıyla kendiliğinden hesaplanır.');
+  return L;
+}
+
+/** EŞLEŞTİRME sayfası: {grup: {rasyon sayfa adı → yem grup adı}, ham: {rasyon hammadde → yem malzeme}} (büyük harf, boşluk sadeleştirilmiş). */
+function rmAnahtar_(x) { return rmMetin_(x).toLocaleUpperCase('tr-TR').replace(/\s+/g, ' '); }
+function rmEslestirme_(ss) {
+  var sh = ss.getSheetByName('EŞLEŞTİRME'), E = { grup: {}, ham: {} };
+  if (!sh || sh.getLastRow() < 2) throw new Error('EŞLEŞTİRME sayfası bulunamadı ya da boş.');
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    var t = rmAnahtar_(r[0]), a = rmAnahtar_(r[1]), y = rmAnahtar_(r[2]);
+    if (!a || !y) return;
+    if (t === 'GRUP') E.grup[a] = y; else if (t === 'HAMMADDE') E.ham[a] = y;
+  });
+  return E;
+}
+
+/** Rasyona göre baş başı kg'ı aynı ayın rasyon dosyasından yazar; ay içi değişiklik varsa gün ağırlıklı ortalama alınır. */
+function rmRasyondanDoldur() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName());
+  if (!b || b.ay < 0) throw new Error('Şablonda kullanılamaz; aylık dosyada çalıştırın.');
+  var ad = b.cf + ' ' + RM_AY_[b.ay] + ' AYI RASYON ' + b.yil, it = rmKlasor_().getFiles(), f = null;
+  while (it.hasNext()) { var x = it.next(), k = rmBilgi_(x.getName()); if (k && k.tur === 'RASYON' && !k.sablon && k.cf === b.cf && k.ay === b.ay && k.yil === b.yil && !x.isTrashed()) { f = x; break; } }
+  if (!f) throw new Error('"' + ad + '" bu klasörde bulunamadı.');
+  var E = rmEslestirme_(ss), rs = SpreadsheetApp.openById(f.getId()), d = rmRasyonHesap_(rs, b.yil, b.ay), Y = {};
+  d.g.forEach(function (g) {
+    var yg = E.grup[rmAnahtar_(g.sayfa)] || E.grup[rmAnahtar_(g.ad)]; if (!yg) return;
+    var o = Y[yg] = {};
+    g.don.forEach(function (p) { Object.keys(p.kalem).forEach(function (h) { var m = E.ham[rmAnahtar_(h)]; if (m) o[m] = (o[m] || 0) + p.kalem[h] * p.gun / d.gun; }); });
+  });
+  var hedef = {}; Object.keys(E.ham).forEach(function (h) { hedef[E.ham[h]] = 1; });
+  var sh = ss.getSheetByName('RASYON TÜKETİM'), v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues(), n = 0, gr = 0, r0 = -1, i;
+  for (i = 0; i < v.length; i++) if (rmMetin_(v[i][0]).indexOf('Çiftlik Tüketim') === 0) { r0 = i; break; }
+  if (r0 < 0) throw new Error('RASYON TÜKETİM sayfasında "Çiftlik Tüketim" tablosu bulunamadı.');
+  v[r0 + 1].forEach(function (x, c) {
+    if (rmMetin_(x) !== 'GRUP') return;
+    var o = Y[rmAnahtar_(v[r0 + 2][c])]; if (!o) return; gr++;
+    for (var j = r0 + 3; j < v.length; j++) {
+      var m = rmAnahtar_(v[j][c]); if (m === 'TOPLAM') break; if (!m || !hedef[m]) continue;
+      var deger = o[m] ? rmYuv_(o[m], 3) : '', rg = sh.getRange(j + 1, c + 2);
+      if (rg.getFormula() || String(v[j][c + 1]) === String(deger)) continue;
+      rg.setValue(deger); n++;
+    }
+  });
+  return { mesaj: gr + ' grup için ' + n + ' hücre rasyon dosyasından güncellendi.', L: rmTuketimVeri_() };
+}
+
+/** Hammadde bilgisi kaydı: birim fiyat ay içinde değiştiyse fiyatlar FİYAT GEÇMİŞİ sayfasına tarihleriyle yazılır. */
+function rmHammaddeKaydet(sayfa, hucreler, tarih) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName()), sh = ss.getSheetByName('HAMMADDE LİSTESİ');
+  if (!b || b.ay < 0 || !tarih) return rmKaydet(sayfa, hucreler);
+  var D = rmTarihOku_(b, tarih), ilk = new Date(b.yil, b.ay, 1), FG = rmFiyatGecmisOku_(ss), z = new Date(), deg = [];
+  hucreler.forEach(function (h) {
+    if (h[1] !== 4) return;
+    var r = sh.getRange(h[0], 1, 1, 4).getValues()[0], ad = rmMetin_(r[0]);
+    hucreler.forEach(function (k) { if (k[0] === h[0] && k[1] === 1) ad = rmMetin_(k[2]); });
+    if (ad && (FG[ad] || rmGunNo_(D) > rmGunNo_(ilk))) deg.push({ ad: ad, eski: r[3], yeni: h[2] });
+  });
+  var m = rmKaydet(sayfa, hucreler);
+  if (!deg.length) return m;
+  var gh = ss.getSheetByName(RM_FGECMIS_);
+  if (!gh) {
+    gh = ss.insertSheet(RM_FGECMIS_);
+    gh.getRange(1, 1, 1, 4).setValues([['HAMMADDE', 'GEÇERLİLİK BAŞLANGICI', 'BİRİM FİYAT (₺/KG)', 'KAYIT ZAMANI']]).setFontWeight('bold');
+    gh.hideSheet();
+  }
+  deg.forEach(function (x) {
+    if (!FG[x.ad] && x.eski !== '' && x.eski !== null) gh.appendRow([x.ad, ilk, x.eski, z]);
+    var son = gh.getLastRow(), v = son > 1 ? gh.getRange(2, 1, son - 1, 2).getValues() : [];
+    for (var i = v.length - 1; i >= 0; i--) if (rmMetin_(v[i][0]) === x.ad && v[i][1] instanceof Date && rmGunNo_(v[i][1]) === rmGunNo_(D)) gh.deleteRow(i + 2);
+    gh.appendRow([x.ad, D, x.yeni, z]);
+  });
+  return m + ' Fiyatlar ' + rmTarihYaz_(D) + ' tarihinden itibaren geçerli olarak kaydedildi.';
 }
 
 function rmFormSayimAc() {
@@ -482,8 +595,7 @@ function rmRasyonKaydet(sayfa, hucreler, tarih) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName()), sh = ss.getSheetByName(sayfa);
   if (!sh) throw new Error(sayfa + ' sayfası bulunamadı.');
   if (!b || b.ay < 0 || !tarih) return rmKaydet(sayfa, hucreler);
-  var p = String(tarih).split('-'), D = new Date(+p[0], +p[1] - 1, +p[2]), ilk = new Date(b.yil, b.ay, 1);
-  if (D.getFullYear() !== b.yil || D.getMonth() !== b.ay) throw new Error('Geçerlilik tarihi ' + RM_AY_[b.ay] + ' ' + b.yil + ' içinde olmalı.');
+  var D = rmTarihOku_(b, tarih), ilk = new Date(b.yil, b.ay, 1);
   var gec = rmGecmisOku_(ss)[sayfa], kayit = !!gec || rmGunNo_(D) > rmGunNo_(ilk);
   var gh = ss.getSheetByName(RM_GECMIS_);
   function anlik(bas) {
@@ -523,11 +635,13 @@ function rmFormGoster_(baslik, L, aciklama, ek) {
     'function inp(a){if(!a||a.yok)return"<span class=yok></span>";return"<input class=\'"+(a.t==="m"?"m":"")+"\' data-r="+a.r+" data-c="+a.c+" data-t="+a.t+" data-o=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" value=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" oninput=\\"this.classList.toggle(\'d\',this.value!==this.dataset.o)\\">";}' +
     'function ciz(){var p=L[ak],h="";if(E.tarih)h+="<div><label>Geçerlilik tarihi</label><input type=date id=tarih min="+E.tarih.min+" max="+E.tarih.max+" value="+TR+" onchange=\\"TR=this.value\\"></div>";if(L.length>1){h+="<div><label>Grup</label><select onchange=\\"degis(this.value)\\">"+L.map(function(x,i){return"<option value="+i+(i===ak?" selected":"")+">"+x.ad+"</option>";}).join("")+"</select></div>";}' +
     'p.ust.forEach(function(u){h+="<div><label>"+u.e+"</label>"+u.a.map(inp).join("")+"</div>";});if(p.ara)h+="<div><label>Ara</label><input id=q oninput=\\"ara()\\" placeholder=\\"malzeme adı ya da kodu\\"></div><div><label><input type=checkbox id=kg checked onchange=\\"ara()\\" style=\\"height:auto\\"> Yalnızca yem malzemeleri (KG)</label></div>";' +
-    'if(p.bilgi)h+="<div class=n>"+p.bilgi+"</div>";document.getElementById("ust").innerHTML=h;var g="";' +
+    'if(p.bilgi)h+="<div class=n>"+p.bilgi+"</div>";if(E.doldur)h+="<div><button type=button id=dbtn onclick=\\"doldur()\\" style=\\"padding:4px 10px;font-size:12px;background:#fff;color:#3d7a55;border:1px solid #3d7a55\\">Rasyon dosyasından doldur</button></div>";document.getElementById("ust").innerHTML=h;var g="";' +
     'p.bolum.forEach(function(b){g+="<h3>"+b.b+"</h3>"+(b.not?"<div class=n>"+b.not+"</div>":"");var ilk=(b.s.filter(function(x){return!x.yeni;})[0]||{a:[]}).a;var bas="<div class=bas><span class=e>"+(b.s.some(function(x){return x.e||x.yeni;})?"&nbsp;":"")+"</span>"+b.k.map(function(k,i){return"<span class=\'"+(ilk[i]&&ilk[i].t===\'m\'?"m":"")+"\'>"+k+"</span>";}).join("")+"</div>";' +
     'g+="<div class=\'iz"+(b.genis?" g":"")+(b.k.length>=4?" dar":"")+"\'>"+bas+(b.genis?"":bas);b.s.forEach(function(s){g+="<div class=\'st"+(s.u?" u":"")+"\' data-k="+(s.kg?1:0)+" data-e=\\""+(s.e||"").toLocaleLowerCase("tr")+"\\"><span class=e title=\\""+(s.e||"")+"\\">"+(s.yeni?"<i>Yeni: </i>"+inp(s.a[0]):(s.e||""))+"</span>"+(s.yeni?s.a.slice(1):s.a).map(inp).join("")+"</div>";});g+="</div>";});' +
     'document.getElementById("govde").innerHTML=g;}' +
     'function ara(){var q=(document.getElementById("q")||{value:""}).value.toLocaleLowerCase("tr"),k=document.getElementById("kg");document.querySelectorAll(".st").forEach(function(d){d.style.display=d.dataset.e.indexOf(q)>=0&&(!k||!k.checked||d.dataset.k==="1")?"":"none";});}' +
+    'function doldur(){if(!confirm("Rasyona göre sütunu, aynı ayın rasyon dosyasındaki baş başı miktarlarla güncellenecek. Eşleşmeyen malzemelere dokunulmaz. Devam edilsin mi?"))return;var r=document.getElementById("sonuc");r.style.color="#222";r.textContent="Rasyon dosyası okunuyor…";' +
+    'google.script.run.withSuccessHandler(function(o){L=o.L;if(ak>=L.length)ak=0;ciz();r.textContent=o.mesaj;}).withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;}).rmRasyondanDoldur();}' +
     'function degis(i){if(document.querySelector("input.d")&&!confirm("Kaydedilmemiş değişiklikler var. Yine de grup değiştirilsin mi?"))return ciz();ak=+i;ciz();}' +
     'function kaydet(){var H=[],hata="";document.querySelectorAll("input.d").forEach(function(x){var v=x.value.trim(),t=x.dataset.t;if(t!=="m"&&v!==""){var n=Number(/,/.test(v)||/^-?\\d{1,3}(\\.\\d{3})+$/.test(v)?v.replace(/\\./g,"").replace(",","."):v);if(isNaN(n)){hata=v;return;}v=t==="y"?n/100:n;}H.push([+x.dataset.r,+x.dataset.c,v]);});' +
     'var r=document.getElementById("sonuc");if(hata){r.style.color="#b00020";r.textContent="Sayı değil: "+hata;return;}if(!H.length){r.textContent="Değişiklik yok.";return;}' +
