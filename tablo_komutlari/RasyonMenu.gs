@@ -12,7 +12,7 @@ function onOpen() {
   var b = rmBilgi_(SpreadsheetApp.getActiveSpreadsheet().getName());
   if (!b) return;
   var m = SpreadsheetApp.getUi().createMenu(b.tur === 'RASYON' ? 'Rasyon İşlemleri' : 'Yem Tüketimi İşlemleri');
-  if (b.tur === 'RASYON') m.addItem('Rasyon gir', 'rmFormRasyonAc').addItem('Hammadde bilgisi gir', 'rmFormHammaddeAc');
+  if (b.tur === 'RASYON') m.addItem('Rasyon gir', 'rmFormRasyonAc').addItem('Hammadde bilgisi gir', 'rmFormHammaddeAc').addItem('Vardiya düzeni', 'rmFormVardiyaAc');
   else m.addItem('Tüketim gir', 'rmFormTuketimAc').addItem('Sayım gir', 'rmFormSayimAc');
   m.addSeparator().addItem('Rapor hazırla', 'rmRaporAc').addItem('Yeni ay dosyasını oluştur', 'rmYeniAyAc').addToUi();
 }
@@ -123,7 +123,7 @@ function rmMetin_(x) { return String(x === null || x === undefined ? '' : x).tri
 function rmYuv_(x, h) { var k = Math.pow(10, h || 0); return Math.round(x * k) / k; }
 
 /* --- Rasyon dosyası okuma: grup sayfaları başlık adlarıyla bulunur --- */
-var RM_GECMIS_ = 'RASYON GEÇMİŞİ';
+var RM_GECMIS_ = 'RASYON GEÇMİŞİ', RM_TUKETIM_ = 'TÜKETİM VE İHTİYAÇ', RM_VARDIYA_ = ['1. VARDİYA YÜKLEME', '2. VARDİYA YÜKLEME'];
 function rmGunNo_(d) { return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); }
 function rmTarihYaz_(d) { return ('0' + d.getDate()).slice(-2) + '.' + ('0' + (d.getMonth() + 1)).slice(-2) + '.' + d.getFullYear(); }
 
@@ -412,7 +412,7 @@ function rmYazici_() {
  * Her pencere: sayfa seçimi (birden fazla grup varsa), satırlar iki sütunda, yalnızca değişen hücreler yazılır.
  * Formül içeren hücrelere ve GRUPLAR VE KÜPELER sayfasına hiçbir zaman yazılmaz.
  * Alan: {r, c, v, t} — r/c 1 tabanlı satır/sütun; t: 's' sayı, 'y' yüzde (hücrede oran), 'm' metin. */
-function rmAlan_(r, c, v, t) { return { r: r, c: c, v: v === null || v === undefined ? '' : v, t: t || 's' }; }
+function rmAlan_(r, c, v, t, sayfa) { var a = { r: r, c: c, v: v === null || v === undefined ? '' : v, t: t || 's' }; if (sayfa) a.s = sayfa; return a; }
 
 function rmFormRasyonAc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), L = [];
@@ -443,14 +443,19 @@ function rmFormHammaddeAc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('HAMMADDE LİSTESİ');
   if (!sh) throw new Error('HAMMADDE LİSTESİ sayfası bulunamadı.');
   var v = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 6).getValues(), s = [], bos = 0, ek = rmTarihEk_(ss, 'rmHammaddeKaydet');
+  // TÜKETİM VE İHTİYAÇ sayfası varsa fire oranı (Y) ve beklenen fiyat (AB) aynı pencereden girilir; satır = liste satırı + 2.
+  var tk = ss.getSheetByName(RM_TUKETIM_), tv = tk ? tk.getRange(4, 25, v.length, 4).getValues() : null;
   v.forEach(function (r, i) {
     var ad = rmMetin_(r[0]);
     if (!ad && bos++ >= 2) return;
     var eksik = ad && (r[3] === '' || r[4] === '' || r[5] === '');
-    s.push({ e: ad ? ad : '', u: eksik, a: [ad ? null : rmAlan_(i + 2, 1, '', 'm'), rmAlan_(i + 2, 2, r[1], 'm'), rmAlan_(i + 2, 4, r[3]), rmAlan_(i + 2, 5, r[4]), rmAlan_(i + 2, 6, r[5])].filter(function (x) { return x; }), yeni: !ad });
+    var a = [ad ? null : rmAlan_(i + 2, 1, '', 'm'), rmAlan_(i + 2, 2, r[1], 'm'), rmAlan_(i + 2, 4, r[3]), rmAlan_(i + 2, 5, r[4]), rmAlan_(i + 2, 6, r[5])];
+    if (tv) a.push(rmAlan_(i + 4, 25, tv[i][0], 'y', RM_TUKETIM_), rmAlan_(i + 4, 28, tv[i][3], 's', RM_TUKETIM_));
+    s.push({ e: ad ? ad : '', u: eksik, a: a.filter(function (x) { return x; }), yeni: !ad });
   });
+  if (tv) ek.genislik = 1150;
   rmFormGoster_('Hammadde bilgisi gir', [{ sayfa: 'HAMMADDE LİSTESİ', ad: 'Hammadde listesi', ust: [],
-    bolum: [{ b: 'Hammaddeler', k: ['SAP malzeme kodu', 'Birim fiyat (₺/kg)', 'KM (%)', 'HP (%)'], s: s, not: 'Turuncu satırlarda fiyat, KM ya da HP eksik. Boş satırlara yeni hammadde adı yazılabilir; yazılan ad grup sayfalarında kendiliğinden görünür.' }] }],
+    bolum: [{ b: 'Hammaddeler', k: ['SAP malzeme kodu', 'Birim fiyat (₺/kg)', 'KM (%)', 'HP (%)'].concat(tv ? ['Fire oranı (%)', 'Beklenen fiyat (₺/kg)'] : []), s: s, not: (tv ? 'Fire oranı ve beklenen fiyat TÜKETİM VE İHTİYAÇ sayfasına yazılır. ' : '') + 'Turuncu satırlarda fiyat, KM ya da HP eksik. Boş satırlara yeni hammadde adı yazılabilir; yazılan ad grup sayfalarında kendiliğinden görünür.' }] }],
     'Hammadde adları grup sayfalarındaki satırları belirler; mevcut adlar buradan değiştirilmez.' +
     (ek.tarih ? ' Ay içinde fiyat değiştiğinde geçerlilik tarihini seçin; önceki fiyat o tarihe kadar geçerli olarak saklanır.' : ''), ek);
 }
@@ -542,7 +547,7 @@ function rmHammaddeKaydet(sayfa, hucreler, tarih) {
   if (!b || b.ay < 0 || !tarih) return rmKaydet(sayfa, hucreler);
   var D = rmTarihOku_(b, tarih), ilk = new Date(b.yil, b.ay, 1), FG = rmFiyatGecmisOku_(ss), z = new Date(), deg = [];
   hucreler.forEach(function (h) {
-    if (h[1] !== 4) return;
+    if (h[1] !== 4 || h[3]) return;
     var r = sh.getRange(h[0], 1, 1, 4).getValues()[0], ad = rmMetin_(r[0]);
     hucreler.forEach(function (k) { if (k[0] === h[0] && k[1] === 1) ad = rmMetin_(k[2]); });
     if (ad && (FG[ad] || rmGunNo_(D) > rmGunNo_(ilk))) deg.push({ ad: ad, eski: r[3], yeni: h[2] });
@@ -576,14 +581,58 @@ function rmFormSayimAc() {
     'SAP stok ve ay sonu sayım miktarı girilir; fark raporda gösterilir.');
 }
 
-/** Pencereden gelen hücreleri yazar: [[r, c, değer]]. */
+/* ---------- Vardiya düzeni: vardiya yükleme sayfalarındaki blokların grup seçimi ---------- */
+var RM_VBLOK_ = ['H3', 'P3', 'H40', 'P40', 'H77', 'P77'];
+function rmVardiyaOku_(ss) {
+  var gruplar = [], V = {};
+  ss.getSheets().forEach(function (sh) { var g = rmGrupOku_(sh); if (g) gruplar.push({ sayfa: g.sayfa, ad: g.ad, ogun: g.ogun }); });
+  RM_VARDIYA_.forEach(function (n, i) {
+    var sh = ss.getSheetByName(n);
+    if (!sh) throw new Error(n + ' sayfası bulunamadı. Vardiya sayfaları şablona eklendikten sonra kullanılabilir.');
+    V[i + 1] = RM_VBLOK_.map(function (a) { return rmMetin_(sh.getRange(a).getValue()); }).filter(function (x) { return x; });
+  });
+  return { g: gruplar, v: V };
+}
+function rmFormVardiyaAc() {
+  var d = rmVardiyaOku_(SpreadsheetApp.getActiveSpreadsheet());
+  var html = '<style>body{font-family:Arial;font-size:13px;margin:6px;color:#222}table{border-collapse:collapse;width:100%}th,td{padding:5px 8px;border-bottom:1px solid #eee;text-align:left}' +
+    'th{background:#3d7a55;color:#fff;font-size:12px}td.c,th.c{text-align:center}input[type=checkbox]{width:18px;height:18px}.n{color:#555;font-size:11px;margin:4px 0 8px}' +
+    'button{margin-top:10px;padding:8px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}#sonuc{font-size:12px;margin-left:10px}.u{color:#b00020;font-size:12px}</style>' +
+    '<div class="n">Her grubun hangi vardiyanın yükleme listesinde yer alacağını işaretleyin. İki öğünlük gruplar genellikle iki vardiyada da yer alır. Bir vardiya sayfasında en fazla 6 grup bulunabilir.</div>' +
+    '<table><tr><th>Grup</th><th class="c">Öğün</th><th class="c">1. vardiya</th><th class="c">2. vardiya</th></tr><tbody id="tb"></tbody></table><div id="uyari" class="u"></div>' +
+    '<button id="btn" onclick="kaydet()">Kaydet</button><span id="sonuc"></span>' +
+    '<script>var D=' + JSON.stringify(d).replace(/</g, '\\u003c') + ';' +
+    'document.getElementById("tb").innerHTML=D.g.map(function(g,i){return"<tr><td>"+g.ad+" <span style=\'color:#777;font-size:11px\'>("+g.sayfa+")</span></td><td class=c>"+(g.ogun||"")+"</td>"+[1,2].map(function(v){return"<td class=c><input type=checkbox data-i="+i+" data-v="+v+(D.v[v].indexOf(g.sayfa)>=0?" checked":"")+" onchange=\'kontrol()\'></td>";}).join("")+"</tr>";}).join("");' +
+    'function secim(){var S={1:[],2:[]};document.querySelectorAll("input[type=checkbox]").forEach(function(x){if(x.checked)S[x.dataset.v].push(D.g[x.dataset.i].sayfa);});return S;}' +
+    'function kontrol(){var S=secim(),m=[];[1,2].forEach(function(v){if(S[v].length>6)m.push(v+". vardiyada "+S[v].length+" grup seçili; en fazla 6 olabilir.");});' +
+    'D.g.forEach(function(g){if(g.ogun===1&&S[1].indexOf(g.sayfa)>=0&&S[2].indexOf(g.sayfa)>=0)m.push(g.ad+" tek öğünlük; iki vardiyada da seçili.");});document.getElementById("uyari").innerHTML=m.join("<br>");return m;}' +
+    'function kaydet(){var S=secim(),r=document.getElementById("sonuc");if(S[1].length>6||S[2].length>6){kontrol();return;}var b=document.getElementById("btn");b.disabled=true;r.style.color="#222";r.textContent="Kaydediliyor…";' +
+    'google.script.run.withSuccessHandler(function(m){b.disabled=false;r.textContent=m;}).withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;}).rmVardiyaKaydet(S);}kontrol();</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(560).setHeight(520), 'Vardiya düzeni');
+}
+function rmVardiyaKaydet(S) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), d = rmVardiyaOku_(ss), gecerli = d.g.map(function (g) { return g.sayfa; });
+  [1, 2].forEach(function (v) {
+    var L = (S[v] || []).filter(function (x) { return gecerli.indexOf(x) >= 0; });
+    if (L.length > 6) throw new Error(v + '. vardiyada en fazla 6 grup seçilebilir.');
+    var sh = ss.getSheetByName(RM_VARDIYA_[v - 1]);
+    RM_VBLOK_.forEach(function (a, i) { sh.getRange(a).setValue(L[i] || ''); });
+  });
+  return 'Vardiya düzeni kaydedildi.';
+}
+
+/** Pencereden gelen hücreleri yazar: [[r, c, değer, (başka sayfa)]]. */
 function rmKaydet(sayfa, hucreler) {
-  if (sayfa === 'GRUPLAR VE KÜPELER') throw new Error('Bu sayfaya yazılmaz.');
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sayfa);
-  if (!sh) throw new Error(sayfa + ' sayfası bulunamadı.');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), S = {};
+  function sayfaAl(ad) {
+    if (ad === 'GRUPLAR VE KÜPELER') throw new Error('Bu sayfaya yazılmaz.');
+    if (!S[ad]) { S[ad] = ss.getSheetByName(ad); if (!S[ad]) throw new Error(ad + ' sayfası bulunamadı.'); }
+    return S[ad];
+  }
+  sayfaAl(sayfa);
   var n = 0, atlanan = 0;
   hucreler.forEach(function (h) {
-    var rg = sh.getRange(h[0], h[1]);
+    var rg = sayfaAl(h[3] || sayfa).getRange(h[0], h[1]);
     if (rg.getFormula()) { atlanan++; return; }
     rg.setValue(h[2]); n++;
   });
@@ -632,7 +681,7 @@ function rmFormGoster_(baslik, L, aciklama, ek) {
     '<div style="position:sticky;bottom:0;background:#fff;padding:6px 0"><button id="btn" onclick="kaydet()">Kaydet</button><span id="sonuc"></span></div>' +
     '<script>var L=' + JSON.stringify(L).replace(/</g, '\\u003c') + ',E=' + JSON.stringify(ek) + ',ak=0,TR=E.tarih?E.tarih.v:"";' +
     'function sy(v,t){if(v===""||v===null)return"";if(t==="m")return v;var n=Number(v);if(isNaN(n))return v;if(t==="y")n=Math.round(n*10000)/100;return String(n).replace(".",",");}' +
-    'function inp(a){if(!a||a.yok)return"<span class=yok></span>";return"<input class=\'"+(a.t==="m"?"m":"")+"\' data-r="+a.r+" data-c="+a.c+" data-t="+a.t+" data-o=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" value=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" oninput=\\"this.classList.toggle(\'d\',this.value!==this.dataset.o)\\">";}' +
+    'function inp(a){if(!a||a.yok)return"<span class=yok></span>";return"<input class=\'"+(a.t==="m"?"m":"")+"\' data-r="+a.r+" data-c="+a.c+" data-t="+a.t+(a.s?" data-s=\\""+a.s+"\\"":"")+" data-o=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" value=\\""+String(sy(a.v,a.t)).replace(/"/g,"&quot;")+"\\" oninput=\\"this.classList.toggle(\'d\',this.value!==this.dataset.o)\\">";}' +
     'function ciz(){var p=L[ak],h="";if(E.tarih)h+="<div><label>Geçerlilik tarihi</label><input type=date id=tarih min="+E.tarih.min+" max="+E.tarih.max+" value="+TR+" onchange=\\"TR=this.value\\"></div>";if(L.length>1){h+="<div><label>Grup</label><select onchange=\\"degis(this.value)\\">"+L.map(function(x,i){return"<option value="+i+(i===ak?" selected":"")+">"+x.ad+"</option>";}).join("")+"</select></div>";}' +
     'p.ust.forEach(function(u){h+="<div><label>"+u.e+"</label>"+u.a.map(inp).join("")+"</div>";});if(p.ara)h+="<div><label>Ara</label><input id=q oninput=\\"ara()\\" placeholder=\\"malzeme adı ya da kodu\\"></div><div><label><input type=checkbox id=kg checked onchange=\\"ara()\\" style=\\"height:auto\\"> Yalnızca yem malzemeleri (KG)</label></div>";' +
     'if(p.bilgi)h+="<div class=n>"+p.bilgi+"</div>";if(E.doldur)h+="<div><button type=button id=dbtn onclick=\\"doldur()\\" style=\\"padding:4px 10px;font-size:12px;background:#fff;color:#3d7a55;border:1px solid #3d7a55\\">Rasyon dosyasından doldur</button></div>";document.getElementById("ust").innerHTML=h;var g="";' +
@@ -643,10 +692,10 @@ function rmFormGoster_(baslik, L, aciklama, ek) {
     'function doldur(){if(!confirm("Rasyona göre sütunu, aynı ayın rasyon dosyasındaki baş başı miktarlarla güncellenecek. Eşleşmeyen malzemelere dokunulmaz. Devam edilsin mi?"))return;var r=document.getElementById("sonuc");r.style.color="#222";r.textContent="Rasyon dosyası okunuyor…";' +
     'google.script.run.withSuccessHandler(function(o){L=o.L;if(ak>=L.length)ak=0;ciz();r.textContent=o.mesaj;}).withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;}).rmRasyondanDoldur();}' +
     'function degis(i){if(document.querySelector("input.d")&&!confirm("Kaydedilmemiş değişiklikler var. Yine de grup değiştirilsin mi?"))return ciz();ak=+i;ciz();}' +
-    'function kaydet(){var H=[],hata="";document.querySelectorAll("input.d").forEach(function(x){var v=x.value.trim(),t=x.dataset.t;if(t!=="m"&&v!==""){var n=Number(/,/.test(v)||/^-?\\d{1,3}(\\.\\d{3})+$/.test(v)?v.replace(/\\./g,"").replace(",","."):v);if(isNaN(n)){hata=v;return;}v=t==="y"?n/100:n;}H.push([+x.dataset.r,+x.dataset.c,v]);});' +
+    'function kaydet(){var H=[],hata="";document.querySelectorAll("input.d").forEach(function(x){var v=x.value.trim(),t=x.dataset.t;if(t!=="m"&&v!==""){var n=Number(/,/.test(v)||/^-?\\d{1,3}(\\.\\d{3})+$/.test(v)?v.replace(/\\./g,"").replace(",","."):v);if(isNaN(n)){hata=v;return;}v=t==="y"?n/100:n;}H.push(x.dataset.s?[+x.dataset.r,+x.dataset.c,v,x.dataset.s]:[+x.dataset.r,+x.dataset.c,v]);});' +
     'var r=document.getElementById("sonuc");if(hata){r.style.color="#b00020";r.textContent="Sayı değil: "+hata;return;}if(!H.length){r.textContent="Değişiklik yok.";return;}' +
     'var b=document.getElementById("btn");b.disabled=true;r.style.color="#222";r.textContent="Kaydediliyor…";' +
     'google.script.run.withSuccessHandler(function(m){b.disabled=false;r.textContent=m;document.querySelectorAll("input.d").forEach(function(x){x.dataset.o=x.value;x.classList.remove("d");});})' +
     '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;})[E.fn||"rmKaydet"](L[ak].sayfa,H,TR);}ciz();if(L[ak].ara)ara();</script>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(900).setHeight(640), baslik);
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(ek.genislik || 900).setHeight(640), baslik);
 }
