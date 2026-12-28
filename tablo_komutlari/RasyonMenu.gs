@@ -1,7 +1,8 @@
 /**
  * Rasyon ve yem tüketimi dosyaları menüsü (şablonlar ve her ay kopyalanan dosyalar; çiftlik başına aynı kod).
- * - Rapor hazırla: aylık (bu dosya) ya da yıllık (aynı klasördeki o çiftliğin o yıla ait aylık dosyaları) raporu açılır pencerede.
- * - Yeni ay dosyasını oluştur: şablon (ya da bu ayın dosyası) kopyalanır, doğru adla aynı klasöre konur.
+ * - Rapor hazırla: aylık (bu dosya) ya da yıllık (çiftlik klasöründeki o çiftliğin o yıla ait aylık dosyaları) raporu açılır pencerede.
+ * - Yeni ay dosyasını oluştur: şablon (ya da bu ayın dosyası) kopyalanır, doğru adla çiftlik klasöründeki ay klasörüne ("01 OCAK" …) konur.
+ * Klasör düzeni: çiftlik klasöründe şablonlar, ay klasörlerinde aylık dosyalar; dosyalar tek klasörde duruyorsa o klasör kullanılır.
  * Dosyalar yalnızca okunur; kopya dışında hiçbir dosyaya yazılmaz, dışarıya veri gönderilmez.
  * GRUPLAR VE KÜPELER sayfası (küpe numaraları) okunmaz.
  */
@@ -26,21 +27,44 @@ function rmBilgi_(ad) {
   return { tur: tur, yil: y ? +y : new Date().getFullYear(), ay: m ? RM_AY_.indexOf(m[2]) : -1, cf: (m ? m[1] : s ? s[1] : a.split(' ')[0]).trim(), sablon: !m };
 }
 
+/** Çiftlik klasörü: dosya bir ay klasöründeyse ("01 OCAK" …) onun üstü, değilse bulunduğu klasör. */
 function rmKlasor_() {
   var it = DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).getParents();
   if (!it.hasNext()) throw new Error('Dosyanın klasörü bulunamadı.');
-  return it.next();
+  var k = it.next();
+  if (rmAyKlasoruMu_(k.getName())) { var u = k.getParents(); if (u.hasNext()) return u.next(); }
+  return k;
+}
+function rmAyKlasorAdi_(ay) { return ('0' + (ay + 1)).slice(-2) + ' ' + RM_AY_[ay]; }
+function rmAyKlasoruMu_(ad) {
+  var m = /^(\d\d) (.+)$/.exec(String(ad).toLocaleUpperCase('tr-TR').replace(/\s+/g, ' ').trim());
+  return !!m && RM_AY_.indexOf(m[2]) === +m[1] - 1;
+}
+/** Çiftlik klasöründeki ve ay klasörlerindeki dosyalar. */
+function rmDosyalar_(kl) {
+  var L = [], it = kl.getFiles(), kt = kl.getFolders();
+  while (it.hasNext()) L.push(it.next());
+  while (kt.hasNext()) {
+    var k = kt.next(); if (!rmAyKlasoruMu_(k.getName())) continue;
+    var fi = k.getFiles(); while (fi.hasNext()) L.push(fi.next());
+  }
+  return L;
+}
+/** Ayın klasörü; yoksa açılır. */
+function rmAyKlasoru_(kl, ay) {
+  var it = kl.getFoldersByName(rmAyKlasorAdi_(ay));
+  return it.hasNext() ? it.next() : kl.createFolder(rmAyKlasorAdi_(ay));
 }
 
 /** Klasördeki aynı çiftlik + türün aylık dosyaları: [{ay, dosya}] (ay sırasıyla). */
 function rmAylikDosyalar_(b, yil) {
-  var it = rmKlasor_().getFiles(), L = [];
-  while (it.hasNext()) {
-    var f = it.next(), x = rmBilgi_(f.getName());
-    if (!x || x.sablon || x.tur !== b.tur || x.cf !== b.cf || x.yil !== yil || f.isTrashed()) continue;
-    if (f.getMimeType() !== MimeType.GOOGLE_SHEETS) continue;
+  var L = [];
+  rmDosyalar_(rmKlasor_()).forEach(function (f) {
+    var x = rmBilgi_(f.getName());
+    if (!x || x.sablon || x.tur !== b.tur || x.cf !== b.cf || x.yil !== yil || f.isTrashed()) return;
+    if (f.getMimeType() !== MimeType.GOOGLE_SHEETS) return;
     L.push({ ay: x.ay, f: f });
-  }
+  });
   return L.sort(function (a, c) { return a.ay - c.ay; });
 }
 
@@ -54,7 +78,7 @@ function rmYeniAyAc() {
     'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}.n{color:#555;font-size:12px;margin-top:6px}</style>' +
     '<label>Ay</label><select id="ay"></select><label>Yıl</label><input id="yil" type="number">' +
     '<label style="font-weight:normal" id="kk"><input type="checkbox" id="kaynak" style="width:auto"> Bu ayın dosyasından kopyala (miktarlar, fiyatlar ve hayvan sayıları dahil)</label>' +
-    '<div class="n">İşaretlenmezse boş şablon kopyalanır. Dosya bu klasöre "' + b.cf + ' &lt;AY&gt; AYI ' + b.tur + ' &lt;YIL&gt;" adıyla konur.</div>' +
+    '<div class="n">İşaretlenmezse boş şablon kopyalanır. Dosya çiftlik klasöründeki ay klasörüne (ör. 01 OCAK) "' + b.cf + ' &lt;AY&gt; AYI ' + b.tur + ' &lt;YIL&gt;" adıyla konur; ay klasörü yoksa açılır.</div>' +
     '<button id="btn" onclick="olustur()">Oluştur</button><div id="sonuc" class="n"></div>' +
     '<script>var V=' + veri + ';var s=document.getElementById("ay");V.ay.forEach(function(a,i){var o=document.createElement("option");o.value=i;o.textContent=a;s.appendChild(o);});' +
     's.value=V.s;document.getElementById("yil").value=V.y;if(!V.kaynak)document.getElementById("kk").style.display="none";' +
@@ -65,21 +89,20 @@ function rmYeniAyAc() {
 }
 
 function rmYeniAy(ay, yil, buDosyadan) {
-  var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName()), kl = rmKlasor_();
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName()), kl = rmKlasor_(), D = rmDosyalar_(kl);
   var ad = b.cf + ' ' + RM_AY_[ay] + ' AYI ' + b.tur + ' ' + yil;
-  if (kl.getFilesByName(ad).hasNext()) throw new Error('"' + ad + '" bu klasörde zaten var.');
+  if (D.some(function (f) { return f.getName() === ad && !f.isTrashed(); })) throw new Error('"' + ad + '" çiftlik klasöründe zaten var.');
   var kaynak;
   if (buDosyadan && !b.sablon) kaynak = DriveApp.getFileById(ss.getId());
   else {
-    var it = kl.getFiles();
-    while (it.hasNext()) { var f = it.next(), x = rmBilgi_(f.getName()); if (x && x.sablon && x.tur === b.tur && x.cf === b.cf && x.yil === yil && !f.isTrashed()) { kaynak = f; break; } }
-    if (!kaynak) throw new Error(b.cf + ' ' + b.tur + ' ŞABLONU ' + yil + ' bu klasörde bulunamadı.');
+    D.some(function (f) { var x = rmBilgi_(f.getName()); if (x && x.sablon && x.tur === b.tur && x.cf === b.cf && x.yil === yil && !f.isTrashed()) { kaynak = f; return true; } return false; });
+    if (!kaynak) throw new Error(b.cf + ' ' + b.tur + ' ŞABLONU ' + yil + ' çiftlik klasöründe bulunamadı.');
   }
-  var yeni = kaynak.makeCopy(ad, kl), ys = SpreadsheetApp.openById(yeni.getId());
+  var hedef = rmAyKlasoru_(kl, ay), yeni = kaynak.makeCopy(ad, hedef), ys = SpreadsheetApp.openById(yeni.getId());
   [RM_GECMIS_, RM_FGECMIS_].forEach(function (n) { var gs = ys.getSheetByName(n); if (gs) ys.deleteSheet(gs); });
   var rt = ys.getSheetByName('RASYON TÜKETİM');
   if (rt) rt.getRange('B1').setValue(new Date(yil, ay, 1));
-  return 'Oluşturuldu: <a href="' + ys.getUrl() + '" target="_blank">' + ad + '</a>';
+  return 'Oluşturuldu (' + rmAyKlasorAdi_(ay) + ' klasörü): <a href="' + ys.getUrl() + '" target="_blank">' + ad + '</a>';
 }
 
 /* ---------- Rapor ---------- */
@@ -88,9 +111,9 @@ function rmRaporAc() {
   var veri = JSON.stringify({ y: b.yil, ay: b.ay, sablon: b.sablon, ad: RM_AY_ });
   var html = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{display:block;margin-top:8px;font-weight:bold;font-size:12px}select,input{width:100%;padding:5px;box-sizing:border-box}' +
     'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}.n{color:#555;font-size:12px;margin-top:6px}</style>' +
-    '<label>Rapor türü</label><select id="tur"><option value="ay">Aylık (bu dosya)</option><option value="yil">Yıllık (klasördeki aylık dosyalar)</option></select>' +
+    '<label>Rapor türü</label><select id="tur"><option value="ay">Aylık (bu dosya)</option><option value="yil">Yıllık (çiftlik klasöründeki aylık dosyalar)</option></select>' +
     '<label>Yıl</label><input id="yil" type="number">' +
-    '<div class="n">Yıllık raporda bu klasördeki aynı çiftliğin seçilen yıla ait aylık dosyaları ay ay okunur. Rapor ayrı pencerede açılır; dosyada sekme oluşturmaz.</div>' +
+    '<div class="n">Yıllık raporda çiftlik klasöründeki (ay klasörleri dahil) aynı çiftliğin seçilen yıla ait aylık dosyaları ay ay okunur. Rapor ayrı pencerede açılır; dosyada sekme oluşturmaz.</div>' +
     '<button id="btn" onclick="h()">Hazırla</button><div id="sonuc" class="n"></div>' +
     '<script>var V=' + veri + ';document.getElementById("yil").value=V.y;if(V.sablon)document.getElementById("tur").value="yil";' +
     'function h(){var b=document.getElementById("btn"),r=document.getElementById("sonuc");b.disabled=true;r.textContent="Rapor hazırlanıyor…";' +
@@ -515,9 +538,9 @@ function rmEslestirme_(ss) {
 function rmRasyondanDoldur() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), b = rmBilgi_(ss.getName());
   if (!b || b.ay < 0) throw new Error('Şablonda kullanılamaz; aylık dosyada çalıştırın.');
-  var ad = b.cf + ' ' + RM_AY_[b.ay] + ' AYI RASYON ' + b.yil, it = rmKlasor_().getFiles(), f = null;
-  while (it.hasNext()) { var x = it.next(), k = rmBilgi_(x.getName()); if (k && k.tur === 'RASYON' && !k.sablon && k.cf === b.cf && k.ay === b.ay && k.yil === b.yil && !x.isTrashed()) { f = x; break; } }
-  if (!f) throw new Error('"' + ad + '" bu klasörde bulunamadı.');
+  var ad = b.cf + ' ' + RM_AY_[b.ay] + ' AYI RASYON ' + b.yil, f = null;
+  rmDosyalar_(rmKlasor_()).some(function (x) { var k = rmBilgi_(x.getName()); if (k && k.tur === 'RASYON' && !k.sablon && k.cf === b.cf && k.ay === b.ay && k.yil === b.yil && !x.isTrashed()) { f = x; return true; } return false; });
+  if (!f) throw new Error('"' + ad + '" çiftlik klasöründe bulunamadı.');
   var E = rmEslestirme_(ss), rs = SpreadsheetApp.openById(f.getId()), d = rmRasyonHesap_(rs, b.yil, b.ay), Y = {};
   d.g.forEach(function (g) {
     var yg = E.grup[rmAnahtar_(g.sayfa)] || E.grup[rmAnahtar_(g.ad)]; if (!yg) return;
