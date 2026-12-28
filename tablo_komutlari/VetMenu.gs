@@ -5,7 +5,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'AYLIK ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'RAPOR', 'AYLIK ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Her güne tek satır yazılan sayfalar: aynı tarih ikinci kez yazılmaz (işletme raporu). */
 var VM_GUNLUK_ = ['HAYVAN SAYISI', 'SÜT', 'SÜRÜDEN ÇIKANLAR', 'PERSONEL SAYISI', 'BAKIM HİZMET GİDERİ'];
@@ -43,6 +43,7 @@ function onOpen() {
   if (typeof grFormuAc === 'function' && ss.getSheetByName('HAYVAN SAYISI') && ss.getSheetByName('PERSONEL SAYISI')) m.addItem('Günlük rapor gir', 'grFormuAc');
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
+  if (/VETER[İI]NER/i.test(ad)) m.addItem('Rapor hazırla', 'vrFormuAc');
   if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
   if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Tarla haritası anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
   // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
@@ -569,3 +570,183 @@ function tfTarlaListesiDaralt_(rng) {
     sh.getRange(r0 + k, pc).setDataValidation(kural);
   });
 }
+
+/* ---------- Rapor hazırla (veteriner dosyaları) ---------- */
+/** Kişi adı içeren sütunlar rapora alınmaz (KVKK). */
+var VR_KISI_ = /UYGULAMA YAPAN|SORUMLU|TOHUMLAYAN|EKSPER|UYGULAYAN/;
+/** Bölümler: sayfa, başlık, dağılım (tek alan ya da [neden, sonuç] çapraz), toplanacak adet sütunu, liste sütunları. */
+var VR_BOLUM_ = [
+  { s: 'DOĞUM', b: 'DOĞUMLAR', d: ['İKİZ / TEK', 'DÜVE / İNEK'], buz: true,
+    l: ['DOĞUM TARİHİ', 'TASMA NO', 'KÜPE NO', 'DÜVE / İNEK', 'İKİZ / TEK', 'BUZAĞI 1 CİNSİYET', 'BUZAĞI 1 DURUM', 'BUZAĞI 2 CİNSİYET', 'BUZAĞI 2 DURUM', 'AÇIKLAMA'] },
+  { s: 'ABORT - ÖLÜ DOĞUM', b: 'ABORT VE ÖLÜ DOĞUM', d: ['TÜR', 'DÜVE / İNEK'],
+    l: ['TARİH', 'TÜR', 'TASMA NO', 'KÜPE NO', 'DÜVE / İNEK', 'LAKTASYON SAYISI', 'GEBELİK GÜNÜ', 'CİNSİYET', 'AÇIKLAMA'] },
+  { s: 'TOHUMLAMA', b: 'TOHUMLAMA', d: ['TESPİT', 'DÜVE / İNEK', 'BOĞA ADI'],
+    l: ['TOHUMLAMA TARİHİ', 'TASMA NO', 'KÜPE NO', 'DÜVE / İNEK', 'BOĞA ADI', 'TOHUMLAMA SAYISI', 'TESPİT', 'AÇIKLAMA'] },
+  { s: 'SENKRONİZASYON', b: 'SENKRONİZASYON', d: ['UYGULAMA', 'DURUM'],
+    l: ['TARİH', 'TASMA NO', 'KÜPE NO', 'KONUM', 'SGS (DOĞUM SONRASI GÜN)', 'UYGULAMA', 'İLAÇ VE DOZ', 'DURUM', 'AÇIKLAMA'] },
+  { s: 'GEBELİK MUAYENESİ', b: 'GEBELİK MUAYENESİ', d: ['SONUÇ', 'DÜVE / İNEK'],
+    l: ['MUAYENE TARİHİ', 'TASMA NO', 'KÜPE NO', 'DÜVE / İNEK', 'KONUM', 'TOHUMLAMA SAYISI', 'TOHUMLAMA SONRASI GÜN', 'SONUÇ', 'AÇIKLAMA'] },
+  { s: 'TEDAVİ', b: 'TEDAVİLER (İNEK / DÜVE) – TEŞHİS VE SONUÇ', x: ['TEŞHİS', 'SONUÇ'], d: ['HAYVAN GRUBU', 'KONUM / GRUP'],
+    l: ['TARİH', 'BİTİŞ TARİHİ', 'TASMA NO', 'KÜPE NO', 'HAYVAN GRUBU', 'TEŞHİS', 'TEŞHİS DETAYI', 'TEDAVİ (İLAÇLAR)', 'SONUÇ'] },
+  { s: 'BUZAĞILIK TEDAVİ', b: 'BUZAĞI TEDAVİLERİ – TEŞHİS VE SONUÇ', x: ['TEŞHİS', 'SONUÇ'], d: ['CİNSİYET'],
+    l: ['TARİH', 'KÜPE NO', 'CİNSİYET', 'GÜN', 'TEŞHİS', 'TEŞHİS DETAYI', 'TEDAVİ (İLAÇLAR)', 'SONUÇ'] },
+  { s: 'ÖLÜM', b: 'ÖLÜMLER – SEBEP', d: ['TEŞHİS', 'ÖLÜM SEBEBİ / OTOPSİ SONUCU', 'HAYVAN GRUBU', 'SİGORTA'],
+    l: ['ÖLÜM TARİHİ', 'KÜPE NO', 'HAYVAN GRUBU', 'CİNSİYET', 'YAŞ', 'KONUM', 'ÖLÜM SEBEBİ / OTOPSİ SONUCU', 'TEŞHİS', 'SİGORTA'] },
+  { s: 'KESİM', b: 'KESİMLER – NEDEN', d: ['KESİM TİPİ', 'KESİM NEDENİ', 'TEŞHİS'],
+    l: ['KESİM TARİHİ', 'KÜPE NO', 'HAYVAN GRUBU', 'KESİM TİPİ', 'KESİM ŞEKLİ', 'KESİM NEDENİ', 'TEŞHİS', 'CANLI AĞIRLIK (KG)', 'KARKAS (KG)'] },
+  { s: 'HAYVAN GİRİŞ', b: 'HAYVAN GİRİŞİ', d: ['HAYVAN GRUBU', 'GELDİĞİ YER'], adet: 'ADET',
+    l: ['GİRİŞ TARİHİ', 'KÜPE NO', 'GELDİĞİ YER', 'IRK', 'CİNSİYET', 'HAYVAN GRUBU', 'ADET', 'CANLI AĞIRLIK (KG)'] },
+  { s: 'HAYVAN SATIŞ - ÇIKIŞ', b: 'HAYVAN SATIŞ / ÇIKIŞ', d: ['HAYVAN GRUBU', 'SATILDIĞI / GİTTİĞİ YER'], adet: 'ADET',
+    l: ['TARİH', 'KÜPE NO', 'HAYVAN GRUBU', 'CİNSİYET', 'ADET', 'CANLI AĞIRLIK (KG)', 'SATILDIĞI / GİTTİĞİ YER'] },
+  { s: 'AŞI UYGULAMALARI', b: 'AŞI UYGULAMALARI', d: ['AŞI ADI', 'UYGULANAN GRUP'], adet: 'HAYVAN SAYISI',
+    l: ['UYGULAMA TARİHİ', 'AŞI ADI', 'UYGULANAN GRUP', 'KONUM', 'HAYVAN SAYISI', '1. RAPEL TARİHİ', '2. RAPEL TARİHİ'] }
+];
+/** Günlük sayım sayfaları: dönem içindeki sayısal sütunların ortalaması ve son kayıt. */
+var VR_GUNLUK_ = [{ s: 'GÜNLÜK SÜRÜ DURUMU', b: 'GÜNLÜK SÜRÜ DURUMU' }, { s: 'BUZAĞILIK GÜNLÜK', b: 'BUZAĞILIK GÜNLÜK' }, { s: 'SÜT ANALİZ', b: 'SÜT ANALİZİ' }];
+
+function vrFormuAc() {
+  var bugun = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd');
+  var html = VM_STIL_ +
+    '<div class="izgara"><div><label>Rapor türü</label><select id="tur"><option>Günlük</option><option>Haftalık</option><option selected>Aylık</option><option>Yıllık</option></select></div>' +
+    '<div><label>Tarih</label><input type="date" id="tarih" value="' + bugun + '"></div></div>' +
+    '<div class="not">Aylık raporda seçilen tarihin ayı, haftalıkta o hafta (pazartesi–pazar), yıllıkta yıl başından seçilen tarihe kadar raporlanır. ' +
+    'Rapor RAPOR sekmesine yazılır; her hazırlamada yenilenir. Kişi adları rapora alınmaz.</div>' +
+    '<button id="btn" onclick="hazirla()">Hazırla</button><div id="sonuc"></div>' +
+    '<script>function hazirla(){var b=document.getElementById("btn"),r=document.getElementById("sonuc");b.disabled=true;r.style.color="#333";r.textContent="Rapor hazırlanıyor…";' +
+    'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;setTimeout(function(){google.script.host.close();},1200);})' +
+    '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;})' +
+    '.vrHazirla(document.getElementById("tur").value,document.getElementById("tarih").value);}</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(300), 'Rapor hazırla');
+}
+
+/** Dönem başı ve sonu (ÖZET sekmesiyle aynı kural). */
+function vrDonem_(tur, t) {
+  var y = t.getFullYear(), m = t.getMonth(), d = t.getDate();
+  if (tur === 'Günlük') return [new Date(y, m, d), new Date(y, m, d)];
+  if (tur === 'Haftalık') { var g = (t.getDay() + 6) % 7, b = new Date(y, m, d - g); return [b, new Date(y, m, d - g + 6)]; }
+  if (tur === 'Aylık') return [new Date(y, m, 1), new Date(y, m + 1, 0)];
+  return [new Date(y, 0, 1), new Date(y, m, d)];
+}
+
+function vrHazirla(tur, tarih) {
+  if (!tarih) throw new Error('Tarih seçilmedi.');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), tz = ss.getSpreadsheetTimeZone(), dn = vrDonem_(tur, vmTarih_(tarih));
+  var bas = dn[0].getTime(), bit = dn[1].getTime() + 864e5;  // bitiş günü dahil
+  var fmt = function (t) { return Utilities.formatDate(t, tz, 'dd.MM.yyyy'); };
+  var out = [], bicim = [], W = 10;
+  function satir(a, tip) { var r = a.slice(0, W); while (r.length < W) r.push(''); out.push(r); bicim.push(tip || ''); }
+  function oku(ad) {
+    var sh = ss.getSheetByName(ad);
+    if (!sh || sh.getLastRow() < 2) return null;
+    var v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues();
+    var h = v[0].map(function (x) { return String(x).trim(); }), L = [];
+    v.slice(1).forEach(function (r) {
+      var t = r[0];
+      if (!(t instanceof Date) || t.getTime() < bas || t.getTime() >= bit) return;
+      L.push(r);
+    });
+    L.sort(function (a, b) { return a[0] - b[0]; });
+    return { h: h, L: L };
+  }
+  function deg(r, h, ad) { var i = h.indexOf(ad); if (i < 0) return ''; var x = r[i]; return x instanceof Date ? fmt(x) : String(x === null ? '' : x).trim(); }
+  function sayi(x) { var n = Number(String(x).replace(',', '.')); return isNaN(n) ? 0 : n; }
+
+  var cf = (ss.getName().match(/ŞEKERSÜT|ASLIM|TAŞAĞIL|PAN-GEV|PANGEV/i) || [''])[0];
+  satir([(cf ? cf.toLocaleUpperCase('tr-TR') + ' – ' : '') + 'VETERİNER FAALİYET RAPORU'], 'baslik');
+  satir([tur + ' rapor · Dönem: ' + fmt(dn[0]) + ' – ' + fmt(dn[1]) + ' · Hazırlanma: ' + Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm')], 'not');
+  satir(['Kişi adları (uygulama yapan, sorumlu, tohumlayan, eksper) rapora alınmamıştır.'], 'not');
+  satir([]);
+
+  var veri = {}, ozet = [];
+  VR_BOLUM_.forEach(function (b) {
+    var o = oku(b.s); veri[b.s] = o;
+    var n = o ? (b.adet ? o.L.reduce(function (t, r) { var a = deg(r, o.h, b.adet); return t + (a === '' ? 1 : sayi(a)); }, 0) : o.L.length) : 0;
+    ozet.push([b.b.replace(/ – .*/, '') + (b.adet ? ' (' + (b.adet === 'ADET' ? 'baş' : 'hayvan') + ')' : ''), n]);
+  });
+  satir(['ÖZET'], 'bolum');
+  satir(['Kategori', 'Adet'], 'tablo');
+  ozet.forEach(function (x) { satir(x); });
+  satir([]);
+
+  VR_BOLUM_.forEach(function (b) {
+    var o = veri[b.s];
+    if (!o) return;
+    satir([b.b + ' (' + o.L.length + ' kayıt)'], 'bolum');
+    if (!o.L.length) { satir(['Bu dönemde kayıt yok.'], 'not'); satir([]); return; }
+    // Neden → sonuç çapraz tablosu
+    if (b.x && o.h.indexOf(b.x[0]) >= 0) {
+      var sonuclar = [], tablo = {};
+      o.L.forEach(function (r) {
+        var n = deg(r, o.h, b.x[0]) || 'Belirtilmemiş', s = deg(r, o.h, b.x[1]) || 'Sonuç girilmedi';
+        if (sonuclar.indexOf(s) < 0) sonuclar.push(s);
+        tablo[n] = tablo[n] || {}; tablo[n][s] = (tablo[n][s] || 0) + 1;
+      });
+      sonuclar = sonuclar.slice(0, W - 2);
+      satir(['Teşhis (neden)'].concat(sonuclar, ['TOPLAM']), 'tablo');
+      Object.keys(tablo).sort(function (a, c) { return vrTop_(tablo[c]) - vrTop_(tablo[a]); }).forEach(function (n) {
+        satir([n].concat(sonuclar.map(function (s) { return tablo[n][s] || 0; }), [vrTop_(tablo[n])]));
+      });
+      satir([]);
+    }
+    // Tek alan dağılımları (yan yana küçük tablolar yerine alt alta)
+    (b.d || []).forEach(function (alan) {
+      if (o.h.indexOf(alan) < 0) return;
+      var say = {};
+      o.L.forEach(function (r) { var k = deg(r, o.h, alan) || 'Belirtilmemiş'; var a = b.adet ? deg(r, o.h, b.adet) : ''; say[k] = (say[k] || 0) + (b.adet ? (a === '' ? 1 : sayi(a)) : 1); });
+      satir([alan.charAt(0) + alan.slice(1).toLocaleLowerCase('tr-TR') + ' dağılımı', b.adet ? 'Adet' : 'Kayıt'], 'tablo');
+      Object.keys(say).sort(function (a, c) { return say[c] - say[a]; }).forEach(function (k) { satir([k, say[k]]); });
+    });
+    if (b.buz) {
+      var bz = {};
+      o.L.forEach(function (r) { [1, 2].forEach(function (i) {
+        var c = deg(r, o.h, 'BUZAĞI ' + i + ' CİNSİYET'), d = deg(r, o.h, 'BUZAĞI ' + i + ' DURUM');
+        if (!c && !d) return; var k = (c || 'Cinsiyet belirtilmemiş') + ' – ' + (d || 'durum belirtilmemiş'); bz[k] = (bz[k] || 0) + 1; }); });
+      satir(['Doğan buzağı (cinsiyet – durum)', 'Adet'], 'tablo');
+      Object.keys(bz).sort().forEach(function (k) { satir([k, bz[k]]); });
+    }
+    // Kayıt listesi (kişi adı sütunları hariç)
+    var kol = b.l.filter(function (x) { return o.h.indexOf(x) >= 0 && !VR_KISI_.test(x); }).slice(0, W);
+    satir(['Kayıt listesi'], 'altbaslik');
+    satir(kol, 'tablo');
+    o.L.forEach(function (r) { satir(kol.map(function (k) { return deg(r, o.h, k); })); });
+    satir([]);
+  });
+
+  VR_GUNLUK_.forEach(function (g) {
+    var o = oku(g.s);
+    if (!o) return;
+    satir([g.b + ' (' + o.L.length + ' gün)'], 'bolum');
+    if (!o.L.length) { satir(['Bu dönemde kayıt yok.'], 'not'); satir([]); return; }
+    satir(['Gösterge', 'Ortalama', 'En düşük', 'En yüksek', 'Son kayıt'], 'tablo');
+    o.h.forEach(function (k, i) {
+      if (i === 0 || !k || /AÇIKLAMA|DÖNEM/.test(k)) return;
+      var v = o.L.map(function (r) { return r[i]; }).filter(function (x) { return x !== '' && x !== null && !isNaN(Number(x)); }).map(Number);
+      if (!v.length) return;
+      var ort = v.reduce(function (a, c) { return a + c; }, 0) / v.length;
+      satir([k, Math.round(ort * 100) / 100, Math.min.apply(null, v), Math.max.apply(null, v), v[v.length - 1]]);
+    });
+    satir([]);
+  });
+
+  var sh = ss.getSheetByName('RAPOR');
+  if (sh) { sh.clear(); sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations(); try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (e) { /* birleştirme yok */ } }
+  else sh = ss.insertSheet('RAPOR', Math.min(2, ss.getSheets().length));
+  if (sh.getMaxRows() < out.length + 5) sh.insertRowsAfter(sh.getMaxRows(), out.length + 5 - sh.getMaxRows());
+  if (sh.getMaxColumns() < W) sh.insertColumnsAfter(sh.getMaxColumns(), W - sh.getMaxColumns());
+  sh.getRange(1, 1, out.length, W).setNumberFormat('@').setValues(out.map(function (r) { return r.map(function (x) { return typeof x === 'number' ? String(x).replace('.', ',') : x; }); }))
+    .setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setWrap(false);
+  bicim.forEach(function (t, i) {
+    var rg = sh.getRange(i + 1, 1, 1, W);
+    if (t === 'baslik') rg.setFontSize(14).setFontWeight('bold').setFontColor('#ffffff').setBackground('#21734d');
+    else if (t === 'bolum') rg.setFontWeight('bold').setFontColor('#ffffff').setBackground('#3d7a55');
+    else if (t === 'altbaslik') rg.setFontWeight('bold').setFontStyle('italic');
+    else if (t === 'tablo') rg.setFontWeight('bold').setBackground('#d9ebdf').setWrap(true);
+    else if (t === 'not') rg.setFontStyle('italic').setFontColor('#555555');
+  });
+  sh.setColumnWidth(1, 200); sh.setColumnWidths(2, W - 1, 105);
+  sh.setHiddenGridlines(true);
+  ss.setActiveSheet(sh);
+  return 'Rapor hazırlandı (' + fmt(dn[0]) + ' – ' + fmt(dn[1]) + '). RAPOR sekmesi açıldı.';
+}
+
+function vrTop_(o) { return Object.keys(o).reduce(function (t, k) { return t + o[k]; }, 0); }
