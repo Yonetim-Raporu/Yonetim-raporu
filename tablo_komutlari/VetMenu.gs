@@ -5,7 +5,7 @@
  * Yalnızca bu dosyaya yazar; dışarıya veri göndermez.
  * @OnlyCurrentDoc
  */
-var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'RAPOR', 'AYLIK ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
+var VM_HARIC_ = ['Açıklama', 'Listeler', 'ÖZET', 'AYLIK ÖZET', 'GÜNLÜK BAKIM', 'ARAÇ ÖZETİ', 'ÜRETİM ÖZETİ', 'ÜRÜN STOK DURUMU', 'TARLA BAZINDA ÜRÜN', 'MALİYET ÖZETİ', 'GİRDİ STOK DURUMU'];
 var VM_TEDAVI_ = ['TEDAVİ', 'BUZAĞILIK TEDAVİ'];
 /** Her güne tek satır yazılan sayfalar: aynı tarih ikinci kez yazılmaz (işletme raporu). */
 var VM_GUNLUK_ = ['HAYVAN SAYISI', 'SÜT', 'SÜRÜDEN ÇIKANLAR', 'PERSONEL SAYISI', 'BAKIM HİZMET GİDERİ'];
@@ -605,18 +605,37 @@ var VR_BOLUM_ = [
 var VR_GUNLUK_ = [{ s: 'GÜNLÜK SÜRÜ DURUMU', b: 'GÜNLÜK SÜRÜ DURUMU' }, { s: 'BUZAĞILIK GÜNLÜK', b: 'BUZAĞILIK GÜNLÜK' }, { s: 'SÜT ANALİZ', b: 'SÜT ANALİZİ' }];
 
 function vrFormuAc() {
-  var bugun = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), bugun = Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd');
+  var dy = +((ss.getName().match(/20\d\d/) || [])[0] || bugun.slice(0, 4)), by = +bugun.slice(0, 4);
+  var yillar = [dy - 1, dy, by].filter(function (y, i, a) { return a.indexOf(y) === i; }).sort();
+  var veri = JSON.stringify({ bugun: bugun, y: yillar, vy: yillar.indexOf(by) >= 0 ? by : dy });
   var html = VM_STIL_ +
-    '<div class="izgara"><div><label>Rapor türü</label><select id="tur"><option>Günlük</option><option>Haftalık</option><option selected>Aylık</option><option>Yıllık</option></select></div>' +
-    '<div><label>Tarih</label><input type="date" id="tarih" value="' + bugun + '"></div></div>' +
-    '<div class="not">Aylık raporda seçilen tarihin ayı, haftalıkta o hafta (pazartesi–pazar), yıllıkta yıl başından seçilen tarihe kadar raporlanır. ' +
-    'Rapor RAPOR sekmesine yazılır; her hazırlamada yenilenir. Kişi adları rapora alınmaz.</div>' +
+    '<div class="izgara"><div><label>Rapor türü</label><select id="tur" onchange="kur()"><option>Günlük</option><option>Haftalık</option><option selected>Aylık</option><option>Yıllık</option></select></div>' +
+    '<div id="yilK"><label>Yıl</label><select id="yil" onchange="kur()"></select></div></div>' +
+    '<div id="secK"><label id="secE">Ay</label><select id="sec"></select></div>' +
+    '<div id="tarK" style="display:none"><label>Gün</label><input type="date" id="tarih"></div>' +
+    '<div class="not">Haftalar pazartesi başlar. Yıllık rapor içinde bulunulan yıl için bugüne kadar, geçmiş yıl için yılın tamamını kapsar. ' +
+    'Rapor ayrı bir pencerede açılır, dosyada sekme oluşturmaz; penceredeki Yazdır / PDF düğmesiyle kâğıda ya da PDF olarak alınır. Kişi adları rapora alınmaz.</div>' +
     '<button id="btn" onclick="hazirla()">Hazırla</button><div id="sonuc"></div>' +
-    '<script>function hazirla(){var b=document.getElementById("btn"),r=document.getElementById("sonuc");b.disabled=true;r.style.color="#333";r.textContent="Rapor hazırlanıyor…";' +
-    'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;setTimeout(function(){google.script.host.close();},1200);})' +
-    '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;})' +
-    '.vrHazirla(document.getElementById("tur").value,document.getElementById("tarih").value);}</script>';
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(300), 'Rapor hazırla');
+    '<script>var V=' + veri + ',AY=["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];' +
+    'function $(i){return document.getElementById(i);}function el(t,x,v){var e=document.createElement(t);e.textContent=x;if(v!=null)e.value=v;return e;}' +
+    'function iso(d){return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);}' +
+    'function gg(d){return ("0"+d.getDate()).slice(-2)+"."+("0"+(d.getMonth()+1)).slice(-2);}' +
+    'V.y.forEach(function(y){$("yil").appendChild(el("option",y,y));});$("yil").value=V.vy;$("tarih").value=V.bugun;' +
+    'var B=V.bugun.split("-"),BG=new Date(+B[0],+B[1]-1,+B[2]);' +
+    'function kur(){var t=$("tur").value,y=+$("yil").value,s=$("sec");s.innerHTML="";' +
+    '$("tarK").style.display=t=="Günlük"?"":"none";$("yilK").style.display=t=="Günlük"?"none":"";$("secK").style.display=(t=="Aylık"||t=="Haftalık")?"":"none";' +
+    'if(t=="Aylık"){$("secE").textContent="Ay";AY.forEach(function(a,i){s.appendChild(el("option",a,iso(new Date(y,i,1))));});s.value=iso(new Date(y,y==BG.getFullYear()?BG.getMonth():0,1));}' +
+    'if(t=="Haftalık"){$("secE").textContent="Hafta";var p=new Date(y,0,1);p.setDate(p.getDate()-((p.getDay()+6)%7));var n=1,sec="";' +
+    'while(p.getFullYear()<=y){var son=new Date(p.getFullYear(),p.getMonth(),p.getDate()+6);' +
+    's.appendChild(el("option",n+". hafta · "+gg(p)+" – "+gg(son)+"."+son.getFullYear(),iso(p)));if(BG>=p&&BG<=son)sec=iso(p);n++;p=new Date(p.getFullYear(),p.getMonth(),p.getDate()+7);}' +
+    'if(sec)s.value=sec;}}' +
+    'function hazirla(){var t=$("tur").value,y=+$("yil").value,d;' +
+    'if(t=="Günlük")d=$("tarih").value;else if(t=="Yıllık")d=y==BG.getFullYear()?V.bugun:y+"-12-31";else d=$("sec").value;' +
+    'var b=$("btn"),r=$("sonuc");if(!d){r.style.color="#b00020";r.textContent="Tarih seçilmedi.";return;}b.disabled=true;r.style.color="#333";r.textContent="Rapor hazırlanıyor…";' +
+    'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;})' +
+    '.withFailureHandler(function(e){b.disabled=false;r.style.color="#b00020";r.textContent=e.message;}).vrHazirla(t,d);}kur();</script>';
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(520).setHeight(340), 'Rapor hazırla');
 }
 
 /** Dönem başı ve sonu (ÖZET sekmesiyle aynı kural). */
@@ -728,25 +747,39 @@ function vrHazirla(tur, tarih) {
     satir([]);
   });
 
-  var sh = ss.getSheetByName('RAPOR');
-  if (sh) { sh.clear(); sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations(); try { sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).breakApart(); } catch (e) { /* birleştirme yok */ } }
-  else sh = ss.insertSheet('RAPOR', Math.min(2, ss.getSheets().length));
-  if (sh.getMaxRows() < out.length + 5) sh.insertRowsAfter(sh.getMaxRows(), out.length + 5 - sh.getMaxRows());
-  if (sh.getMaxColumns() < W) sh.insertColumnsAfter(sh.getMaxColumns(), W - sh.getMaxColumns());
-  sh.getRange(1, 1, out.length, W).setNumberFormat('@').setValues(out.map(function (r) { return r.map(function (x) { return typeof x === 'number' ? String(x).replace('.', ',') : x; }); }))
-    .setFontFamily('Arial').setFontSize(10).setVerticalAlignment('middle').setWrap(false);
-  bicim.forEach(function (t, i) {
-    var rg = sh.getRange(i + 1, 1, 1, W);
-    if (t === 'baslik') rg.setFontSize(14).setFontWeight('bold').setFontColor('#ffffff').setBackground('#21734d');
-    else if (t === 'bolum') rg.setFontWeight('bold').setFontColor('#ffffff').setBackground('#3d7a55');
-    else if (t === 'altbaslik') rg.setFontWeight('bold').setFontStyle('italic');
-    else if (t === 'tablo') rg.setFontWeight('bold').setBackground('#d9ebdf').setWrap(true);
-    else if (t === 'not') rg.setFontStyle('italic').setFontColor('#555555');
+  var html = vrHtml_(out, bicim, W);
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(1100).setHeight(720),
+    'Veteriner faaliyet raporu · ' + fmt(dn[0]) + ' – ' + fmt(dn[1]));
+  return 'Rapor hazırlandı.';
+}
+
+/** Rapor satırlarını pencere için HTML'e çevirir; "Yazdır / PDF" düğmesi raporu yeni sekmede yazdırma için açar. */
+function vrHtml_(out, bicim, W) {
+  function e(x) { return String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  var g = '', tablo = false;
+  function kapat() { if (tablo) { g += '</table>'; tablo = false; } }
+  out.forEach(function (r, i) {
+    var t = bicim[i], dolu = r.filter(function (x) { return x !== ''; });
+    var son = r.length; while (son > 0 && r[son - 1] === '') son--;
+    if (t === 'baslik') { kapat(); g += '<h1>' + e(r[0]) + '</h1>'; }
+    else if (t === 'bolum') { kapat(); g += '<h2>' + e(r[0]) + '</h2>'; }
+    else if (t === 'altbaslik') { kapat(); g += '<h3>' + e(r[0]) + '</h3>'; }
+    else if (t === 'not') { kapat(); g += '<p class="n">' + e(r[0]) + '</p>'; }
+    else if (t === 'tablo') { kapat(); g += '<table><tr>' + r.slice(0, son).map(function (x) { return '<th>' + e(x) + '</th>'; }).join('') + '</tr>'; tablo = true; }
+    else if (!dolu.length) kapat();
+    else { if (!tablo) { g += '<table>'; tablo = true; } g += '<tr>' + r.slice(0, son).map(function (x) { return '<td' + (typeof x === 'number' ? ' class="s"' : '') + '>' + e(typeof x === 'number' ? String(x).replace('.', ',') : x) + '</td>'; }).join('') + '</tr>'; }
   });
-  sh.setColumnWidth(1, 200); sh.setColumnWidths(2, W - 1, 105);
-  sh.setHiddenGridlines(true);
-  ss.setActiveSheet(sh);
-  return 'Rapor hazırlandı (' + fmt(dn[0]) + ' – ' + fmt(dn[1]) + '). RAPOR sekmesi açıldı.';
+  kapat();
+  var stil = '<style>body{font-family:Arial;font-size:12px;margin:10px;color:#222}h1{background:#21734d;color:#fff;font-size:17px;padding:8px 10px;margin:0 0 6px}' +
+    'h2{background:#3d7a55;color:#fff;font-size:13px;padding:5px 8px;margin:16px 0 6px}h3{font-size:12px;font-style:italic;margin:8px 0 4px}.n{color:#555;font-style:italic;margin:2px 0}' +
+    'table{border-collapse:collapse;margin:4px 0 8px}th,td{border:1px solid #ccc;padding:3px 7px;text-align:left;vertical-align:top}th{background:#d9ebdf}td.s{text-align:center}' +
+    '.ust{position:sticky;top:0;background:#fff;padding:4px 0 6px;text-align:right}button{padding:7px 14px;background:#3d7a55;color:#fff;border:0;font-size:13px;cursor:pointer}' +
+    '@media print{.ust{display:none}h1,h2,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>';
+  var rapor = stil + g;
+  return '<div class="ust"><button onclick="yazdir()">Yazdır / PDF</button></div><div id="r">' + rapor + '</div>' +
+    '<script>function yazdir(){var w=window.open("","_blank");if(!w){window.print();return;}' +
+    'w.document.write("<!DOCTYPE html><html><head><meta charset=\\"utf-8\\"><title>Veteriner faaliyet raporu</title></head><body>"+document.getElementById("r").innerHTML+"</body></html>");' +
+    'w.document.close();w.focus();setTimeout(function(){w.print();},400);}</script>';
 }
 
 function vrTop_(o) { return Object.keys(o).reduce(function (t, k) { return t + o[k]; }, 0); }
