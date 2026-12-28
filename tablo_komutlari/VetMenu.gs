@@ -159,7 +159,7 @@ var VM_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{di
   'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}' +
   '#sonuc{margin-top:10px;font-weight:bold}.not{color:#555;font-size:12px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:8px}' +
   'td,th{border:1px solid #ccc;padding:4px;font-size:12px}th{background:#3d7a55;color:#fff}' +
-  '.oneri{border:1px solid #bbb;max-height:190px;overflow-y:auto;background:#fff}.oneri div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee;font-size:12px}' +
+  '.oneri{border:1px solid #bbb;max-height:220px;overflow-y:auto;background:#fff}.oneri div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee;font-size:12px}' +
   '.oneri div:hover{background:#e6f2ea}.oneri small{color:#666}</style>';
 
 function vetFormuAc() {
@@ -172,7 +172,7 @@ function vetFormuAc() {
   var html = VM_STIL_ +
     '<label>Kayıt türü (sayfa)</label><select id="sayfa" onchange="kur()"></select>' +
     '<div class="izgara" id="alanlar"></div>' +
-    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar. İlaç kutusunda ticari ad, etken madde ya da stok kodundan birkaç harf yazın; seçilen ilaç eklenir, sonraki ilaç için yazmaya devam edin. MALZEME yalnızca seçilen çiftliğin deposunda stoğu olan malzemelerden, kalan miktarıyla seçilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
+    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar. İlaç kutusuna tıklayınca ilaç listesi açılır; ticari ad, etken madde ya da stok kodundan birkaç harf yazınca daralır. Seçilen ilaç eklenir, sonraki ilaç için yeniden seçin. MALZEME yalnızca seçilen çiftliğin deposunda stoğu olan malzemelerden, kalan miktarıyla seçilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<script>var V=' + veri + ',seri={};' +
     'function el(t){return document.createElement(t);}' +
@@ -196,11 +196,11 @@ function vetFormuAc() {
     // İlaç kutusu: son "+" işaretinden sonra yazılan parça ticari ad, etken madde ya da stok koduna göre aranır.
     'function nrm(t){return String(t).toLocaleLowerCase("tr").replace(/ı/g,"i");}' +
     'function ilacKur(x,L,l){var o=el("div");o.className="oneri";o.style.display="none";x._oneri=o;x.autocomplete="off";' +
-    'function goster(){var p=x.value.split("+"),q=nrm(p[p.length-1].trim());o.innerHTML="";if(q.length<2){o.style.display="none";return;}' +
-    'var B=L.filter(function(r){return nrm(r).indexOf(q)>=0;}).slice(0,10);if(!B.length){o.style.display="none";return;}' +
+    'function goster(){var p=x.value.split("+"),q=nrm(p[p.length-1].trim());o.innerHTML="";' +
+    'var B=q?L.filter(function(r){return nrm(r).indexOf(q)>=0;}):L;if(!B.length){o.style.display="none";return;}' +
     'B.forEach(function(r){var k=r.split(" | "),d=el("div"),b=el("b"),m=el("small");b.textContent=k[0];m.textContent=" "+(k[1]||"")+(k[2]?" · "+k[2]:"");d.appendChild(b);d.appendChild(m);' +
     'd.onmousedown=function(e){e.preventDefault();p[p.length-1]=(p.length>1?" ":"")+k[0];x.value=p.join("+")+" + ";o.style.display="none";x.focus();};o.appendChild(d);});o.style.display="";}' +
-    'x.addEventListener("input",goster);x.addEventListener("blur",function(){o.style.display="none";});}' +
+    'x.addEventListener("input",goster);x.addEventListener("focus",goster);x.addEventListener("click",goster);x.addEventListener("blur",function(){o.style.display="none";});}' +
     'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
     'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();if(a.tur=="ilac")v=v.replace(/\\s*\\+$/,"");d.deger[a.c]=v;seri[s][a.b]=v;});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
