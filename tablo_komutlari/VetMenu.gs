@@ -26,6 +26,8 @@ var VM_SAYFA_LISTE_ = {
   'GEBELİK MUAYENESİ': { 'SONUÇ': 'Gebelik sonucu' }, 'ABORT - ÖLÜ DOĞUM': { 'TÜR': 'Abort türü' },
   'SENKRONİZASYON': { 'UYGULAMA': 'Senkronizasyon' }
 };
+/** İlaç alanları: Listeler'deki "İlaç listesi" (TİCARİ AD | etken madde | stok kodu) üzerinden aranır, birden fazla ilaç " + " ile eklenir. */
+var VM_ILAC_ = /^TEDAVİ \(İLAÇLAR\)$|^İLAÇ VE DOZ$|^AŞI ADI$/;
 /** Numara niteliğindeki sütunlar metin olarak yazılır; seri girişte her kayıttan sonra temizlenir. */
 var VM_KIMLIK_ = /KÜPE|TASMA|KEMER|İŞLETME NO|KULÜBE \/|BELGE NO|KARTELA|BİLET NO|KANTAR FİŞİ|PLAKA|İRSALİYE/;
 /** Yalnızca bu başlıklar sayı kutusu olur; diğerlerine (uygulama yapan, konum, ahır …) yazı yazılır. */
@@ -102,6 +104,7 @@ function vmAlanlar_(sh, listeler) {
     if (!ln) for (var i = 0; i < VM_LISTE_.length; i++) if (VM_LISTE_[i][0].test(b)) { ln = VM_LISTE_[i][1]; break; }
     var tur = /zaman(ı)?$/i.test(b) ? 'zaman' : /TARİH|[Tt]arih/.test(b) || /dd|yyyy/.test(bicim[c]) ? 'tarih' : c === 0 && /^(Kayıt|Talep|Bakım kayıt) no$/i.test(b) ? 'sira' : VM_KIMLIK_.test(b) ? 'kimlik' :
       !ln && VM_SAYI_.test(b) && !/DOZ/.test(b) ? 'sayi' : 'metin';
+    if (!ln && VM_ILAC_.test(b) && listeler['İlaç listesi']) { alan.push({ b: b, c: c + 1, tur: 'ilac', liste: listeler['İlaç listesi'] }); continue; }
     alan.push({ b: b, c: c + 1, tur: tur, liste: ln && listeler[ln] ? listeler[ln] : null });
   }
   return alan;
@@ -155,7 +158,9 @@ var VM_STIL_ = '<style>body{font-family:Arial;font-size:13px;margin:8px}label{di
   'input,select{width:100%;padding:5px;box-sizing:border-box;font-size:13px}.izgara{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}' +
   'button{margin-top:12px;padding:9px 18px;background:#3d7a55;color:#fff;border:0;font-size:14px;cursor:pointer}' +
   '#sonuc{margin-top:10px;font-weight:bold}.not{color:#555;font-size:12px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:8px}' +
-  'td,th{border:1px solid #ccc;padding:4px;font-size:12px}th{background:#3d7a55;color:#fff}</style>';
+  'td,th{border:1px solid #ccc;padding:4px;font-size:12px}th{background:#3d7a55;color:#fff}' +
+  '.oneri{border:1px solid #bbb;max-height:190px;overflow-y:auto;background:#fff}.oneri div{padding:4px 6px;cursor:pointer;border-bottom:1px solid #eee;font-size:12px}' +
+  '.oneri div:hover{background:#e6f2ea}.oneri small{color:#666}</style>';
 
 function vetFormuAc() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), listeler = vmListeler_(ss), aktif = ss.getActiveSheet().getName(), tanim = {};
@@ -167,7 +172,7 @@ function vetFormuAc() {
   var html = VM_STIL_ +
     '<label>Kayıt türü (sayfa)</label><select id="sayfa" onchange="kur()"></select>' +
     '<div class="izgara" id="alanlar"></div>' +
-    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar. MALZEME yalnızca seçilen çiftliğin deposunda stoğu olan malzemelerden, kalan miktarıyla seçilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
+    '<div class="not">Listeli kutularda yazmaya başlayınca seçenekler çıkar. İlaç kutusunda ticari ad, etken madde ya da stok kodundan birkaç harf yazın; seçilen ilaç eklenir, sonraki ilaç için yazmaya devam edin. MALZEME yalnızca seçilen çiftliğin deposunda stoğu olan malzemelerden, kalan miktarıyla seçilir. Gri (formül) sütunlar kendiliğinden hesaplanır.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<script>var V=' + veri + ',seri={};' +
     'function el(t){return document.createElement(t);}' +
@@ -175,21 +180,29 @@ function vetFormuAc() {
     'V.t[s].forEach(function(a,i){var l=el("label");l.textContent=a.b;var x=el(a.tur=="stok"?"select":"input");x.id="a"+i;' +
     'if(a.tur=="tarih")x.type="date";else if(a.tur=="zaman")x.type="datetime-local";else if(a.tur=="sayi"){x.type="number";x.step="any";}' +
     'if(a.tur=="sira")x.placeholder="Boş bırakılırsa sıradaki numara verilir";' +
-    'if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
+    'if(a.tur=="ilac")ilacKur(x,a.liste,l);else if(a.liste){var d=el("datalist");d.id="l"+i;a.liste.forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});x.setAttribute("list","l"+i);k.appendChild(d);}' +
     // Çiftlik seçilince tarla listesi o çiftliğin tarlalarına daralır.
     'if(a.b=="ÇİFTLİK")x.addEventListener("change",function(){var t=V.p[x.value.trim().toLocaleUpperCase("tr")];V.t[s].forEach(function(z,j){if(/^PARSEL/.test(z.b)&&z.liste&&s!="PARSEL"){var d=document.getElementById("l"+j);d.innerHTML="";(t||z.liste).forEach(function(o){var op=el("option");op.value=o;d.appendChild(op);});}});mlz(s);});' +
     // Malzeme seçilince BİRİM kendiliğinden yazılır.
     'if(a.tur=="stok")x.addEventListener("change",function(){var o=x.options[x.selectedIndex],b=o&&o.dataset.b;if(b)V.t[s].forEach(function(z,j){if(z.b=="BİRİM")document.getElementById("a"+j).value=b;});});' +
     'if(seri[s]&&seri[s][a.b]!=null&&a.tur!="kimlik"&&a.tur!="sira")x.value=seri[s][a.b];' +
-    'var d2=el("div");d2.appendChild(l);d2.appendChild(x);k.appendChild(d2);});mlz(s);document.getElementById("sonuc").textContent="";}' +
+    'var d2=el("div");d2.appendChild(l);d2.appendChild(x);if(x._oneri)d2.appendChild(x._oneri);k.appendChild(d2);});mlz(s);document.getElementById("sonuc").textContent="";}' +
     // Depodaki stok: yalnızca kalanı olan malzemeler, kalan miktarıyla.
     'function mlz(s){var cf="";V.t[s].forEach(function(z,j){if(z.b=="ÇİFTLİK")cf=document.getElementById("a"+j).value.trim().toLocaleUpperCase("tr");});' +
     'V.t[s].forEach(function(z,j){if(z.tur!="stok")return;var x=document.getElementById("a"+j),eski=x.value||(seri[s]&&seri[s][z.b])||"";x.innerHTML="";' +
     'var o=el("option");o.value="";o.textContent=cf?"— Depo dışı gider (malzeme yok) —":"— Önce çiftlik seçin —";x.appendChild(o);' +
     'var L=(V.m[cf]||[]).filter(function(r){return r[1]>0;});L.forEach(function(r){var p=el("option");p.value=r[0];p.dataset.b=r[2];p.textContent=r[0]+" — kalan "+r[1].toLocaleString("tr-TR")+" "+r[2];x.appendChild(p);});' +
     'if(cf&&!L.length){var q=el("option");q.value="";q.disabled=true;q.textContent="Bu çiftliğin deposunda stok yok";x.appendChild(q);}x.value=eski;if(x.value!==eski)x.value="";});}' +
+    // İlaç kutusu: son "+" işaretinden sonra yazılan parça ticari ad, etken madde ya da stok koduna göre aranır.
+    'function nrm(t){return String(t).toLocaleLowerCase("tr").replace(/ı/g,"i");}' +
+    'function ilacKur(x,L,l){var o=el("div");o.className="oneri";o.style.display="none";x._oneri=o;x.autocomplete="off";' +
+    'function goster(){var p=x.value.split("+"),q=nrm(p[p.length-1].trim());o.innerHTML="";if(q.length<2){o.style.display="none";return;}' +
+    'var B=L.filter(function(r){return nrm(r).indexOf(q)>=0;}).slice(0,10);if(!B.length){o.style.display="none";return;}' +
+    'B.forEach(function(r){var k=r.split(" | "),d=el("div"),b=el("b"),m=el("small");b.textContent=k[0];m.textContent=" "+(k[1]||"")+(k[2]?" · "+k[2]:"");d.appendChild(b);d.appendChild(m);' +
+    'd.onmousedown=function(e){e.preventDefault();p[p.length-1]=(p.length>1?" ":"")+k[0];x.value=p.join("+")+" + ";o.style.display="none";x.focus();};o.appendChild(d);});o.style.display="";}' +
+    'x.addEventListener("input",goster);x.addEventListener("blur",function(){o.style.display="none";});}' +
     'function kaydet(){var s=document.getElementById("sayfa").value,d={sayfa:s,deger:{}};seri[s]={};' +
-    'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();d.deger[a.c]=v;seri[s][a.b]=v;});' +
+    'V.t[s].forEach(function(a,i){var v=document.getElementById("a"+i).value.trim();if(a.tur=="ilac")v=v.replace(/\\s*\\+$/,"");d.deger[a.c]=v;seri[s][a.b]=v;});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
     'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;' +
     'V.t[s].forEach(function(a,i){if(a.tur=="kimlik"||a.tur=="sira")document.getElementById("a"+i).value="";});' +
