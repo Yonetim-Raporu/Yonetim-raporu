@@ -379,27 +379,32 @@ function tfFormuAc() {
   var pl = vmParseller_(l), tarla = {};
   // Çiftlik sayfası adı ("ŞEKER SÜT") → Listeler'deki çiftlik adı ("ŞEKERSÜT")
   sayfalar.forEach(function (n) { tarla[n] = pl[n.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')] || l['Parsel (tümü)'] || []; });
-  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [], t: tarla,
+  // Tarımsal işlemler: Listeler › "Tarımsal işlem grubu" + "Tarımsal işlem" (aynı satırda); liste personel tarafından genişletilebilir.
+  var ig = l['Tarımsal işlem grubu'] || [], il = l['Tarımsal işlem'] || [], islem = il.map(function (x, i) { return [ig[i] || 'Diğer', x]; });
+  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [], t: tarla, i: islem,
     bugun: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') }).replace(/</g, '\\u003c');
   var html = VM_STIL_ + '<style>.satir{border:1px solid #ddd;border-radius:6px;padding:6px 8px;margin-top:8px}.sil{background:#999;margin:4px 0 0;padding:4px 10px;font-size:12px}' +
     '.ikinci{background:#fff;color:#3d7a55;border:1px solid #3d7a55}</style>' +
     '<div class="izgara"><div><label>Çiftlik</label><select id="cf"></select></div><div><label>Tarih</label><input type="date" id="tarih"></div></div>' +
     '<label style="font-weight:normal"><input type="checkbox" id="yok" style="width:auto" onchange="yokDegisti()"> Bu gün zirai faaliyet yapılmadı</label>' +
     '<div id="satirlar"></div><button class="ikinci" id="ekle" onclick="satirEkle()">+ Faaliyet satırı ekle</button>' +
-    '<div class="not">Her faaliyet bir satır olarak yazılır. Tarla (parsel) ve ürün listeden seçilir; dekar her satıra yazılır. İşlem hangi tarlada yapıldıysa o tarla seçilir. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
+    '<div class="not">Her faaliyet bir satır olarak yazılır. Tarımsal işlem, tarla (parsel) ve ürün listeden seçilir; listede olmayan işlem için "Diğer" seçilip yazılır; dekar her satıra yazılır. İşlem hangi tarlada yapıldıysa o tarla seçilir. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
     '<datalist id="urunler"></datalist><datalist id="tarlalar"></datalist>' +
     '<script>var V=' + veri + ';function el(t){return document.createElement(t);}' +
     'var cf=document.getElementById("cf");V.s.forEach(function(n){var o=el("option");o.textContent=n;cf.appendChild(o);});cf.value=V.a;' +
     'function tarlaKur(){var d=document.getElementById("tarlalar");d.innerHTML="";(V.t[cf.value]||[]).forEach(function(u){var o=el("option");o.value=u;d.appendChild(o);});}cf.onchange=tarlaKur;tarlaKur();' +
     'document.getElementById("tarih").value=V.bugun;var dl=document.getElementById("urunler");V.u.forEach(function(u){var o=el("option");o.value=u;dl.appendChild(o);});' +
-    'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Uygulama","text"],["gubre","Gübreleme - ilaçlama","text"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
-    'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label"),x=el("input");l.textContent=a[1];x.type=a[2];x.dataset.k=a[0];' +
+    'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Tarımsal işlem","islem"],["gubre","Gübreleme - ilaçlama","text"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
+    'function islemKutusu(w){var x=el("select"),y=el("input");x.dataset.k="uygulama";y.dataset.k="uygulamaDiger";y.placeholder="İşlemi yazın";y.style.display="none";y.style.marginTop="4px";' +
+    'var o=el("option");o.value="";o.textContent="— işlem seçin —";x.appendChild(o);var gr={};V.i.forEach(function(r){if(!gr[r[0]]){gr[r[0]]=el("optgroup");gr[r[0]].label=r[0];x.appendChild(gr[r[0]]);}var p=el("option");p.textContent=r[1];gr[r[0]].appendChild(p);});' +
+    'o=el("option");o.value="__diger";o.textContent="Diğer (listede yok)…";x.appendChild(o);x.onchange=function(){y.style.display=x.value=="__diger"?"":"none";};w.appendChild(x);w.appendChild(y);}' +
+    'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label");l.textContent=a[1];if(a[2]=="islem"){w.appendChild(l);islemKutusu(w);g.appendChild(w);return;}var x=el("input");x.type=a[2];x.dataset.k=a[0];' +
     'if(a[2]=="number")x.step="any";if(a[0]=="urun")x.setAttribute("list","urunler");if(a[0]=="parsel")x.setAttribute("list","tarlalar");w.appendChild(l);w.appendChild(x);g.appendChild(w);});d.appendChild(g);' +
     'var s=el("button");s.className="sil";s.textContent="Satırı sil";s.onclick=function(){d.remove();};d.appendChild(s);document.getElementById("satirlar").appendChild(d);}' +
     'function yokDegisti(){var y=document.getElementById("yok").checked;document.getElementById("satirlar").style.display=y?"none":"";document.getElementById("ekle").style.display=y?"none":"";}' +
     'function kaydet(){var d={sayfa:cf.value,tarih:document.getElementById("tarih").value,yok:document.getElementById("yok").checked,satirlar:[]};' +
-    'if(!d.yok)document.querySelectorAll(".satir").forEach(function(s){var r={};s.querySelectorAll("input").forEach(function(x){r[x.dataset.k]=x.value.trim();});if(r.urun||r.uygulama||r.gubre||r.aciklama)d.satirlar.push(r);});' +
+    'if(!d.yok)document.querySelectorAll(".satir").forEach(function(s){var r={};s.querySelectorAll("input,select").forEach(function(x){r[x.dataset.k]=x.value.trim();});if(r.uygulama=="__diger")r.uygulama=r.uygulamaDiger||"";delete r.uygulamaDiger;if(r.urun||r.uygulama||r.gubre||r.aciklama)d.satirlar.push(r);});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
     'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;document.getElementById("satirlar").innerHTML="";satirEkle();})' +
     '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).tfKaydet(d);}' +

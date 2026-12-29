@@ -921,7 +921,7 @@ function tiDosyaEsitle_(d, s) {
     sh.getRange(2, 6, satirlar.length, 1).setNumberFormat('#,##0.##');
     sh.getRange(2, 7, satirlar.length, 1).setNumberFormat('@');
   }
-  try { tiTarlaListesi_(ss, sp); } catch (e) { /* liste güncellenemezse eşitleme yine tamamdır */ }
+  try { tiTarlaListesi_(ss, sp, s); } catch (e) { /* liste güncellenemezse eşitleme yine tamamdır */ }
   try { tiParselSayfasi_(ss, satirlar); } catch (e) { /* PARSEL sayfası güncellenemezse eşitleme yine tamamdır */ }
   p.setProperty(anahtar, String(Date.now()));
   var not_ = degisen || eklenen ? 'Tarla haritası ' + s + ': icmalden ' + degisen + ' parsel güncellendi, ' + eklenen + ' parsel eklendi' : '';
@@ -1062,13 +1062,19 @@ function tiParselSayfasi_(ss, satirlar) {
   if (yeni.length) sh.getRange(n + 2, 1, yeni.length, bas.length).setValues(yeni);
 }
 
-function tiTarlaListesi_(ss, sp) {
+function tiTarlaListesi_(ss, sp, sezon) {
   var ls = ss.getSheetByName('Listeler');
   if (!ls || sp.getLastRow() < 2) return;
   var adlar = { 'Şekersüt': 'ŞEKERSÜT', 'Aslım': 'ASLIM', 'Taşağıl': 'TAŞAĞIL', 'Fidanlık': 'FİDANLIK' }, m = {}, tum = {};
+  // Tarla Haritası'nda bu sezondan önce ya da bu sezonda kaldırılan parseller listeye alınmaz (Parsel_Sınırları › Kaldırıldı).
+  var kalkan = {}, ps = anaTablo_().getSheetByName('Parsel_Sınırları');
+  if (sezon && ps && ps.getLastRow() >= 2) ps.getRange(2, 1, ps.getLastRow() - 1, 5).getValues().forEach(function (r) {
+    var x = /(\d{4}-\d{4})/.exec(String(r[2]));
+    if (r[4] === 'Kaldırıldı' && x && sezon >= x[1]) kalkan[ciftlikAdi_(r[0]) + '|' + String(r[1]).trim()] = true;
+  });
   sp.getRange(2, 2, sp.getLastRow() - 1, 2).getValues().forEach(function (r) {
     var cf = adlar[ciftlikAdi_(r[0])], pr = String(r[1]).trim();
-    if (!cf || !pr) return;
+    if (!cf || !pr || kalkan[ciftlikAdi_(r[0]) + '|' + pr]) return;
     (m[cf] = m[cf] || {})[pr] = true; tum[pr] = true;
   });
   function sirala(o) { return Object.keys(o).sort(function (a, b) { return a.localeCompare(b, 'tr', { numeric: true }); }); }
