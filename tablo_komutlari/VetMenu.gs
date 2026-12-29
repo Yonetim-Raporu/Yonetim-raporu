@@ -381,30 +381,37 @@ function tfFormuAc() {
   sayfalar.forEach(function (n) { tarla[n] = pl[n.replace(/\s+/g, '').toLocaleUpperCase('tr-TR')] || l['Parsel (tümü)'] || []; });
   // Tarımsal işlemler: Listeler › "Tarımsal işlem grubu" + "Tarımsal işlem" (aynı satırda); liste personel tarafından genişletilebilir.
   var ig = l['Tarımsal işlem grubu'] || [], il = l['Tarımsal işlem'] || [], islem = il.map(function (x, i) { return [ig[i] || 'Diğer', x]; });
-  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [], t: tarla, i: islem,
+  // Girdi malzemeleri (Listeler › Girdi malzemesi / Girdi birimi): seçilen malzeme ÜRÜN MALİYET'e de yazılır (stoktan düşer).
+  var mz = l['Girdi malzemesi'] || [], mb = l['Girdi birimi'] || [], birim = {};
+  mz.forEach(function (m, i) { birim[m] = mb[i] || ''; });
+  var veri = JSON.stringify({ s: sayfalar, a: sayfalar.indexOf(aktif) >= 0 ? aktif : sayfalar[0], u: l['Ürün'] || [], t: tarla, i: islem, m: mz, b: birim,
     bugun: Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') }).replace(/</g, '\\u003c');
   var html = VM_STIL_ + '<style>.satir{border:1px solid #ddd;border-radius:6px;padding:6px 8px;margin-top:8px}.sil{background:#999;margin:4px 0 0;padding:4px 10px;font-size:12px}' +
     '.ikinci{background:#fff;color:#3d7a55;border:1px solid #3d7a55}</style>' +
     '<div class="izgara"><div><label>Çiftlik</label><select id="cf"></select></div><div><label>Tarih</label><input type="date" id="tarih"></div></div>' +
     '<label style="font-weight:normal"><input type="checkbox" id="yok" style="width:auto" onchange="yokDegisti()"> Bu gün zirai faaliyet yapılmadı</label>' +
     '<div id="satirlar"></div><button class="ikinci" id="ekle" onclick="satirEkle()">+ Faaliyet satırı ekle</button>' +
-    '<div class="not">Her faaliyet bir satır olarak yazılır. Tarımsal işlem, tarla (parsel) ve ürün listeden seçilir; listede olmayan işlem için "Diğer" seçilip yazılır; dekar her satıra yazılır. İşlem hangi tarlada yapıldıysa o tarla seçilir. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
+    '<div class="not">Her faaliyet bir satır olarak yazılır. Tarımsal işlem, tarla (parsel) ve ürün listeden seçilir; listede olmayan işlem için "Diğer" seçilip yazılır; gübre, ilaç ve tohum listeden seçilip dekara miktar girilirse ÜRÜN MALİYET\'e de yazılır ve depodan düşer; dekar her satıra yazılır. İşlem hangi tarlada yapıldıysa o tarla seçilir. Tarla hazırlığında ekilecek ürün yazılır. Açıklamaya kişi adı yazılmaz.</div>' +
     '<button id="btn" onclick="kaydet()">Kaydet</button><div id="sonuc"></div>' +
-    '<datalist id="urunler"></datalist><datalist id="tarlalar"></datalist>' +
+    '<datalist id="urunler"></datalist><datalist id="tarlalar"></datalist><datalist id="malzemeler"></datalist>' +
     '<script>var V=' + veri + ';function el(t){return document.createElement(t);}' +
     'var cf=document.getElementById("cf");V.s.forEach(function(n){var o=el("option");o.textContent=n;cf.appendChild(o);});cf.value=V.a;' +
     'function tarlaKur(){var d=document.getElementById("tarlalar");d.innerHTML="";(V.t[cf.value]||[]).forEach(function(u){var o=el("option");o.value=u;d.appendChild(o);});}cf.onchange=tarlaKur;tarlaKur();' +
     'document.getElementById("tarih").value=V.bugun;var dl=document.getElementById("urunler");V.u.forEach(function(u){var o=el("option");o.value=u;dl.appendChild(o);});' +
-    'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Tarımsal işlem","islem"],["gubre","Gübreleme - ilaçlama","text"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
+    'var dm=document.getElementById("malzemeler");V.m.forEach(function(u){var o=el("option");o.value=u;dm.appendChild(o);});' +
+    'var A=[["urun","Ürün","text"],["alan","Zirai alan (da)","number"],["uygulama","Tarımsal işlem","islem"],["gubre","Kullanılan gübre / ilaç / tohum","malzeme"],["parsel","Parsel","text"],["aciklama","Açıklama","text"]];' +
     'function islemKutusu(w){var x=el("select"),y=el("input");x.dataset.k="uygulama";y.dataset.k="uygulamaDiger";y.placeholder="İşlemi yazın";y.style.display="none";y.style.marginTop="4px";' +
     'var o=el("option");o.value="";o.textContent="— işlem seçin —";x.appendChild(o);var gr={};V.i.forEach(function(r){if(!gr[r[0]]){gr[r[0]]=el("optgroup");gr[r[0]].label=r[0];x.appendChild(gr[r[0]]);}var p=el("option");p.textContent=r[1];gr[r[0]].appendChild(p);});' +
     'o=el("option");o.value="__diger";o.textContent="Diğer (listede yok)…";x.appendChild(o);x.onchange=function(){y.style.display=x.value=="__diger"?"":"none";};w.appendChild(x);w.appendChild(y);}' +
-    'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label");l.textContent=a[1];if(a[2]=="islem"){w.appendChild(l);islemKutusu(w);g.appendChild(w);return;}var x=el("input");x.type=a[2];x.dataset.k=a[0];' +
+    'function malzemeKutusu(w){var x=el("input"),y=el("input"),b=el("span");x.dataset.k="malzeme";x.setAttribute("list","malzemeler");x.placeholder="Listeden seçin (yoksa yazın)";' +
+    'y.dataset.k="doz";y.type="number";y.step="any";y.placeholder="Dekara miktar";y.style.width="60%";y.style.marginTop="4px";b.style.marginLeft="6px";' +
+    'x.oninput=function(){b.textContent=V.b[x.value.trim()]?V.b[x.value.trim()]+"/da":"";};w.appendChild(x);w.appendChild(y);w.appendChild(b);}' +
+    'function satirEkle(){var d=el("div");d.className="satir";var g=el("div");g.className="izgara";A.forEach(function(a){var w=el("div"),l=el("label");l.textContent=a[1];if(a[2]=="islem"){w.appendChild(l);islemKutusu(w);g.appendChild(w);return;}if(a[2]=="malzeme"){w.appendChild(l);malzemeKutusu(w);g.appendChild(w);return;}var x=el("input");x.type=a[2];x.dataset.k=a[0];' +
     'if(a[2]=="number")x.step="any";if(a[0]=="urun")x.setAttribute("list","urunler");if(a[0]=="parsel")x.setAttribute("list","tarlalar");w.appendChild(l);w.appendChild(x);g.appendChild(w);});d.appendChild(g);' +
     'var s=el("button");s.className="sil";s.textContent="Satırı sil";s.onclick=function(){d.remove();};d.appendChild(s);document.getElementById("satirlar").appendChild(d);}' +
     'function yokDegisti(){var y=document.getElementById("yok").checked;document.getElementById("satirlar").style.display=y?"none":"";document.getElementById("ekle").style.display=y?"none":"";}' +
     'function kaydet(){var d={sayfa:cf.value,tarih:document.getElementById("tarih").value,yok:document.getElementById("yok").checked,satirlar:[]};' +
-    'if(!d.yok)document.querySelectorAll(".satir").forEach(function(s){var r={};s.querySelectorAll("input,select").forEach(function(x){r[x.dataset.k]=x.value.trim();});if(r.uygulama=="__diger")r.uygulama=r.uygulamaDiger||"";delete r.uygulamaDiger;if(r.urun||r.uygulama||r.gubre||r.aciklama)d.satirlar.push(r);});' +
+    'if(!d.yok)document.querySelectorAll(".satir").forEach(function(s){var r={};s.querySelectorAll("input,select").forEach(function(x){r[x.dataset.k]=x.value.trim();});if(r.uygulama=="__diger")r.uygulama=r.uygulamaDiger||"";delete r.uygulamaDiger;if(r.malzeme)r.gubre=r.malzeme+(r.doz?" "+r.doz+" "+((V.b[r.malzeme]||"")+"/da").trim():"");if(r.urun||r.uygulama||r.gubre||r.aciklama)d.satirlar.push(r);});' +
     'var r=document.getElementById("sonuc");r.style.color="#333";r.textContent="Kaydediliyor…";document.getElementById("btn").disabled=true;' +
     'google.script.run.withSuccessHandler(function(m){r.style.color="#1f6b3a";r.textContent=m;document.getElementById("btn").disabled=false;document.getElementById("satirlar").innerHTML="";satirEkle();})' +
     '.withFailureHandler(function(e){r.style.color="#b00020";r.textContent=e.message;document.getElementById("btn").disabled=false;}).tfKaydet(d);}' +
@@ -422,6 +429,7 @@ function tfKaydet(d) {
   var c = { tarih: sut(/^TARİH$/), urun: sut(/^ÜRÜN$/), alan: sut(/ALAN|DEKAR/), uygulama: sut(/^UYGULAMA$/), gubre: sut(/GÜBRELEME|İLAÇLAMA/),
     parsel: sut(/^PARSEL$/), aciklama: sut(/^AÇIKLAMA$/) };
   var satirlar = d.yok ? [{ aciklama: 'ZİRAİ FAALİYET YAPILMAMIŞTIR.' }] : d.satirlar;
+  var mal = tfMaliyetSatirlari_(ss, d, satirlar);
   var lock = LockService.getDocumentLock(); lock.waitLock(20000);
   try {
     var r = vmBosSatir_(sh), t = vmTarih_(d.tarih);
@@ -432,8 +440,43 @@ function tfKaydet(d) {
       if (x.alan) koy('alan', Number(String(x.alan).replace(',', '.')));
       v.forEach(function (deger, j) { if (deger !== null) sh.getRange(r + i, j + 1).setValue(deger); });
     });
-    return d.sayfa + ' · ' + d.tarih.split('-').reverse().join('.') + ': ' + (d.yok ? 'faaliyet yapılmadı olarak kaydedildi.' : satirlar.length + ' faaliyet kaydedildi (satır ' + r + (satirlar.length > 1 ? '–' + (r + satirlar.length - 1) : '') + ').');
+    var mn = tfMaliyetYaz_(ss, mal);
+    return (mn ? 'ÜRÜN MALİYET\'e ' + mn + ' malzeme satırı yazıldı. ' : '') + d.sayfa + ' · ' + d.tarih.split('-').reverse().join('.') + ': ' + (d.yok ? 'faaliyet yapılmadı olarak kaydedildi.' : satirlar.length + ' faaliyet kaydedildi (satır ' + r + (satirlar.length > 1 ? '–' + (r + satirlar.length - 1) : '') + ').');
   } finally { lock.releaseLock(); }
+}
+
+/** Günlük faaliyette Listeler'deki girdi malzemesi seçilip dekara miktar girilen satırlar → ÜRÜN MALİYET satırları.
+ * Gider kalemi işlemden belirlenir; tutar ve stok alış fiyatı ÜRÜN MALİYET'teki formüllerle hesaplanır. Kişisel veri yoktur. */
+var TF_GIDER_ = [[/^Taban gübresi/, 'Taban gübresi'], [/^Üst gübre/, 'Üst gübre (%46 üre)'], [/^Yaprak gübresi/, 'Makro-mikro element'],
+  [/fertigasyon/i, 'Sıvı gübre'], [/serimi/, 'Gübre serimi'], [/ilaçlaması|mücadelesi/, 'İlaç ve ilaçlama'], [/ekim|dikim/i, 'Tohum']];
+function tfMaliyetSatirlari_(ss, d, satirlar) {
+  var l = vmListeler_(ss), mz = l['Girdi malzemesi'] || [], mb = l['Girdi birimi'] || [], cf = d.sayfa.replace(/\s+/g, '').toLocaleUpperCase('tr-TR');
+  var o = [];
+  satirlar.forEach(function (x) {
+    var i = mz.indexOf(String(x.malzeme || '').trim()), doz = Number(String(x.doz || '').replace(',', '.'));
+    if (i < 0 || !(doz > 0)) return;
+    var alan = Number(String(x.alan || '').replace(',', '.'));
+    if (!(alan > 0)) throw new Error(x.malzeme + ' için zirai alan (da) girilmedi; kullanılan miktar dekarla hesaplanır.');
+    var gk = 'Diğer';
+    for (var k = 0; k < TF_GIDER_.length; k++) if (TF_GIDER_[k][0].test(String(x.uygulama || ''))) { gk = TF_GIDER_[k][1]; break; }
+    o.push({ tarih: vmTarih_(d.tarih), cf: cf, parsel: x.parsel || '', urun: x.urun || '', gk: gk, malzeme: mz[i], doz: doz, alan: alan, birim: mb[i] || '' });
+  });
+  return o;
+}
+function tfMaliyetYaz_(ss, mal) {
+  if (!mal.length) return 0;
+  var sh = ss.getSheetByName('ÜRÜN MALİYET');
+  if (!sh) throw new Error('ÜRÜN MALİYET sayfası bulunamadı; malzeme satırı yazılamadı.');
+  var bas = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(function (x) { return String(x).trim(); });
+  function c(ad) { return bas.indexOf(ad) + 1; }
+  var r = vmBosSatir_(sh);
+  mal.forEach(function (m, i) {
+    [['TARİH', m.tarih], ['ÇİFTLİK', m.cf], ['PARSEL / TARLA', m.parsel], ['ÜRÜN', m.urun], ['GİDER KALEMİ', m.gk], ['MALZEME', m.malzeme],
+      ['DEKARA MİKTAR', m.doz], ['UYGULANAN DEKAR', m.alan], ['BİRİM', m.birim], ['AÇIKLAMA', 'Günlük faaliyet formundan']].forEach(function (k) {
+      if (c(k[0]) && k[1] !== '') sh.getRange(r + i, c(k[0])).setValue(k[1]);
+    });
+  });
+  return mal.length;
 }
 
 /* ---------- Tarla listesi çiftliğe göre (tarım icmali) ---------- */
