@@ -662,7 +662,47 @@ List<TarlaSezonu> _tarlaSezonlari(List<TarlaSezonu> paket, List<SezonParsel> l, 
     once = girisSezonu(kmz, l, sezon: s, onceki: once, katman: bul(s, 'katman'));
     sonraki.add(once);
   }
-  return [if (s0 != null) s0, eski, ...orta, yeni, ...sonraki];
+  return [for (final x in [if (s0 != null) s0, eski, ...orta, yeni, ...sonraki]) kaldirmaUygula(x, sinirlar)];
+}
+
+/// "Parseli kaldır" kayıtları: (çiftlik, parsel) → parselin haritadan çıktığı ilk sezon. Son kayıt geçerlidir.
+Map<(String, String), String> kaldirilanParseller(List<ParselSinir> l) {
+  final m = <(String, String), String>{};
+  for (final x in l) {
+    if (x.parsel.contains('|')) continue;
+    if (x.kaldirildi) {
+      m[(x.ciftlik, x.parsel)] = x.sezon;
+    } else if (x.durum == 'Geri getirildi') {
+      m.remove((x.ciftlik, x.parsel));
+    }
+  }
+  return m;
+}
+
+/// Kaldırılan parselleri, kaldırıldığı sezon ve sonraki sezonların haritasından çıkarır (önceki sezonlar değişmez).
+TarlaSezonu kaldirmaUygula(TarlaSezonu s, List<ParselSinir> l) {
+  final m = kaldirilanParseller(l);
+  bool gizli(String c, String p) {
+    final b = m[(c, p)];
+    return b != null && s.sezon.compareTo(b) >= 0;
+  }
+  if (m.isEmpty || s.tur == 'ayri' || !s.ciftlikler.any((c) => c.parseller.any((p) => gizli(c.ad, p.ad)))) return s;
+  return TarlaSezonu(
+    sezon: s.sezon,
+    kaynak: s.kaynak,
+    tarih: s.tarih,
+    onceki: s.onceki,
+    sonraki: s.sonraki,
+    giris: s.giris,
+    tur: s.tur,
+    ciftlikler: [
+      for (final c in s.ciftlikler)
+        TarlaCiftlik(ad: c.ad, tesis: c.tesis, notlar: c.notlar, gorseller: c.gorseller, parseller: [
+          for (final p in c.parseller)
+            if (!gizli(c.ad, p.ad)) p,
+        ]),
+    ],
+  );
 }
 
 String _yeniAd(String ciftlik, String ad, List<ParselAdi> adlar) {
@@ -675,7 +715,7 @@ String _yeniAd(String ciftlik, String ad, List<ParselAdi> adlar) {
 ParselSinir _sinirAdi(ParselSinir x, List<ParselAdi> adlar) {
   final i = x.parsel.indexOf('|');
   final ad = i < 0 ? _yeniAd(x.ciftlik, x.parsel, adlar) : '${x.parsel.substring(0, i + 1)}${_yeniAd(x.ciftlik, x.parsel.substring(i + 1), adlar)}';
-  return ad == x.parsel ? x : ParselSinir(ciftlik: x.ciftlik, parsel: ad, koord: x.koord, tarih: x.tarih, durum: x.durum);
+  return ad == x.parsel ? x : ParselSinir(ciftlik: x.ciftlik, parsel: ad, koord: x.koord, tarih: x.tarih, durum: x.durum, sezon: x.sezon);
 }
 
 /// Bir sezon haritasındaki parsel adlarını Parsel_Adları'na göre değiştirir.

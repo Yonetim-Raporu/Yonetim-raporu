@@ -702,6 +702,7 @@ function doPost(e) {
     if (govde.tur === 'ekimDuzelt' || govde.tur === 'ekimDuzeltGeriAl') return json_(ekimDuzelt_(govde));
     if (govde.tur === 'sezonParsel' || govde.tur === 'sezonParselGeriAl') return json_(sezonParsel_(govde));
     if (govde.tur === 'parselSinir' || govde.tur === 'parselSinirGeriAl') return json_(parselSinir_(govde));
+    if (govde.tur === 'parselKaldir' || govde.tur === 'parselGeriGetir') return json_(parselKaldir_(govde));
     if (govde.tur === 'tarlaSezonEkle' || govde.tur === 'tarlaSezonSil') return json_(tarlaSezon_(govde));
     if (govde.tur === 'cksSil') return json_(cksSil_(govde));
     if (govde.tur === 'teslimatEkle' || govde.tur === 'teslimatSil') return json_(teslimatKaydet_(govde));

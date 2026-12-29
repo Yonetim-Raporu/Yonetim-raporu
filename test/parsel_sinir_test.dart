@@ -117,4 +117,28 @@ void main() {
     // Parselin içine dokunulursa boşluk yok.
     expect(bosluguBul((-15, 0), [sol, sag]), isNull);
   });
+
+  test('parseli kaldır: kaldırıldığı sezondan itibaren gizlenir, önceki sezon ve geri getirme', () {
+    const kare = [(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)];
+    TarlaSezonu sezon(String s) => TarlaSezonu(sezon: s, kaynak: 'KMZ', tarih: '', ciftlikler: [
+          TarlaCiftlik(ad: 'Örnek', parseller: [
+            TarlaParsel(ad: 'A', tip: 'ekili', urunler: const [('Arpa', 10)], koord: kare),
+            TarlaParsel(ad: 'B', tip: 'ekili', urunler: const [('Buğday', 5)], koord: kare),
+          ]),
+        ]);
+    final r = ParselSinir.oku(['Örnek', 'A', 'Sezon 2026-2027', '29.12.2026', 'Kaldırıldı'])!;
+    expect(r.kaldirildi, isTrue);
+    expect(r.sezon, '2026-2027');
+    expect(r.koord, isEmpty);
+    final l = [r, const ParselSinir(ciftlik: 'Örnek', parsel: 'A', koord: kare, durum: 'Aktif')];
+    List<String> adlar(String s) => [for (final p in kaldirmaUygula(sezon(s), l).ciftlikler.single.parseller) p.ad];
+    expect(adlar('2025-2026'), ['A', 'B']);
+    expect(adlar('2026-2027'), ['B']);
+    expect(adlar('2027-2028'), ['B']);
+    // Kaldırma kaydı sınırı etkilemez.
+    expect(gecerliSinirlar(l).length, 1);
+    final geri = [...l, const ParselSinir(ciftlik: 'Örnek', parsel: 'A', durum: 'Geri getirildi')];
+    expect(kaldirilanParseller(geri), isEmpty);
+    expect(kaldirmaUygula(sezon('2026-2027'), geri).ciftlikler.single.parseller.length, 2);
+  });
 }

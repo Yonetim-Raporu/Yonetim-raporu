@@ -510,8 +510,13 @@ class PaylasimKaydi {
 
 /// Tarla Haritası'nda yeniden çizilen ya da yeni eklenen parsel sınırı (sezondan bağımsız).
 class ParselSinir {
-  const ParselSinir({required this.ciftlik, required this.parsel, this.koord = const [], this.tarih = '', this.durum = ''});
+  const ParselSinir(
+      {required this.ciftlik, required this.parsel, this.koord = const [], this.tarih = '', this.durum = '', this.sezon = ''});
   final String ciftlik, parsel, tarih, durum;
+
+  /// "Kaldırıldı" kaydında parselin haritadan çıktığı ilk sezon (ör. 2026-2027); diğer kayıtlarda boş.
+  final String sezon;
+  bool get kaldirildi => durum == 'Kaldırıldı' && sezon.isNotEmpty;
 
   /// (boylam, enlem) noktaları.
   final List<(double, double)> koord;
@@ -531,7 +536,9 @@ class ParselSinir {
     final r = _liste(v);
     String m(int i) => i < r.length ? _metin(r[i]) : '';
     if (r.length < 3 || m(0).isEmpty || m(1).isEmpty) return null;
-    return ParselSinir(ciftlik: m(0), parsel: m(1), koord: koordOku(m(2)), tarih: m(3), durum: m(4));
+    final kaldirma = m(4) == 'Kaldırıldı' ? RegExp(r'\d{4}-\d{4}').firstMatch(m(2))?.group(0) ?? '' : '';
+    return ParselSinir(
+        ciftlik: m(0), parsel: m(1), koord: kaldirma.isEmpty ? koordOku(m(2)) : const [], tarih: m(3), durum: m(4), sezon: kaldirma);
   }
 }
 

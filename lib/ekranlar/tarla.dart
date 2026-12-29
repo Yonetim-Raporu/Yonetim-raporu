@@ -2275,6 +2275,7 @@ class _Parseller extends StatelessWidget {
                         _ResmiParselKarti(c: c, v: v),
                         _ToprakKarti(analizler: _toprak(c)),
                         for (final p in c.parseller) _ParselKarti(c: c, p: p, s: s, v: v, ilk: ilk),
+                        _KaldirilanParseller(c: c, s: s, v: v),
                       ])),
             ),
           ),
@@ -3272,6 +3273,13 @@ Future<void> _parselIslem(BuildContext context, TarlaSezonu s, TarlaCiftlik c, T
                   label: const Text('Şekli kopyala'),
                 ),
               ],
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: Renk.kirmizi),
+                onPressed: () => _parselKaldir(context, hedef, c, p),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Parseli kaldır'),
+              ),
               if (ic != null && ic.bolunmus) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -4345,5 +4353,75 @@ Future<void> _cksSil(BuildContext context, CksParsel x) async {
     if (context.mounted) bildir(context, m);
   } catch (e) {
     if (context.mounted) bildir(context, '$e');
+  }
+}
+
+/// Parseli seçilen sezondan itibaren haritadan kaldırır (onay sorulur). Önceki sezonlar ve KMZ değişmez.
+Future<void> _parselKaldir(BuildContext context, String hedef, TarlaCiftlik c, TarlaParsel p) async {
+  final evet = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text('${c.ad} · ${p.ad} kaldırılsın mı?'),
+      content: Text('Parsel $hedef sezonundan itibaren haritadan, listelerden ve ekili alan toplamlarından çıkar. '
+          'Bu sezon ve sonraki sezonlardaki ürün / dekar girişleri silinir. Önceki sezonlar ve KMZ dosyası değişmez.\n\n'
+          'Parsel, çiftliğin parsel listesinden "Geri getir" ile yeniden açılabilir (silinen girişler yeniden girilir).'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Vazgeç')),
+        FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Renk.kirmizi),
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Parseli kaldır')),
+      ],
+    ),
+  );
+  if (evet != true || !context.mounted) return;
+  try {
+    final m = await VeriDeposu.ben.parselKaldir(ciftlik: c.ad, parsel: p.ad, sezon: hedef);
+    if (context.mounted) {
+      Navigator.of(context).pop();
+      bildir(context, m);
+    }
+  } catch (e) {
+    if (context.mounted) bildir(context, '$e');
+  }
+}
+
+/// Çiftliğin bu sezonda kaldırılmış parselleri ve "Geri getir" düğmesi.
+class _KaldirilanParseller extends StatelessWidget {
+  const _KaldirilanParseller({required this.c, required this.s, required this.v});
+  final TarlaCiftlik c;
+  final TarlaSezonu s;
+  final RaporVerisi v;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = [
+      for (final e in kaldirilanParseller(VeriDeposu.ben.parselSinirleri(v)).entries)
+        if (e.key.$1 == c.ad && s.sezon.compareTo(e.value) >= 0) (e.key.$2, e.value),
+    ];
+    if (l.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const BolumBasligi('Kaldırılan parseller'),
+      for (final (ad, sezon) in l)
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            title: Text(ad, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('$sezon sezonundan itibaren kaldırıldı'),
+            trailing: TextButton.icon(
+              onPressed: () async {
+                try {
+                  final m = await VeriDeposu.ben.parselKaldir(ciftlik: c.ad, parsel: ad, geriGetir: true);
+                  if (context.mounted) bildir(context, m);
+                } catch (e) {
+                  if (context.mounted) bildir(context, '$e');
+                }
+              },
+              icon: const Icon(Icons.undo),
+              label: const Text('Geri getir'),
+            ),
+          ),
+        ),
+    ]);
   }
 }

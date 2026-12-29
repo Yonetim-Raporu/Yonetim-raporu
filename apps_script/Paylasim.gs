@@ -459,7 +459,7 @@ function paylasimMali_(mali, detay) {
 /** Paylaşım linkiyle gelen işlem: yalnızca düzenleme yetkisinde, yalnızca tarla kayıtları. */
 function paylasimIslem_(pay, g) {
   if (!menuAcik_(pay, 'tarla')) return { ok: false, hata: 'Tarla Haritaları bu paylaşımda açık değil.' };
-  var izinli = ['sezonParsel', 'sezonParselGeriAl', 'parselSinir', 'parselSinirGeriAl', 'tarlaSezonEkle', 'cksYukle'];
+  var izinli = ['sezonParsel', 'sezonParselGeriAl', 'parselSinir', 'parselSinirGeriAl', 'parselKaldir', 'parselGeriGetir', 'tarlaSezonEkle', 'cksYukle'];
   if (izinli.indexOf(g.tur) < 0) return { ok: false, hata: 'Bu işlem paylaşımda yapılamaz.' };
   if (pay.yetki !== 'duzenle') return { ok: false, hata: 'Bu paylaşımda yalnızca görüntüleme yetkisi var.' };
   // Düzenleme yetkili paylaşım yeni sezon açabilir (kaldırma yalnızca sahibindedir). Uzak yıllar açılamaz.
@@ -471,6 +471,7 @@ function paylasimIslem_(pay, g) {
   // ÇKS belgesi: dosya kapalı "ÇKS Belgeleri" klasörüne konur; paylaşılan kişi klasörü görmez.
   if (g.tur === 'cksYukle') return cksYukle_({ veri: g.veri, mime: g.mime, sezon: g.sezon });
   g.giren = pay.etiket;
+  if (g.tur === 'parselKaldir' || g.tur === 'parselGeriGetir') return parselKaldir_(g);
   return g.tur.indexOf('sezonParsel') === 0 ? sezonParsel_(g) : parselSinir_(g);
 }
 
@@ -507,6 +508,51 @@ function parselSinir_(g) {
   sh.appendRow([cf, parsel, k, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy'), 'Aktif',
     g.giren ? 'Paylaşım: ' + g.giren : '']);
   return { ok: true, mesaj: parsel + ' sınırı kaydedildi.' };
+}
+
+/** Tarla Haritası'nda bir parseli [sezon] sezonundan itibaren haritadan kaldırır ya da geri getirir.
+ * Kayıt Parsel_Sınırları'nda "Kaldırıldı" satırıdır (Koordinatlar sütununda "Sezon <sezon>"); KMZ ve önceki
+ * sezonlar değişmez. Kaldırılan parselin o sezon ve sonraki sezonlardaki ürün / dekar girişleri silinir.
+ * Kişi adı tutulmaz. */
+function parselKaldir_(g) {
+  var ss = anaTablo_(), ad = 'Parsel_Sınırları', sh = ss.getSheetByName(ad);
+  if (!sh) {
+    sh = ss.insertSheet(ad);
+    sh.appendRow(['Çiftlik', 'Parsel', 'Koordinatlar', 'Tarih', 'Durum']);
+    sh.setFrozenRows(1);
+  }
+  var cf = String(g.ciftlik || '').slice(0, 60), parsel = String(g.parsel || '').slice(0, 80), sezon = String(g.sezon || '').trim();
+  if (!cf || !parsel) return { ok: false, hata: 'Çiftlik ya da parsel eksik.' };
+  if (g.tur === 'parselKaldir' && !/^\d{4}-\d{4}$/.test(sezon)) return { ok: false, hata: 'Sezon okunamadı.' };
+  var son = sh.getLastRow();
+  if (son >= 2) {
+    var rg = sh.getRange(2, 1, son - 1, 5), v = rg.getValues(), deg = false;
+    v.forEach(function (r) {
+      if (String(r[0]) === cf && String(r[1]) === parsel && r[4] === 'Kaldırıldı') { r[4] = 'Geri getirildi'; deg = true; }
+    });
+    if (deg) rg.setValues(v);
+  }
+  if (g.tur === 'parselGeriGetir') return { ok: true, mesaj: parsel + ' haritaya geri getirildi.' };
+  var tz = ss.getSpreadsheetTimeZone() || 'Europe/Istanbul';
+  sh.appendRow([cf, parsel, 'Sezon ' + sezon, Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy'), 'Kaldırıldı',
+    g.giren ? 'Paylaşım: ' + g.giren : '']);
+  // Bu sezon ve sonraki sezonlardaki girişler silinir (alan iki kez sayılmasın; yıllık icmal aynası da).
+  var sp = spSayfa_(), kilit = LockService.getScriptLock(), silinen = [];
+  kilit.waitLock(20000);
+  try {
+    var n = sp.getLastRow(), l = n >= 2 ? sp.getRange(2, 1, n - 1, 3).getValues() : [];
+    for (var i = l.length - 1; i >= 0; i--) {
+      var s = String(l[i][0]).trim();
+      if (String(l[i][1]).trim() === cf && String(l[i][2]).trim() === parsel && /^\d{4}-\d{4}$/.test(s) && s >= sezon) {
+        sp.deleteRow(i + 2); silinen.push(s);
+      }
+    }
+  } finally {
+    kilit.releaseLock();
+  }
+  silinen.forEach(function (s) { try { tiSil_(s, cf, parsel); } catch (e) { /* icmal yoksa önemli değil */ } });
+  return { ok: true, mesaj: parsel + ', ' + sezon + ' sezonundan itibaren haritadan kaldırıldı' +
+    (silinen.length ? ' (' + silinen.length + ' sezon girişi silindi).' : '.') };
 }
 
 /** Tarla Haritası karşılaştırmasındaki bir farkı uygulamadan düzeltir ya da

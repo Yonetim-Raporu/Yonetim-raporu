@@ -329,7 +329,30 @@ function sezonlar() {
   var aday = (S.tarlaSezonlari || []).concat(S.sezonParsel.map(function (r) { return String(r[0]); }))
     .filter(function (x) { return /^\d{4}-\d{4}$/.test(x) && x > s3; }).sort();
   if (aday.length) for (var s = sonrakiSezon(s3); s <= aday[aday.length - 1]; s = sonrakiSezon(s)) l.push(girisSezonu(kmz, s, bul(s, 'katman')));
-  return l;
+  return l.map(kaldirmaUygula);
+}
+// Parseli kaldır: Parsel_Sınırları'ndaki "Kaldırıldı" satırları (çiftlik|parsel → başlangıç sezonu).
+function kaldirilanlar() {
+  var m = {};
+  (S.parselSinir || []).forEach(function (r) {
+    var x = /(\d{4}-\d{4})/.exec(String(r[2] || ''));
+    if (r[4] === 'Kaldırıldı' && x && String(r[1]).indexOf('|') < 0) m[r[0] + '|' + yeniAd(r[0], String(r[1]))] = { ciftlik: r[0], ad: yeniAd(r[0], String(r[1])), kayitAd: String(r[1]), sezon: x[1] };
+  });
+  return m;
+}
+function kaldirmaUygula(s) {
+  var m = kaldirilanlar();
+  if (!Object.keys(m).length || s.tur === 'ayri') return s;
+  return kopya(s, { ciftlikler: s.ciftlikler.map(function (c) {
+    return kopya(c, { parseller: c.parseller.filter(function (p) { var k = m[c.ad + '|' + p.ad]; return !(k && s.sezon >= k.sezon); }) });
+  }) });
+}
+function parselKaldirFormu() {
+  var a = ACIK;
+  sayfaAc('<h2>' + esc(a.c.ad) + ' · ' + esc(a.p.ad) + ' kaldırılsın mı?</h2><p style="font-size:14px">Parsel ' + esc(a.hedef) +
+    ' sezonundan itibaren haritadan, listelerden ve ekili alan toplamlarından çıkar. Bu sezon ve sonraki sezonlardaki ürün / dekar girişleri silinir. ' +
+    'Önceki sezonlar ve KMZ dosyası değişmez. Parsel, çiftliğin parsel listesinden "Geri getir" ile yeniden açılabilir (silinen girişler yeniden girilir).</p>' +
+    '<div class="dugmeler"><button class="ikinci" onclick="kapat()">Vazgeç</button><button class="ana" style="background:#b42318" onclick="kayit([{tur:\'parselKaldir\',sezon:ACIK.hedef,ciftlik:ACIK.c.ad,parsel:ACIK.p.ad}])">Parseli kaldır</button></div>');
 }
 
 // ---------- geometri ----------
@@ -485,7 +508,13 @@ function parselSekmesi(s) {
   });
   return h;
 }
-function ciftlikParselleri(s, c) { return c.parseller.map(function (p, i) { return parselKarti(s, c, p, i); }).join(''); }
+function ciftlikParselleri(s, c) {
+  var m = kaldirilanlar(), k = Object.keys(m).map(function (x) { return m[x]; }).filter(function (x) { return x.ciftlik === c.ad && s.sezon >= x.sezon; });
+  return c.parseller.map(function (p, i) { return parselKarti(s, c, p, i); }).join('') + (k.length ? '<h3 style="margin:14px 0 6px">Kaldırılan parseller</h3>' + k.map(function (x) {
+    return '<div class="kart"><b>' + esc(x.ad) + '</b><div style="color:var(--soluk);font-size:13px">' + esc(x.sezon) + ' sezonundan itibaren kaldırıldı</div>' +
+      (S.yetki === 'duzenle' ? '<div class="kucukDugmeler"><button onclick="kayit([{tur:\'parselGeriGetir\',ciftlik:' + js(x.ciftlik) + ',parsel:' + js(x.kayitAd) + '}])">↶ Geri getir</button></div>' : '') + '</div>';
+  }).join('') : '');
+}
 function karsiSekmesi(s) {
   var sat = [], exVar = false, gir = 0;
   s.ciftlikler.forEach(function (c) {
@@ -1151,6 +1180,7 @@ function parselAc(i, parca) {
   h += '<div class="dugmeler"><button class="ana" onclick="parselKaydet()">Kaydet</button></div>';
   h += '<div class="kucukDugmeler"><button onclick="parcaFormu(ACIK.p,ACIK.hedef,\'\',null,{})">✂ Parçalara böl</button><button onclick="birlestirFormu()">⧉ Birleştir</button>' +
     (p.koord.length > 2 ? '<button onclick="KOPYA={ad:ACIK.p.ad,k:ACIK.p.koord.map(function(c){return c.slice();})};kapat();durum(ACIK.p.ad+\' şekli kopyalandı. Kalem → Yeni parsel ya da Sınır düzenle\\\'de Yapıştır.\')">⎘ Şekli kopyala</button>' : '') +
+    '<button onclick="parselKaldirFormu()">🗑 Parseli kaldır</button>' +
     (g ? '<button onclick="girisGeriAl()">↶ ' + (bagli.length ? 'Girişi ve birleştirmeyi geri al' : 'Girişi geri al') + '</button>' : '') + '<button onclick="kapat()">Kapat</button></div>';
   if (parcalar.length > 1) h += '<p style="font-size:12px;color:var(--soluk)">Renk ayrımı için haritanın sol üstündeki kalem düğmesine basıp parselin üzerinden çizgi çekin.</p>';
   h += '<p style="font-size:11.5px;color:var(--soluk)">Kayıt ' + esc(hedef) + ' sezonu verilerine eklenir (Sezon_Parselleri). Kaynak Excel dosyaları değişmez.</p>';

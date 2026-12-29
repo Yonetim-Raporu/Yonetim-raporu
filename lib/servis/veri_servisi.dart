@@ -814,6 +814,20 @@ class VeriDeposu extends ChangeNotifier {
     return (j['mesaj'] ?? 'Kaydedildi.').toString();
   }
 
+  /// Tarla Haritası: parseli [sezon] sezonundan itibaren haritadan kaldırır ya da geri getirir (Parsel_Sınırları).
+  /// Kaldırmada o sezon ve sonraki sezonlardaki girişler sunucuda silinir. Kişisel veri gönderilmez.
+  Future<String> parselKaldir({required String ciftlik, required String parsel, String sezon = '', bool geriGetir = false}) async {
+    final j = await _islem(geriGetir ? 'parselGeriGetir' : 'parselKaldir', {'ciftlik': ciftlik, 'parsel': parsel, 'sezon': sezon});
+    _yerelSinir.add((
+      DateTime.now(),
+      ParselSinir(ciftlik: ciftlik, parsel: parsel, durum: geriGetir ? 'Geri getirildi' : 'Kaldırıldı', sezon: sezon),
+    ));
+    if (!geriGetir) _yerelParsel.removeWhere((e) => e.$2.ciftlik == ciftlik && e.$2.parsel == parsel && e.$2.sezon.compareTo(sezon) >= 0);
+    notifyListeners();
+    unawaited(yenile(canli: true));
+    return (j['mesaj'] ?? 'Kaydedildi.').toString();
+  }
+
   /// Tarla Haritası: yeni sezon açar ya da kaydı olmayan sezonu kaldırır (sunucuda TARLA_SEZONLARI).
   Future<String> tarlaSezon(String sezon, {bool sil = false, bool kayitlarla = false}) async {
     final j = await _islem(sil ? 'tarlaSezonSil' : 'tarlaSezonEkle', {'sezon': sezon, if (kayitlarla) 'kayitlarla': '1'});
