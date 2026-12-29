@@ -200,7 +200,7 @@ class _PaylasimEkraniState extends State<PaylasimEkrani> {
                       ? null
                       : () => Share.share(
                           'Tarım ve Hayvancılık (${p.menuler.map((m) => paylasimMenuAdlari[m] ?? m).join(', ')}). '
-                          'Linki telefonda ya da bilgisayarda tarayıcıda, şirket Google hesabınızla (@panagro.com.tr) açın:\n${p.link}',
+                          'Linki telefonda ya da bilgisayarda tarayıcıda açın:\n${p.link}',
                           subject: 'Tarım ve Hayvancılık paylaşımı'),
                   icon: const Icon(Icons.send_outlined),
                   label: const Text('Linki gönder')),
@@ -248,7 +248,7 @@ class _Kurallar extends StatelessWidget {
           shape: Border(),
           leading: Icon(Icons.info_outline, color: Renk.mavi),
           title: Text('Paylaşım kuralları ve KVKK', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text('Yalnızca @panagro.com.tr hesabıyla açılır; düzenleme yalnızca Tarla Haritası\'nda',
+          subtitle: Text('Linke sahip olan açabilir; linki yalnızca ilgili kişiye gönderin. Düzenleme yalnızca Tarla Haritası\'nda',
               style: TextStyle(fontSize: 12, color: Renk.soluk)),
           childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 12),
           children: [

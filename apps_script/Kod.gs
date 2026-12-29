@@ -202,10 +202,10 @@ function doGet(e) {
     return json_({ ok: false, hata: 'Kurulum yapılmamış: Apps Script\'te "kurulum" fonksiyonunu çalıştırın.' });
   }
   if (p.anahtar !== anahtar) {
-    // Paylaşımlar yalnızca şirket hesabıyla, web panelinden açılır; paylaşım anahtarıyla doğrudan veri verilmez.
+    // Paylaşımlar yalnızca paylaşım linkiyle, web panelinden açılır; paylaşım anahtarıyla doğrudan veri verilmez.
     var pay = paylasimBul_(p.anahtar);
     if (pay === 'kapali') return json_({ ok: false, paylasimKapali: true, hata: 'Bu paylaşım kapatıldı.' });
-    if (pay) return json_({ ok: false, hata: 'Paylaşım yalnızca size gönderilen linkle, şirket hesabınızla (@panagro.com.tr) tarayıcıda açılır.' });
+    if (pay) return json_({ ok: false, hata: 'Paylaşım yalnızca size gönderilen linkle tarayıcıda açılır.' });
     return json_({ ok: false, hata: 'Anahtar hatalı. Bağlantı linkini kurulum e-postasından yeniden kopyalayın.' });
   }
   try {
@@ -681,7 +681,7 @@ function doPost(e) {
     var pay = anahtar ? paylasimBul_(p.anahtar) : null;
     if (pay === 'kapali') return json_({ ok: false, paylasimKapali: true, hata: 'Bu paylaşım kapatıldı.' });
     if (!pay) return json_({ ok: false, hata: 'Anahtar hatalı.' });
-    return json_({ ok: false, hata: 'Paylaşım işlemleri yalnızca şirket hesabıyla, web panelinden yapılır.' });
+    return json_({ ok: false, hata: 'Paylaşım işlemleri yalnızca paylaşım linkiyle, web panelinden yapılır.' });
   }
   try {
     kaynakAyarlariUygula_();

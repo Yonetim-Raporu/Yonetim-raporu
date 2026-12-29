@@ -31,14 +31,11 @@ function paylasimSuresiDoldu_(p) {
   return Utilities.formatDate(new Date(), 'Europe/Istanbul', 'yyyy-MM-dd') > p.bitis;
 }
 
-/** Şirket hesabı kontrolü: panel yalnızca @panagro.com.tr Google hesabıyla girenlere açılır
- * (şirket içi dağıtımda Google girişi zorunludur; e-posta yalnızca kontrol için okunur, saklanmaz). */
-var SIRKET_ALANI_ = 'panagro.com.tr';
+/** Panel erişimi: hesap alanı kısıtı kaldırıldı (grup şirketlerinde farklı alan adları kullanılıyor).
+ * Erişim yalnızca paylaşım linkindeki anahtarla verilir; süre, menü, yetki ve kapatma ayarları geçerlidir.
+ * Kullanıcının e-posta adresi okunmaz ve saklanmaz. */
 function sirketKullanicisi_() {
-  try {
-    var e = String(Session.getActiveUser().getEmail() || '').toLowerCase();
-    return e.slice(-(SIRKET_ALANI_.length + 1)) === '@' + SIRKET_ALANI_ ? e : '';
-  } catch (err) { return ''; }
+  return true;
 }
 
 /** Uygulamanın sahibi mi: sayfayı açan hesap, kodu çalıştıran hesapla aynı (sahibin kendi hesabı; test adresi /dev ya da
@@ -106,7 +103,7 @@ function webSurumAdresi_() {
   return 'https://cdn.jsdelivr.net/gh/' + WEB_DEPO_ + '@web-yayin/';
 }
 
-/** Paylaşım paneli: şirket hesabı zorunlu. Sayfa veri içermez; veri anahtarla google.script.run üzerinden gelir. */
+/** Paylaşım paneli: paylaşım linkindeki anahtarla açılır. Sayfa veri içermez; veri anahtarla google.script.run üzerinden gelir. */
 function tarlaPanel_(anahtar, eski) {
   // Sahibi kendi hesabıyla açtıysa paylaşım aranmaz: uygulamanın tamamı açılır.
   if (sahipMi_()) return webSayfasi_('sahip', true);
@@ -117,13 +114,6 @@ function tarlaPanel_(anahtar, eski) {
   }
   var pay = paylasimBul_(anahtar);
   if (!pay || pay === 'kapali') return sayfa('Bu paylaşım kapalı ya da geçersiz.');
-  if (!sirketKullanicisi_()) {
-    var adres = paylasimAdresi_();
-    var git = adres && adres !== ScriptApp.getService().getUrl()
-      ? '<p><a target="_top" style="display:inline-block;background:#14532d;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none" href="' +
-        adres + '?panel=tarla&anahtar=' + encodeURIComponent(anahtar) + '">Şirket hesabıyla aç</a></p>' : '';
-    return sayfa('<b>Tarım ve Hayvancılık</b><p>Bu panel yalnızca şirket Google hesabıyla (@' + SIRKET_ALANI_ + ') açılır.</p>' + git);
-  }
   if (eski) {
     return HtmlService.createHtmlOutput(TARLA_PANEL_HTML_.replace('__ANAHTAR__', JSON.stringify(pay.anahtar)))
       .setTitle('Tarım ve Hayvancılık').addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -176,7 +166,7 @@ function paylasimSunucu(anahtar, islem, govde) {
     if (!sahipMi_()) return JSON.stringify({ ok: false, hata: 'Bu görünüm yalnızca uygulamanın sahibine açılır.' });
     try { return sahipSunucu_(islem, govde); } catch (err) { return JSON.stringify({ ok: false, hata: 'İşlem yapılamadı: ' + err }); }
   }
-  if (!sirketKullanicisi_()) return JSON.stringify({ ok: false, hata: 'Bu panel yalnızca şirket hesabıyla açılır.' });
+  if (!sirketKullanicisi_()) return JSON.stringify({ ok: false, hata: 'Bu panel açılamadı.' });
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return JSON.stringify({ ok: false, paylasimKapali: true, hata: 'Bu paylaşım kapatıldı.' });
   if (!pay) return JSON.stringify({ ok: false, hata: 'Paylaşım bulunamadı.' });
@@ -228,7 +218,7 @@ function tarlaSezon_(g) {
 }
 
 function tarlaPanelVeri(anahtar) {
-  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel yalnızca şirket hesabıyla açılır.' };
+  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel açılamadı.' };
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return { ok: false, kapali: true, hata: 'Bu paylaşım kapatıldı.' };
   if (!pay) return { ok: false, hata: 'Paylaşım bulunamadı.' };
@@ -250,7 +240,7 @@ function tarlaPanelVeri(anahtar) {
 /** google.script.run: paylaşılan panelin Ziraat ve Hayvancılık menüleri (uygulamadaki Tarım ekranının verisi).
  * Yalnızca okunur. KVKK: personel/taşeron sayıları ve personel satırları gönderilmez; kişi adı içeren sayfa okunmaz. */
 function tarlaPanelTarim(anahtar) {
-  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel yalnızca şirket hesabıyla açılır.' };
+  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel açılamadı.' };
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return { ok: false, kapali: true, hata: 'Bu paylaşım kapatıldı.' };
   if (!pay) return { ok: false, hata: 'Paylaşım bulunamadı.' };
@@ -292,7 +282,7 @@ function tarlaPanelTarim(anahtar) {
  * ayırma çizgisi, bölge, parça bağlama (Sezon_Parselleri) ve parsel sınırı / yeni parsel (Parsel_Sınırları).
  * g.coklu: sırayla uygulanacak işlemler (birleştirmede birden çok parsel). */
 function tarlaPanelKaydet(anahtar, g) {
-  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel yalnızca şirket hesabıyla açılır.' };
+  if (!sirketKullanicisi_()) return { ok: false, hata: 'Bu panel açılamadı.' };
   var pay = paylasimBul_(anahtar);
   if (pay === 'kapali') return { ok: false, kapali: true, hata: 'Bu paylaşım kapatıldı.' };
   if (!pay) return { ok: false, hata: 'Paylaşım bulunamadı.' };

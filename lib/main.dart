@@ -39,12 +39,12 @@ Future<void> _baslat() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('tr_TR');
   if (kIsWeb) {
-    // Web sürümü yalnızca şirket paneli içinde (şirket hesabıyla girişten sonra) çalışır.
+    // Web sürümü yalnızca şirket paneli içinde çalışır.
     // KVKK: web sürümünde tarayıcı belleği (önbellek) kullanılmaz.
     if (webKopruVar) {
       VeriDeposu.ben.webKopruKur();
     } else {
-      VeriDeposu.ben.hata = 'Bu sayfa yalnızca size gönderilen paylaşım linkiyle, şirket hesabınızla açılır.';
+      VeriDeposu.ben.hata = 'Bu sayfa yalnızca size gönderilen paylaşım linkiyle açılır.';
     }
   } else {
     await VeriDeposu.ben.baslat();
