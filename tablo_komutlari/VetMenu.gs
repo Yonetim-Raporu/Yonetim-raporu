@@ -52,8 +52,6 @@ function onOpen() {
     .addItem('Genel', 'sgGenel').addItem('Günlük faaliyet', 'sgGunluk').addItem('Ürün takibi', 'sgUrun')
     .addItem('Maliyet ve sonuç', 'sgMaliyet').addItem('Depo', 'sgDepo'));
   m.addToUi();
-  // Aynı dosyada Tarla Haritası menüsü de varsa (TarlaHaritaMenu.gs) onu da ekle.
-  if (typeof thMenu_ === 'function') thMenu_();
   // Sayfa grupları (SayfaGruplari.gs) varsa açılışta tüm sayfaları görünür yap.
   if (typeof sgAcilis_ === 'function') sgAcilis_();
   // ÜRÜN GELİŞİM: TARLA HARİTASI'nda olup henüz satırı açılmamış tarla + ürünler eklenir.
