@@ -44,8 +44,8 @@ function onOpen() {
   m.addItem('Kayıt gir', 'vetFormuAc');
   if (VM_TEDAVI_.some(function (n) { return ss.getSheetByName(n); })) m.addItem('Tedavi sonucunu güncelle', 'vetSonucAc');
   if (/VETER[İI]NER/i.test(ad)) m.addItem('Rapor hazırla', 'vrFormuAc');
-  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
-  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA HARİTASI')) m.addItem('Tarla haritası anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
+  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA PARSELLERİ')) m.addItem('Ürün gelişim satırlarını güncelle', 'ugSatirlariGuncelle');
+  if (ss.getSheetByName('ÜRÜN GELİŞİM') && ss.getSheetByName('TARLA PARSELLERİ')) m.addItem('Tarla parselleri anlık aktarımını kur (bir kez, dosya sahibi)', 'thAktarimKur');
   // Sayfa grupları (SayfaGruplari.gs) bu menünün alt menüsü olarak da eklenir.
   if (typeof sgUygula_ === 'function') m.addSeparator().addSubMenu(SpreadsheetApp.getUi().createMenu('Sayfa grupları')
     .addItem('Tüm sayfalar', 'sgTumu').addSeparator()
@@ -54,7 +54,7 @@ function onOpen() {
   m.addToUi();
   // Sayfa grupları (SayfaGruplari.gs) varsa açılışta tüm sayfaları görünür yap.
   if (typeof sgAcilis_ === 'function') sgAcilis_();
-  // ÜRÜN GELİŞİM: TARLA HARİTASI'nda olup henüz satırı açılmamış tarla + ürünler eklenir.
+  // ÜRÜN GELİŞİM: TARLA PARSELLERİ'nda olup henüz satırı açılmamış tarla + ürünler eklenir.
   try { ugSatirlariTamamla_(ss); } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda yazılamaz */ }
 }
 
@@ -480,20 +480,20 @@ function tfMaliyetYaz_(ss, mal) {
 /* ---------- Tarla listesi çiftliğe göre (tarım icmali) ---------- */
 /** ÇİFTLİK hücresi değişince aynı satırdaki tarla (PARSEL) kutusunun listesi o çiftliğin tarlalarına daralır.
  * Basit tetikleyici: yalnızca bu dosyada çalışır, dışarıya veri göndermez. */
-/** Menü: ÜRÜN GELİŞİM satırlarını TARLA HARİTASI'na göre tamamlar. */
+/** Menü: ÜRÜN GELİŞİM satırlarını TARLA PARSELLERİ'na göre tamamlar. */
 function ugSatirlariGuncelle() {
   var n = ugSatirlariTamamla_(SpreadsheetApp.getActiveSpreadsheet());
   SpreadsheetApp.getActiveSpreadsheet().toast(n ? n + ' yeni satır açıldı.' : 'Tüm tarla + ürün satırları zaten açık.', 'Ürün gelişim', 5);
 }
 
 /**
- * ÜRÜN GELİŞİM: TARLA HARİTASI'ndaki her tarla + ürün için bir satır (ÇİFTLİK, ÜRÜN, PARSEL / TARLA) açar.
+ * ÜRÜN GELİŞİM: TARLA PARSELLERİ'ndaki her tarla + ürün için bir satır (ÇİFTLİK, ÜRÜN, PARSEL / TARLA) açar.
  * İki ürünlü tarla ("Arpa:110+Buğday:290") iki satır olur; ürün adı Listeler › Ürün listesinden tanınır
  * (listede olmayan "ISLAH EDİLEN ALAN" gibi kullanımlar atlanır). Var olan satırlara dokunulmaz, satır silinmez;
- * yeni satırlar son dolu satırın altına eklenir. Ekilen dekar sayfadaki formülle TARLA HARİTASI'ndan gelir.
+ * yeni satırlar son dolu satırın altına eklenir. Ekilen dekar sayfadaki formülle TARLA PARSELLERİ'ndan gelir.
  */
 function ugSatirlariTamamla_(ss) {
-  var ug = ss.getSheetByName('ÜRÜN GELİŞİM'), ps = ss.getSheetByName('TARLA HARİTASI'), ls = ss.getSheetByName('Listeler');
+  var ug = ss.getSheetByName('ÜRÜN GELİŞİM'), ps = ss.getSheetByName('TARLA PARSELLERİ'), ls = ss.getSheetByName('Listeler');
   if (!ug || !ps || !ls || ps.getLastRow() < 2) return 0;
   function b_(x) { return String(x).trim().toLocaleUpperCase('tr-TR'); }
   var urunler = ls.getRange(2, 1, Math.max(ls.getLastRow() - 1, 1), 1).getValues()
@@ -528,7 +528,7 @@ function ugSatirlariTamamla_(ss) {
 }
 
 /**
- * TARLA HARİTASI sayfasında açılan yeni tarla ya da ürün ÜRÜN GELİŞİM'e anında eklenir (alanlar formülle gelir).
+ * TARLA PARSELLERİ sayfasında açılan yeni tarla ya da ürün ÜRÜN GELİŞİM'e anında eklenir (alanlar formülle gelir).
  * Haritaya (uygulama) saatlik eşitlemede ya da Anlık güncellemede geçer.
  * Yüklenebilir onEdit tetikleyicisi dosya sahibi adına çalışır. Bir kez kurulur.
  */
@@ -542,7 +542,7 @@ function thAktarimKur() {
 
 function thDuzenleme(e) {
   var r = e && e.range;
-  if (!r || r.getSheet().getName() !== 'TARLA HARİTASI' || r.getLastRow() < 2) return;
+  if (!r || r.getSheet().getName() !== 'TARLA PARSELLERİ' || r.getLastRow() < 2) return;
   try { ugSatirlariTamamla_(r.getSheet().getParent()); } catch (err) { /* ürün gelişim satırları açılışta tamamlanır */ }
 }
 

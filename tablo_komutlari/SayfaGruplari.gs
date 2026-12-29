@@ -6,8 +6,10 @@
  * Yalnızca bu dosyada çalışır, dışarıya veri göndermez. Dosya her açılışta baştan başlar (tüm sekmeler açık).
  */
 var SG_REHBER_ = 'Açıklama';
+/** Formüllerin kullandığı yardımcı sayfalar: hiçbir grupta açılmaz, her zaman gizli kalır. */
+var SG_GIZLI_ = ['FAALİYET VERİ'];
 var SG_GRUPLAR_ = {
-  'GENEL': ['ÖZET 2027', 'TARLA HARİTASI'],
+  'GENEL': ['ÖZET 2027', 'TARLA PARSELLERİ'],
   'GÜNLÜK FAALİYET': ['ŞEKER SÜT', 'ASLIM', 'TAŞAĞIL', 'FİDANLIK', 'AYLIK FAALİYET RAPORU'],
   'ÜRÜN TAKİBİ': ['ÜRÜN GELİŞİM', 'TARLA BAZINDA ÜRÜN', 'ÜRÜN SATIŞ', 'ÜRÜN STOK HAREKETİ', 'ÜRÜN STOK DURUMU'],
   'MALİYET VE SONUÇ': ['ÜRÜN MALİYET', 'MALİYET ÖZETİ', 'EK GELİRLER', 'ÜRETİM SONUÇ', 'ÜRETİM ÖZETİ'],
@@ -28,7 +30,7 @@ function sgAcilis_() {
     .addToUi();
   try {
     var ss = SpreadsheetApp.getActiveSpreadsheet(), rehber = ss.getSheetByName(SG_REHBER_);
-    ss.getSheets().forEach(function (s) { if (s.isSheetHidden()) s.showSheet(); });
+    ss.getSheets().forEach(function (s) { if (s.isSheetHidden() && SG_GIZLI_.indexOf(s.getName()) < 0) s.showSheet(); });
     if (rehber) rehber.activate();
   } catch (err) { /* yalnızca görüntüleme yetkisi olanlarda değişiklik yapılamaz */ }
 }
@@ -44,7 +46,7 @@ function sgDepo() { sgUygula_('DEPO'); }
 function sgUygula_(grup) {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), sayfalar = ss.getSheets();
   var acik = grup ? [SG_REHBER_].concat(SG_GRUPLAR_[grup]) : null;
-  function gorunsun(s) { return !acik || acik.indexOf(s.getName()) >= 0; }
+  function gorunsun(s) { return SG_GIZLI_.indexOf(s.getName()) < 0 && (!acik || acik.indexOf(s.getName()) >= 0); }
   var hedef = ss.getSheetByName(grup ? SG_GRUPLAR_[grup][0] : SG_REHBER_) || ss.getSheetByName(SG_REHBER_);
   var degisen = sayfalar.filter(function (s) { return s.isSheetHidden() === gorunsun(s); });
   if (typeof Sheets !== 'undefined') {

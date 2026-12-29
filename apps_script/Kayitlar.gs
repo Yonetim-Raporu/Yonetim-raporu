@@ -852,7 +852,14 @@ function cksSil_(g) {
 //  • Aynı parsel iki yerde de değiştiyse son eşitlemeden sonra haritada yapılan değişiklik geçerlidir.
 //  • Sayfadan silinen satır haritadan silinmez (yanlışlıkla silmeye karşı); sonraki eşitlemede geri yazılır.
 // KVKK: kişi adı yoktur; yalnızca çiftlik, parsel, ürün, tohum ve alan.
-var TI_SAYFA_ = 'TARLA HARİTASI';
+var TI_SAYFA_ = 'TARLA PARSELLERİ';
+/** Sayfanın eski adı: bulunursa yeni ada çevrilir (aynı sayfa ikinci kez açılmasın). */
+var TI_ESKI_SAYFA_ = 'TARLA HARİTASI';
+function tiSayfa_(ss) {
+  var sh = ss.getSheetByName(TI_SAYFA_);
+  if (!sh && (sh = ss.getSheetByName(TI_ESKI_SAYFA_))) sh.setName(TI_SAYFA_);
+  return sh;
+}
 var TI_BASLIK_ = ['SEZON', 'ÇİFTLİK', 'PARSEL', 'ÜRÜN', 'TOHUM / ÇEŞİT', 'ALAN (da)', 'SON DEĞİŞİKLİK'];
 
 function tiZaman_(x) {
@@ -876,7 +883,7 @@ function tarlaIcmalEsitle_(sezon) {
 function tiDosyaEsitle_(d, s) {
   var tz = 'Europe/Istanbul', simdi = Utilities.formatDate(new Date(), tz, 'dd.MM.yyyy HH:mm');
   var p = PropertiesService.getScriptProperties(), anahtar = 'TI_SON_' + d.id, sonEsitleme = Number(p.getProperty(anahtar) || 0);
-  var ss = SpreadsheetApp.openById(d.id), sh = ss.getSheetByName(TI_SAYFA_);
+  var ss = SpreadsheetApp.openById(d.id), sh = tiSayfa_(ss);
   if (!sh) {
     sh = ss.insertSheet(TI_SAYFA_);
     sh.getRange(1, 1, 1, TI_BASLIK_.length).setValues([TI_BASLIK_]).setFontWeight('bold').setFontColor('#ffffff').setBackground('#3D7A55');
@@ -1008,7 +1015,7 @@ function tiAdDegisikligi_(ss, sh, sp, s, sonEsitleme) {
 function tiSil_(sezon, cf, parsel) {
   icmalDosyalari_().forEach(function (d) {
     if (d.yil === null || d.yil < ICMAL_YENI_DUZEN_YILI_ || (d.yil - 1) + '-' + d.yil !== sezon) return;
-    var sh = SpreadsheetApp.openById(d.id).getSheetByName(TI_SAYFA_);
+    var sh = tiSayfa_(SpreadsheetApp.openById(d.id));
     if (!sh || sh.getLastRow() < 2) return;
     var v = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
     for (var i = v.length - 1; i >= 0; i--) {
